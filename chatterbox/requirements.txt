@@ -23,7 +23,7 @@ fastapi==0.115.6
 ffmpy==1.0.0
 filelock==4.2.4
 fsspec==2026.9.0
-gradio==6.8.0
+gradio==6.16.0
 gradio_client==2.2.0
 groovy==0.1.2
 h11==0.16.0
