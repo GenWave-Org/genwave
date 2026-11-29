@@ -516,6 +516,64 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-'
 	);
 	-- end f219-voice-clip
 
+	-- begin f220-talk-rules
+	-- F220 (STORY-566; PLAN T778): the talk-rule book's two tables. talk_rule_switch holds one row per rule the owner
+	-- switched away from its default; talk_check is the append-only record of every check attempt (shadow and rules
+	-- mode). Mirrored verbatim between db/06 and db/54 (a spec pins the text equal). v_repeat_catches_7d is untouched.
+	CREATE TABLE IF NOT EXISTS station.talk_rule_switch (
+	  rule_id    text        NOT NULL CHECK (rule_id ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+	  talk_kind  text        NOT NULL CHECK (talk_kind IN ('dj-line','chat','ad')),
+	  enabled    boolean     NOT NULL,
+	  changed_at timestamptz NOT NULL DEFAULT now(),
+	  PRIMARY KEY (rule_id, talk_kind)
+	);  -- no row = the rule's OnByDefault; a row for an unknown rule is ignored (rule removed)
+
+	CREATE TABLE IF NOT EXISTS station.talk_check (
+	  id             bigserial   PRIMARY KEY,  -- bigserial: ~1,000 rows a day, swept, ids never reused
+	  checked_at     timestamptz NOT NULL DEFAULT now(),
+	  talk_kind      text        NOT NULL CHECK (talk_kind IN ('dj-line','chat','ad')),
+	  segment_kind   text,
+	  persona_id     integer,            -- no FK: a deleted DJ must not delete the record
+	  attempt        smallint    NOT NULL CHECK (attempt IN (1,2)),
+	  mode           text        NOT NULL CHECK (mode IN ('shadow','rules')),
+	  raw_reply      text        NOT NULL,
+	  cleaned        text,               -- null = clean-up failed
+	  snapshot       jsonb       NOT NULL,
+	  verdicts       jsonb       NOT NULL, -- {rule_id: {on: bool, flag: {reason, ask, evidence}|null}}
+	  legacy_outcome text,               -- shadow only: passed|trimmed|re-asked|template|dropped
+	  outcome        text        NOT NULL  -- accepted|re-asked|template|dropped|failed
+	);
+	CREATE INDEX IF NOT EXISTS talk_check_checked_at ON station.talk_check (checked_at);
+	-- end f220-talk-rules
+
+	-- begin f220-repeat-catches
+	-- F220 (STORY-570; PLAN T800): v_repeat_catches_7d learns rules mode, which writes no repeat-caught booth rows.
+	-- catches = repeat-caught booth rows (legacy) plus talk_check rows of mode 'rules' whose repeat-phrases verdict was
+	-- switched on and flagged (a judge that could not run is not a catch: 'Could not check' is TalkRuleReasons.CouldNotCheck;
+	-- a shaper or recorder that threw is stored apart from the flag, so it needs no exclusion); trims = booth rows only (rules
+	-- never trims); fallbacks unchanged. NOTE: talk_check rows are swept after TalkRules:CheckRetentionDays, so a value under 7
+	-- makes the 7-day catches undercount. Same columns as db/51's view, so CREATE OR REPLACE applies. Mirrored verbatim between
+	-- db/06 and db/55 (a spec pins the text equal); in db/06 it sits after talk_check, so a fresh install ends here.
+	CREATE OR REPLACE VIEW station.v_repeat_catches_7d AS
+	SELECT p.id AS persona_id, p.name AS persona_name,
+	       ((SELECT count(*) FROM station.booth_log b
+	          WHERE b.persona_id = p.id AND b.kind = 'repeat-caught'
+	            AND b.occurred_at >= now() - interval '7 days')
+	        + (SELECT count(*) FROM station.talk_check c
+	            WHERE c.persona_id = p.id AND c.mode = 'rules'
+	              AND c.checked_at >= now() - interval '7 days'
+	              AND c.verdicts -> 'repeat-phrases' ->> 'on' = 'true'
+	              AND jsonb_typeof(c.verdicts -> 'repeat-phrases' -> 'flag') = 'object'
+	              AND c.verdicts -> 'repeat-phrases' -> 'flag' ->> 'reason' <> 'Could not check'))::integer AS catches,
+	       (SELECT count(*) FROM station.booth_log b
+	         WHERE b.persona_id = p.id AND b.kind = 'repeat-caught' AND b.summary LIKE '% — trimmed'
+	           AND b.occurred_at >= now() - interval '7 days')::integer AS trims,
+	       (SELECT count(*) FROM station.utterance u
+	         WHERE u.persona_id = p.id AND u.fallback
+	           AND u.written_at >= now() - interval '7 days')::integer AS fallbacks
+	FROM station.persona p;
+	-- end f220-repeat-catches
+
 	-- The weekly format-clock grid (SPEC F91.1, F91.2; STORY-240, STORY-242; PLAN T118) that replaces
 	-- the single owner-toggled Station:Persona:ActiveId. day_of_week is System.DayOfWeek's own 0-6
 	-- numbering (0 = Sunday) — no translation ever happens between this column and the C# side.

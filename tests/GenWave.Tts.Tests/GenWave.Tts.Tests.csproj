@@ -29,6 +29,13 @@
     <ProjectReference Include="..\..\src\GenWave.Tts\GenWave.Tts.csproj" />
     <ProjectReference Include="..\..\src\GenWave.Loudness\GenWave.Loudness.csproj" />
     <ProjectReference Include="..\..\src\GenWave.Memory\GenWave.Memory.csproj" />
+    <!-- STORY-570 AC7: the golden prompts are re-rendered through the real shapers. -->
+    <ProjectReference Include="..\..\src\GenWave.TalkRules\GenWave.TalkRules.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- STORY-567 golden prompts: compared byte for byte at run time (see Fakes/GoldenFiles.cs). -->
+    <None Include="Golden\**\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
