@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using GenWave.TalkRules;
 using GenWave.Core.Abstractions;
 using GenWave.Host.Announcements;
 using GenWave.Host.Options;
@@ -104,6 +105,14 @@ static class StationSettingsHostingExtensions
         // Memory:UtteranceRetentionDays (default 28) swept at insert. Same lazy station_svc story.
         builder.Services.AddUtteranceStore(stationConnStr, builder.Configuration);
 
+        // Talk check log (SPEC F220.29, STORY-566, PLAN T779) — every written attempt, queued and written off the air path;
+        // TalkRules:CheckRetentionDays (default 28) swept at insert. Same lazy station_svc story.
+        builder.Services.AddTalkCheckLog(stationConnStr, builder.Configuration);
+
+        // Talk-rule switch store (SPEC F220.22, F220.23, PLAN T799) — Postgres over the in-memory stand-in AddTalkRules
+        // would register; Replace wins on either side of that call. Same lazy station_svc story.
+        builder.Services.AddTalkRuleSwitchStore(stationConnStr);
+
         // Quirk selector (SPEC F218.7, STORY-533, PLAN T686) — LlmCopyWriter resolves it optionally;
         // the spend ledger comes from AddPersonaMemoryStore above.
         builder.Services.AddSingleton<IQuirkSelector, QuirkSelector>();
@@ -118,7 +127,8 @@ static class StationSettingsHostingExtensions
             .AddOptions<MemoryCallbackOptions>().BindConfiguration(MemoryCallbackOptions.Section).Services
             .AddSingleton<ICallbackRate, OptionsMonitorCallbackRate>()
             .AddSingleton<ICallbackPlanner, CallbackPlanner>()
-            .AddSingleton<BreakCallbacks>();
+            .AddSingleton<BreakCallbacks>()
+            .AddSingleton<IBreakCallbacks>(provider => provider.GetRequiredService<BreakCallbacks>()); // the strict door the callbacks rule takes (T797)
 
         // Repetition check (SPEC F218.11, STORY-534, PLAN T693) — pure; LlmCopyWriter resolves it
         // optionally and runs it after the truth gate, memory on or off.
