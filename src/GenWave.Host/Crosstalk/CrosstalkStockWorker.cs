@@ -3,6 +3,7 @@ using GenWave.Abstractions.Playout;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.Logging;
+using GenWave.Core.Playout;
 using GenWave.Host.Playout;
 using GenWave.Orchestration;
 using GenWave.Tts;
@@ -450,31 +451,14 @@ public sealed class CrosstalkStockWorker(
     /// cancellation) once <paramref name="ct"/> fires — <see cref="GenerateAndAssembleAsync"/>'s own
     /// <c>finally</c> cancels it as soon as the generation it is watching finishes for any reason, so
     /// this loop never outlives the work it exists to interrupt.</summary>
-    async Task WatchBreakWindowAsync(CancellationTokenSource workCts, CancellationToken ct)
-    {
-        try
-        {
-            // PLAN T286 review F2: timeProvider-driven — see ExecuteAsync's own outer timer remarks.
-            using var timer = new PeriodicTimer(WatchdogInterval, timeProvider);
-            while (await timer.WaitForNextTickAsync(ct))
-            {
-                var snapshot = nowPlaying.GetSnapshot(SingleStation.IdString);
-                var renderBudget = renderBudgetProvider.Current;
-                var isOpen = BreakWindowOpen(timeProvider.GetUtcNow(), snapshot, renderBudget, onAirRenderGate.InFlight);
-
-                if (isOpen)
-                {
-                    await workCts.CancelAsync();
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // normal: ct fired because the generation it watches already finished (or the host is
-            // shutting down) — nothing left to interrupt.
-        }
-    }
+    Task WatchBreakWindowAsync(CancellationTokenSource workCts, CancellationToken ct) =>
+        // PLAN T286 review F2: timeProvider-driven, see ExecuteAsync's own outer timer remarks.
+        RenderWatchdog.WatchAsync(
+            WatchdogInterval, timeProvider,
+            () => BreakWindowOpen(
+                timeProvider.GetUtcNow(), nowPlaying.GetSnapshot(SingleStation.IdString), renderBudgetProvider.Current,
+                onAirRenderGate.InFlight),
+            workCts, onYield: null, ct);
 
     /// <summary>
     /// Every fact this worker needs before attempting a generation, gathered in one place so

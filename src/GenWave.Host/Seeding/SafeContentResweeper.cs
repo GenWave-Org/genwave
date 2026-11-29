@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.Logging;
+using GenWave.Core.Playout;
 using GenWave.Host.Options;
 using GenWave.Tts;
 
@@ -19,7 +20,7 @@ namespace GenWave.Host.Seeding;
 /// skipped for the life of the process. Only ledger items are touched, so uploaded imaging is never re-rendered.
 ///
 /// A render yields to an on-air break window: a watchdog beside the render cancels it the moment
-/// <see cref="IOnAirRenderSignal.InFlight"/> reads true (mirrors <c>AdSpotWorker.WatchOnAirRenderAsync</c>). A yield
+/// <see cref="IOnAirRenderSignal.InFlight"/> reads true (the shared <c>RenderWatchdog</c>). A yield
 /// holds nothing back — the next tick retries — and leaves the old row and the ledger as they were.
 ///
 /// A ledger item whose row is gone, switched off or never_play is dropped from the ledger: Dean turned it off, there
@@ -269,29 +270,8 @@ public sealed class SafeContentResweeper(
     }
 
     /// <summary>Cancels <paramref name="render"/> the instant a break window is in flight, flagging why first so the caller can tell a yield from the budget timeout.</summary>
-    async Task WatchOnAirRenderAsync(CancellationTokenSource render, Action onBreakWindowOpened, CancellationToken stop)
-    {
-        try
-        {
-            using var timer = new PeriodicTimer(WatchdogInterval, timeProvider);
-            while (await timer.WaitForNextTickAsync(stop))
-            {
-                if (render.IsCancellationRequested)
-                    return;
-
-                if (onAirRenderSignal.InFlight)
-                {
-                    onBreakWindowOpened();
-                    await render.CancelAsync();
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // the render finished first, or the host is stopping — nothing left to interrupt
-        }
-    }
+    Task WatchOnAirRenderAsync(CancellationTokenSource render, Action onBreakWindowOpened, CancellationToken stop) =>
+        RenderWatchdog.WatchAsync(WatchdogInterval, timeProvider, () => onAirRenderSignal.InFlight, render, onBreakWindowOpened, stop);
 
     void HoldBack(string marker)
     {

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.Logging;
+using GenWave.Core.Playout;
 using GenWave.Tts;
 
 /// <summary>
@@ -790,33 +791,9 @@ public sealed class AdSpotWorker(
         }
     }
 
-    /// <summary>Polls <see cref="onAirRenderSignal"/> every <see cref="RenderWatchdogInterval"/> and
-    /// cancels <paramref name="workCts"/> (calling <paramref name="onBreakWindowOpened"/> first, so the
-    /// caller can tell this apart from the budget timeout) the instant it reads in flight. Mirrors
-    /// <c>CrosstalkStockWorker.WatchBreakWindowAsync</c>'s own shape; exits cleanly once
-    /// <paramref name="ct"/> fires (the render it watches already finished, cancelled or not).</summary>
-    async Task WatchOnAirRenderAsync(CancellationTokenSource workCts, Action onBreakWindowOpened, CancellationToken ct)
-    {
-        try
-        {
-            using var timer = new PeriodicTimer(RenderWatchdogInterval, timeProvider);
-            while (await timer.WaitForNextTickAsync(ct))
-            {
-                if (workCts.IsCancellationRequested)
-                    return; // the budget timer already fired — nothing left for this watchdog to claim.
-
-                if (onAirRenderSignal.InFlight)
-                {
-                    onBreakWindowOpened();
-                    await workCts.CancelAsync();
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // normal: ct fired because the render this watches already finished (or the host is
-            // shutting down) — nothing left to interrupt.
-        }
-    }
+    /// <summary>Cancels <paramref name="workCts"/> the instant an on-air render is in flight, calling
+    /// <paramref name="onBreakWindowOpened"/> first so the caller can tell a yield from the budget timeout.</summary>
+    Task WatchOnAirRenderAsync(CancellationTokenSource workCts, Action onBreakWindowOpened, CancellationToken ct) =>
+        RenderWatchdog.WatchAsync(
+            RenderWatchdogInterval, timeProvider, () => onAirRenderSignal.InFlight, workCts, onBreakWindowOpened, ct);
 }
