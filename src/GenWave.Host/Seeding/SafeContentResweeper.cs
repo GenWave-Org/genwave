@@ -139,8 +139,8 @@ public sealed class SafeContentResweeper(
 
     /// <summary>
     /// Finishes a swap an earlier tick began: the old row is switched off only while its replacement is still airable.
-    /// If the replacement is gone or off (a ledger save that committed and then threw, so the new row was switched
-    /// off), the old row stays the live take and the item goes back to it, unmarked, to be replaced again.
+    /// If the replacement is gone, off (a ledger save that committed and then threw, so the new row was switched
+    /// off) or set to never play, the old row stays the live take and the item goes back to it, unmarked, to be replaced again.
     /// </summary>
     async Task FinishPendingRetiresAsync(List<SafeContentRecord> records, CancellationToken ct)
     {
@@ -150,7 +150,7 @@ public sealed class SafeContentResweeper(
             if (records[i].PendingRetireMediaId is not { } oldId)
                 continue;
 
-            if (await mediaLookup.GetByIdWithLibraryAsync(records[i].MediaId, ct) is { Row.Eligible: true })
+            if (AdminMediaAirability.CanStillAir((await mediaLookup.GetByIdWithLibraryAsync(records[i].MediaId, ct))?.Row))
             {
                 if (!await TryRetireAsync(oldId, ct))
                     continue;

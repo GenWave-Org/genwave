@@ -502,6 +502,28 @@ public static class FeatureOldAudioIsReplacedQuietly
         public void TheLedgerGoesBackToTheOldRow() =>
             Assert.Equal(SweepRig.FirstOldMediaId, Assert.Single(rig.Ledger.Records).MediaId);
     }
+
+    // gh-#1025: a replacement set to never play is switched on but cannot air, so the old row must not be switched off.
+    public sealed class ScenarioTheReplacementWasSetToNeverPlayBeforeTheOldRowWasSwitchedOff : IAsyncLifetime
+    {
+        readonly SweepRig rig = SweepRig.WithASwapWhoseReplacementIsSetToNeverPlay();
+
+        public async Task InitializeAsync()
+        {
+            // A render would only muddy what the swap left behind, so it fails.
+            rig.Author.NextResult = SafeSegmentAuthorResult.Failure(SafeSegmentFailureReason.SynthesisFailed, "engine down");
+            await rig.Resweeper.TickOnceAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        public Task DisposeAsync() => Task.CompletedTask;
+
+        [Fact]
+        public void TheOldRowKeepsAiring() => Assert.True(rig.Catalog.IsEligible(SweepRig.FirstOldMediaId));
+
+        [Fact]
+        public void TheLedgerGoesBackToTheOldRow() =>
+            Assert.Equal(SweepRig.FirstOldMediaId, Assert.Single(rig.Ledger.Records).MediaId);
+    }
 }
 
 /// <summary>Counts stale ready ads from stamped markers the way the real predicate does: a marker that differs from the current one.</summary>
