@@ -84,6 +84,19 @@ sealed class SweepRig
         return rig;
     }
 
+    /// <summary>
+    /// A swap an earlier tick began whose old-row retire has not landed yet, and the operator has since set the replacement
+    /// to never play. The replacement is still switched on, but it cannot air; the old row is still the live take.
+    /// </summary>
+    public static SweepRig WithASwapWhoseReplacementIsSetToNeverPlay()
+    {
+        var rig = new SweepRig([new SafeContentRecord(FirstNewMediaId, SafeContentMarker.For("chatterbox", Voice), FirstOldMediaId)], finder: null, gated: false);
+        rig.Catalog.AddRow(FirstOldMediaId, SafeLibraryId, $"{AuthoredRoot}/{FirstOldMediaId}.wav", eligible: true);
+        rig.Catalog.AddRow(FirstNewMediaId, SafeLibraryId, $"{AuthoredRoot}/{FirstNewMediaId}.wav", eligible: true);
+        rig.Catalog.SetNeverPlay(FirstNewMediaId);
+        return rig;
+    }
+
     /// <summary>An empty ledger, and in the safe library only an upload Dean titled like the seed, stored outside the authored root.</summary>
     public static SweepRig WithUploadedImagingOnly()
     {

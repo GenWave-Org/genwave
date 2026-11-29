@@ -18,6 +18,8 @@ sealed class FakeSweepCatalog : IAdminMediaLookup, IAuthoredCatalogWriter
             IntegratedLufs: -16.0, TruePeakDbtp: -1.0, Measurable: true, CueInSec: null, CueOutSec: null,
             Eligible: eligible, Version: "1"), libraryId);
 
+    /// <summary>Sets the row to never play, as the operator does from the library page.</summary>
+    public void SetNeverPlay(long id) => rows[id] = (rows[id].Row with { NeverPlay = true }, rows[id].LibraryId);
 
     public bool Exists(long id) => rows.ContainsKey(id);
 
