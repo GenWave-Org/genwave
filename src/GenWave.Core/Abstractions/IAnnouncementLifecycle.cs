@@ -19,9 +19,10 @@ public interface IAnnouncementLifecycle
     /// <c>claimed -&gt; aired</c> (SPEC F143.3) — stamped ONLY on a genuine <c>TrackAired</c>
     /// observation of the announcement's own segment (the gh-#612 lesson: aired is observed, never
     /// assumed). Returns the row's own <c>collapse_count</c> (the booth log's own carry, SPEC
-    /// F143.3) when the transition applied, or <see langword="null"/> when no matching
-    /// <c>claimed</c> row existed — already aired, re-armed back to pending, expired, or an unknown
-    /// id. Never throws for that case; it reports <see langword="null"/>.
+    /// F143.3) when the transition applied, or <see langword="null"/> when no matching row existed —
+    /// already aired, expired, declined, never claimed, or an unknown id. A row re-armed back to
+    /// pending still airs (gh-#835: its queued segment can air after the re-arm grace). Never throws
+    /// for the null case.
     /// </summary>
     Task<int?> MarkAiredAsync(long id, CancellationToken ct);
 
@@ -36,8 +37,8 @@ public interface IAnnouncementLifecycle
     Task<IReadOnlyList<long>> FindClaimedPastGraceAsync(TimeSpan grace, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>
-    /// <c>claimed -&gt; pending</c> (SPEC F144.5) for one row — clears <c>claimed_at</c> so the vend
-    /// seam can deliver it again. Total: a row not currently <c>claimed</c> (already aired, expired,
+    /// <c>claimed -&gt; pending</c> (SPEC F144.5) for one row so the vend seam can deliver it again;
+    /// <c>claimed_at</c> keeps the last claim time (gh-#835). Total: a row not currently <c>claimed</c> (already aired, expired,
     /// or unknown) leaves this a no-op, reporting <see langword="false"/>.
     /// </summary>
     Task<bool> ReArmAsync(long id, CancellationToken ct);

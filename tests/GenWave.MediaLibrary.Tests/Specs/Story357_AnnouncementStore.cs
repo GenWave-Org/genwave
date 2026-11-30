@@ -587,6 +587,49 @@ public static class FeatureAnnouncementStoreLifecycle
             var row = await ReadRowAsync(db, id);
             Assert.Equal(AnnouncementState.Pending, row.State);
         }
+
+        [Fact]
+        public async Task ARowReArmedWhileItsSegmentWasStillQueuedAirsWhenTheSignalArrives()
+        {
+            // gh-#835: a buffer deeper than the 6-minute re-arm grace airs the claimed segment after
+            // the guardian already put the row back to pending. Given that re-armed row...
+            await db.ResetAnnouncementAsync();
+            var repo = Harness.AnnouncementRepo(db);
+            await repo.InsertAsync(
+                "Bins go out tonight", verbatim: true, requestedVoice: null, source: AnnouncementSource.Token,
+                ttl: null, CancellationToken.None);
+            var id = Assert.Single(await repo.ClaimOldestAsync(1, DateTimeOffset.UtcNow, CancellationToken.None)).Id;
+            Assert.True(await repo.ReArmAsync(id, CancellationToken.None));
+
+            // When its segment's TrackAired signal lands late...
+            var collapseCount = await repo.MarkAiredAsync(id, CancellationToken.None);
+
+            // Then it is recorded as aired, not silently dropped.
+            Assert.Equal(1, collapseCount);
+            var row = await ReadRowAsync(db, id);
+            Assert.Equal(AnnouncementState.Aired, row.State);
+            Assert.NotNull(row.AiredAt);
+        }
+
+        [Fact]
+        public async Task ReArmKeepsTheLastClaimTime()
+        {
+            // Given a claimed announcement...
+            await db.ResetAnnouncementAsync();
+            var repo = Harness.AnnouncementRepo(db);
+            await repo.InsertAsync(
+                "Bins go out tonight", verbatim: true, requestedVoice: null, source: AnnouncementSource.Token,
+                ttl: null, CancellationToken.None);
+            var id = Assert.Single(await repo.ClaimOldestAsync(1, DateTimeOffset.UtcNow, CancellationToken.None)).Id;
+
+            // When the guardian re-arms it...
+            Assert.True(await repo.ReArmAsync(id, CancellationToken.None));
+
+            // Then it is pending again but still remembers it was claimed (gh-#835).
+            var row = await ReadRowAsync(db, id);
+            Assert.Equal(AnnouncementState.Pending, row.State);
+            Assert.NotNull(row.ClaimedAt);
+        }
     }
 
     [Collection(DatabaseCollection.Name)]
