@@ -104,7 +104,7 @@ public static class FeatureSwitchARulePerKindOfTalk
 
         IReadOnlyList<ITalkRule> Book => Service<ITalkRuleBook>().Rules;
 
-        // The host formats numbers in the invariant culture ("15 %"), so the expected text is described under it too.
+        // The host runs in the invariant culture, so the expected text is described under it too (rules format their own numbers, gh-#1050).
         IReadOnlyList<string> Described(Func<TalkRuleDescription, string> pick)
         {
             var before = System.Globalization.CultureInfo.CurrentCulture;
