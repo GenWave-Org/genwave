@@ -239,6 +239,31 @@ public static class FeatureAdCadenceAndPipeline
     // SAD PATH
     // ---------------------------------------------------------------------
 
+    public sealed class ScenarioACadenceChangeReachesTheNextUnit
+    {
+        [Fact]
+        public async Task TurningAdsOnMidRunAirsAnAdOnTheVeryNextUnit()
+        {
+            // gh-#831: the planner reads the provider on every unit, never a value captured at construction.
+            var clock = NewClock();
+            var queue = NewQueue(clock);
+            var adCadence = new FakeAdCadenceProvider(0);
+            var vend = new FakeAdSpotVend { Answer = MakeAdSpot() };
+            var orchestrator = BuildOrchestrator(CadenceOff, queue, clock, adCadence, vend);
+            var ctx = new PlayoutContext([]);
+
+            await orchestrator.GetNextAsync(ctx, CancellationToken.None); // unit 0
+            var off = await orchestrator.GetNextAsync(ctx, CancellationToken.None); // unit 1, ads off
+            Assert.Null(off?.SegmentKind);
+
+            adCadence.EveryNUnits = 1;
+            var on = await orchestrator.GetNextAsync(ctx, CancellationToken.None); // unit 2
+
+            Assert.Equal(SegmentKind.Ad, on?.SegmentKind);
+            Assert.Equal(1, vend.CallCount);
+        }
+    }
+
     public sealed class ScenarioQuietAndFailingSources
     {
         [Fact]
