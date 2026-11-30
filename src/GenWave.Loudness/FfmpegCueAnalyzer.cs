@@ -62,7 +62,9 @@ public sealed partial class FfmpegCueAnalyzer : ICueAnalyzer
     /// region may be open-ended (a silence_start with no silence_end) when the file ends silent.
     ///
     /// Rules:
-    ///   - No silence events at all → null (blank.eat is the runtime backstop).
+    ///   - No silence events at all → the full extent (0, container duration): the whole file is audible
+    ///                        (gh-#727/#832 — an ad with background music under every word has no silence,
+    ///                        and returning null left its DurationMs empty). Null only without a duration.
     ///   - Leading silence  = first region whose start is at or within <see cref="LeadingEpsilonSec"/> of 0.
     ///                        CueIn = that region's end time.
     ///   - Trailing silence = a final region that actually extends to EOF: open-ended, or closed within
@@ -79,7 +81,7 @@ public sealed partial class FfmpegCueAnalyzer : ICueAnalyzer
         var endMatches = SilenceEndRx().Matches(stderr);
 
         if (startMatches.Count == 0)
-            return null;
+            return fileDurationSec is > 0 ? new CuePoints(0.0, fileDurationSec.Value) : null;
 
         var starts = new List<double>(startMatches.Count);
         var ends = new List<double>(endMatches.Count);
