@@ -83,6 +83,7 @@ export function AdSpotRow({ spot, onChanged, onEdit, timeZone }: AdSpotRowProps)
   const confirm = useConfirm();
   const [pending, setPending] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [scriptOpen, setScriptOpen] = useState(false);
 
   const canEdit = spot.state === "draft" || spot.state === "failed";
   const canApprove = spot.state === "draft";
@@ -90,6 +91,8 @@ export function AdSpotRow({ spot, onChanged, onEdit, timeZone }: AdSpotRowProps)
   const canRetire =
     spot.state === "ready" || spot.state === "draft" || spot.state === "approved" || spot.state === "failed";
   const canPreview = spot.state === "ready";
+  // gh-#705: every state can read its script, not only the editable ones.
+  const hasScript = spot.script !== null && spot.script.trim() !== "";
 
   async function run(action: () => Promise<void>): Promise<void> {
     setPending(true);
@@ -172,6 +175,17 @@ export function AdSpotRow({ spot, onChanged, onEdit, timeZone }: AdSpotRowProps)
           </Button>
         )}
 
+        {hasScript && (
+          <Button
+            type="button"
+            variant="secondary"
+            aria-expanded={scriptOpen}
+            onClick={() => setScriptOpen((open) => !open)}
+          >
+            {scriptOpen ? "Hide script" : "Script"}
+          </Button>
+        )}
+
         {canEdit && (
           <Button type="button" variant="secondary" disabled={pending} onClick={onEdit}>
             Edit
@@ -199,6 +213,15 @@ export function AdSpotRow({ spot, onChanged, onEdit, timeZone }: AdSpotRowProps)
 
       {previewOpen && canPreview && spot.mediaId !== null && (
         <audio className="w-full" controls preload="none" src={`/api/media/${spot.mediaId}/audio`} />
+      )}
+
+      {scriptOpen && hasScript && (
+        <pre
+          aria-label="Script"
+          className="w-full whitespace-pre-wrap break-words rounded-md bg-surface-2 px-3 py-2 font-sans text-[0.85rem] text-ink"
+        >
+          {spot.script}
+        </pre>
       )}
     </div>
   );
