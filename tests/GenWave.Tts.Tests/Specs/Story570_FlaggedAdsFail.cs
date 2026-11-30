@@ -64,22 +64,18 @@ public static class FeatureFlaggedAdsFail
         public Task DisposeAsync() => Task.CompletedTask;
 
         [Fact]
-        public void TheSpotIsFailed() => Assert.IsType<AdScriptWriteResult.Failed>(result);
+        public void TheSpotIsStillFlagged() => Assert.IsType<AdScriptWriteResult.StillFlagged>(result);
 
         [Fact]
         public void TheReasonNamesEveryFlaggedRule() => Assert.Equal(
-            "the re-ask was flagged again (Alpha rule, Bravo rule)", Assert.IsType<AdScriptWriteResult.Failed>(result).Reason);
-
-        [Fact]
-        public void TheFailureCarriesARuleId() =>
-            Assert.Equal(AdRulesResult.StillFlagged.FailedRuleId, Assert.IsType<AdScriptWriteResult.Failed>(result).RuleId);
+            "the re-ask was flagged again (Alpha rule, Bravo rule)", Assert.IsType<AdScriptWriteResult.StillFlagged>(result).Reason);
 
         [Fact]
         public void OnlyOneReAskWasMade() => Assert.Equal(2, harness.UserPrompts.Count);
 
         [Fact]
         public void TheFailureIsCountedUnderTheRuleFlaggedCause() =>
-            Assert.Equal(LlmCallCause.RuleFlagged, Assert.IsType<AdScriptWriteResult.Failed>(result).Cause);
+            Assert.Equal(LlmCallCause.RuleFlagged, Assert.Single(harness.Ring.Snapshot(), call => call.Outcome == LlmCallOutcome.Rejected).Cause);
 
         [Fact]
         public void TheRowsAreReAskedThenFailed() =>

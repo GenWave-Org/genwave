@@ -451,15 +451,14 @@ public sealed class AdSpotWorker(
                 break;
 
             case AdScriptWriteResult.Failed { RuleId: not null } failed:
-                // STORY-390 AC3: a script that never passed the validator, or in rules mode an ad still
-                // flagged after its one re-ask (F220.14, AdRulesResult.StillFlagged.FailedRuleId), is still recorded — visible, never silent (SPEC F159.1). Script stays null:
-                // AdScriptWriteResult.Failed never carries the raw rejected text.
-                await spotStore.CreateAsync(
-                    new NewAdSpot(
-                        brief.SponsorId, BuildTitle(sponsor.Name), ComposeBriefSummary(brief), Script: null,
-                        source, brief.PackSlug, GeneratedSpotSeconds, VoicePlan: null, BedMediaId: null,
-                        AdState.Failed, failed.Reason),
-                    ct);
+                // STORY-390 AC3: a script that never passed the validator is still recorded — visible, never silent (SPEC F159.1).
+                // Script stays null: AdScriptWriteResult.Failed never carries the raw rejected text.
+                await CreateFailedSpotAsync(brief, sponsor, source, failed.Reason, ct);
+                break;
+
+            case AdScriptWriteResult.StillFlagged flagged:
+                // Rules mode (F220.14): an ad still flagged after its one re-ask is recorded the same way; the reason names the rules.
+                await CreateFailedSpotAsync(brief, sponsor, source, flagged.Reason, ct);
                 break;
 
             case AdScriptWriteResult.Failed failed:
@@ -479,6 +478,14 @@ public sealed class AdSpotWorker(
                 break;
         }
     }
+
+    Task CreateFailedSpotAsync(AdBrief brief, Sponsor sponsor, AdSource source, string reason, CancellationToken ct) =>
+        spotStore.CreateAsync(
+            new NewAdSpot(
+                brief.SponsorId, BuildTitle(sponsor.Name), ComposeBriefSummary(brief), Script: null,
+                source, brief.PackSlug, GeneratedSpotSeconds, VoicePlan: null, BedMediaId: null,
+                AdState.Failed, reason),
+            ct);
 
     static string BuildTitle(string sponsorName) => $"{sponsorName} spot";
 
