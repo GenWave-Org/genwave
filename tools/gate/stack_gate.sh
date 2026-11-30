@@ -566,11 +566,17 @@ run_fresh_leg() {
   # images; this leg measures its OWN "within GATE_ONAIR_SECS of up" wait below, against the
   # already-up stack (SPEC F178.4), so passing GATE_ONAIR_SECS through here would start that clock
   # before the pull even begins.
-  if ! (cd "$scratch" && gate_setup_answers "$media_dir" | \
+  #
+  # The answers are built first and fed as a here-string, never piped (gh-#875): a setup.sh that exits
+  # before reading them would SIGPIPE the writer, and pipefail would fail this leg at "setup" even when
+  # setup.sh itself succeeded. Now only setup.sh's own exit code decides.
+  local answers
+  answers="$(gate_setup_answers "$media_dir")"
+  if ! (cd "$scratch" && \
         GW_ENV_FILE="$scratch/.env" \
         COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$COMPOSE_FILE_LIST" \
         GW_STREAM_URL="${GATE_STREAM_URL:-http://localhost:8000/stream}" \
-        ./setup.sh --yes); then
+        ./setup.sh --yes <<<"$answers"); then
     LEG_STATUS[fresh]="failed"; LEG_DETAIL[fresh]="setup"
     attach_fresh_compose_logs "$scratch" "$project"
     return
@@ -740,11 +746,14 @@ run_upgrade_leg() {
   project="$(gate_project_name upgrade)"
   PROJECTS+=("$worktree|$project")
 
-  if ! (cd "$worktree" && gate_setup_answers "$media_dir" | \
+  # A here-string, never a pipe — see run_fresh_leg (gh-#875).
+  local answers
+  answers="$(gate_setup_answers "$media_dir")"
+  if ! (cd "$worktree" && \
         GW_ENV_FILE="$worktree/.env" \
         COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$COMPOSE_FILE_LIST" \
         GW_STREAM_URL="${GATE_STREAM_URL:-http://localhost:8000/stream}" \
-        ./setup.sh --yes); then
+        ./setup.sh --yes <<<"$answers"); then
     fail_upgrade_leg "setup"
     return
   fi

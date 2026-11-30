@@ -243,4 +243,30 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
         [Fact]
         public void ComposeLogsAreAttached() => Assert.True(File.Exists(Path.Combine(run.ReportDir, "compose-fresh.log")));
     }
+
+    // gh-#875: the setup answers are piped into setup.sh. A setup.sh that exits before reading them (the stub always does)
+    // used to fail the pipe with SIGPIPE under pipefail whenever the answer writer was the slower side, failing the leg
+    // at "setup" on a busy CI runner. A slow dotnet (the answer writer asks it for its SDKs) makes that race certain.
+    public sealed class ScenarioASetupThatIgnoresItsAnswersStillPasses : IDisposable
+    {
+        readonly FakeStation station = new();
+        readonly Run run;
+
+        public ScenarioASetupThatIgnoresItsAnswersStillPasses()
+        {
+            var bin = MakeBinDir(new Dictionary<string, string>
+            {
+                ["dotnet"] = "sleep 1; echo '10.0.100 [/usr/share/dotnet/sdk]'",
+            });
+            run = Execute(station, bin, args: ["--tag", "v9.9.9", "--fresh"]);
+        }
+
+        public void Dispose() => station.Dispose();
+
+        [Fact]
+        public void TheLegIsNotFailedAtSetup() => Assert.NotEqual("setup", run.FirstFailure);
+
+        [Fact]
+        public void TheLegPasses() => Assert.Equal(0, run.ExitCode);
+    }
 }

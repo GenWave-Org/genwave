@@ -1212,8 +1212,9 @@ public sealed class LlmCopyWriter(
         }
         try
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(cfg.TimeoutSeconds));
+            // The budget rides timeProvider (the AdScriptWriter T484 shape), so a fake clock decides it in tests.
+            using var budgetCts = new CancellationTokenSource(TimeSpan.FromSeconds(cfg.TimeoutSeconds), timeProvider);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetCts.Token);
 
             var http = httpClientFactory.CreateClient(HttpClientName);
 
