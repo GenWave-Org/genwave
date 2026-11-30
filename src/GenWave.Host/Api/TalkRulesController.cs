@@ -1,4 +1,3 @@
-using System.Text.Json;
 using GenWave.Core.TalkRules;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -126,7 +125,7 @@ public sealed class TalkRulesController(
             attempt.Dj,
             TalkKindSlugs.Of(attempt.Kind),
             attempt.Words,
-            OutcomeToken(attempt.Outcome))).ToList());
+            TalkStoredTokens.Of(attempt.Outcome))).ToList());
     }
 
     /// <summary>
@@ -188,11 +187,7 @@ public sealed class TalkRulesController(
             change.RuleId,
             ToDto(change.Stored),
             ToDto(change.Replayed),
-            change.LegacyOutcome is { } outcome ? OutcomeToken(outcome) : null);
-
-    private static string OutcomeToken<TOutcome>(TOutcome outcome)
-        where TOutcome : struct, Enum =>
-        JsonNamingPolicy.KebabCaseLower.ConvertName(outcome.ToString());
+            change.LegacyOutcome is { } outcome ? TalkStoredTokens.Of(outcome) : null);
 
     private static TalkRuleFlagDto? ToDto(RuleFlag? flag) =>
         flag is null ? null : new TalkRuleFlagDto(flag.Reason, flag.Ask, flag.Evidence);
