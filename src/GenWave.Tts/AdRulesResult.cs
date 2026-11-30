@@ -12,15 +12,7 @@ public abstract record AdRulesResult
     public sealed record ShapeRefused(string Raw, string RuleId, string Reason) : AdRulesResult;
 
     /// <summary>The re-ask was flagged again: the spot is failed, and <paramref name="Reason"/> names every flagged rule (F220.14).</summary>
-    public sealed record StillFlagged(string Raw, string Reason) : AdRulesResult
-    {
-        /// <summary>
-        /// The <see cref="AdScriptWriteResult.Failed.RuleId"/> a still-flagged ad fails with. Non-null on purpose: the worker records a
-        /// failed spot only for a non-null rule id, and the named rules are already in the reason. It is not an <c>AdScriptRuleIds</c>
-        /// token and never reaches the cause mapping (the cause is <see cref="LlmCallCause.RuleFlagged"/>).
-        /// </summary>
-        public const string FailedRuleId = "rule-flagged";
-    }
+    public sealed record StillFlagged(string Raw, string Reason) : AdRulesResult;
 
     /// <summary>No switched-on rule flagged the cleaned script: it airs as cleaned (F220.12).</summary>
     public sealed record Accepted(string Raw, string Script, AdRulesAccepted Pending) : AdRulesResult;

@@ -45,9 +45,10 @@ public sealed partial class AdScriptWriter
                     BoundReason(refused.Reason), refused.RuleId, MapRuleIdToCause(refused.RuleId), request.SponsorName, startedAt, mode,
                     systemPrompt, askedPrompt, cfg.Model, refused.Raw);
             case AdRulesResult.StillFlagged flagged:
-                return Failed(
-                    flagged.Reason, AdRulesResult.StillFlagged.FailedRuleId, LlmCallCause.RuleFlagged, request.SponsorName, startedAt, mode, systemPrompt,
+                Failed(
+                    flagged.Reason, ruleId: null, LlmCallCause.RuleFlagged, request.SponsorName, startedAt, mode, systemPrompt,
                     askedPrompt, cfg.Model, flagged.Raw);
+                return new AdScriptWriteResult.StillFlagged(flagged.Reason);
             case AdRulesResult.Accepted accepted:
                 // The call is recorded as accepted first, then the recording rules hear of it and the attempt's row is written.
                 var success = Accept(

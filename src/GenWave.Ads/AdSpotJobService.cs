@@ -394,6 +394,11 @@ public sealed class AdSpotJobService : BackgroundService
                     CancellationToken.None);
                 break;
 
+            case AdScriptWriteResult.StillFlagged flagged:
+                // Rules mode (F220.14): the re-ask was flagged again; the reason names the rules.
+                await spotStore.ClearJobAsync(spotId, LogSanitize.Strip(flagged.Reason), CancellationToken.None);
+                break;
+
             case AdScriptWriteResult.Failed failed:
                 // Every Reason this writer can produce is already newline-free — the validator-refusal path via
                 // AdScriptWriter.BoundReason, the rest by construction — so this Strip re-asserts that at the row
