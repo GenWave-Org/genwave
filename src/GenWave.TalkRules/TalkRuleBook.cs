@@ -45,7 +45,8 @@ public sealed class TalkRuleBook(
 
     public async ValueTask<IReadOnlyDictionary<string, bool>> SwitchesAsync(TalkKinds kind, CancellationToken ct)
     {
-        var stored = await ReadSwitchesAsync(kind, ct);
+        // No default fallback here (gh-#1049): this is what the admin page shows, and a guess would show switches that may not match what was saved.
+        var stored = await switches.GetAllAsync(kind, ct);
         return rules
             .Where(rule => rule.CanCover.HasFlag(kind))
             .ToDictionary(rule => rule.Id, rule => IsSwitchedOn(rule, kind, stored), StringComparer.Ordinal);
