@@ -83,7 +83,7 @@
 | `GenWave.Core.Abstractions.ICrosstalkScopeProvider` | `GenWave.Host.Options.OptionsMonitorCrosstalkScopeProvider` | Singleton | — |
 | `GenWave.Core.Abstractions.IFileActionPlanTokens` | `GenWave.Host.Api.DataProtectionFileActionPlanTokens` | Singleton | — |
 | `GenWave.Core.Abstractions.ILifeExtractionSwitch` | `GenWave.Host.Options.OptionsMonitorLifeExtractionSwitch` | Singleton | — |
-| `GenWave.Core.Abstractions.ILiquidsoapControl` | `GenWave.Host.Engine.MediaExistencePushGuard` | Singleton | — |
+| `GenWave.Core.Abstractions.ILiquidsoapControl` | `GenWave.Host.Engine.AnnouncementPushRecorder` | Singleton | — |
 | `GenWave.Core.Abstractions.IListenerStatsSource` | `GenWave.Host.Stats.IcecastListenerStatsSource` | Singleton | — |
 | `GenWave.Core.Abstractions.ILlmBatchGate` | `GenWave.Host.Enrichment.LlmBatchGate` | Singleton | — |
 | `GenWave.Core.Abstractions.IOnAirRenderSignal` | `GenWave.Host.Playout.OnAirRenderGate` | Singleton | — |

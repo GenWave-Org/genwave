@@ -32,6 +32,7 @@ namespace GenWave.Host.Announcements;
 /// </summary>
 sealed class AnnouncementLifecycleGuardianService(
     IAnnouncementLifecycle lifecycle,
+    QueuedAnnouncements queued,
     TimeProvider timeProvider,
     ILogger<AnnouncementLifecycleGuardianService> logger) : BackgroundService
 {
@@ -92,15 +93,24 @@ sealed class AnnouncementLifecycleGuardianService(
 
             var reArmCandidates = await lifecycle.FindClaimedPastGraceAsync(ReArmGrace, now, ct);
             var reArmed = 0;
+            var stillQueued = 0;
             foreach (var id in reArmCandidates)
             {
+                // gh-#835: its segment is still in the playout buffer; re-arming would air it twice.
+                if (queued.IsQueued(id))
+                {
+                    stillQueued++;
+                    continue;
+                }
                 if (await lifecycle.ReArmAsync(id, ct))
                     reArmed++;
             }
 
             // gh-#558 volume lesson: no line at all when the tick found nothing to do.
-            if (expired > 0 || reArmed > 0)
-                logger.LogInformation("Announcement lifecycle sweep: expired={Expired} reArmed={ReArmed}", expired, reArmed);
+            if (expired > 0 || reArmed > 0 || stillQueued > 0)
+                logger.LogInformation(
+                    "Announcement lifecycle sweep: expired={Expired} reArmed={ReArmed} stillQueued={StillQueued}",
+                    expired, reArmed, stillQueued);
         }
         catch (OperationCanceledException)
         {

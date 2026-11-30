@@ -133,7 +133,7 @@ public static class FeatureAnnouncementAirConfirmation
             };
             lifecycle.ReArmSucceedsFor.Add(777);
             var guardian = new AnnouncementLifecycleGuardianService(
-                lifecycle, TimeProvider.System, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
+                lifecycle, QueuedAnnouncementsPastStartup.Create(), TimeProvider.System, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
 
             // When the lifecycle guardian sweeps...
             await guardian.SweepOnceAsync(CancellationToken.None);
@@ -154,7 +154,7 @@ public static class FeatureAnnouncementAirConfirmation
                 ClaimedPastGraceResult = [],
             };
             var guardian = new AnnouncementLifecycleGuardianService(
-                lifecycle, TimeProvider.System, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
+                lifecycle, QueuedAnnouncementsPastStartup.Create(), TimeProvider.System, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
 
             // When the lifecycle guardian sweeps...
             await guardian.SweepOnceAsync(CancellationToken.None);

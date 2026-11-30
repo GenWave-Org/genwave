@@ -205,7 +205,7 @@ public static class FeatureAiredmeansrecordedonce
             // ClaimedPastGraceResult empty here is this fake answering exactly what that SQL would for
             // a row 36 s old, nowhere near the 6-minute grace.
             var guardian = new AnnouncementLifecycleGuardianService(
-                lifecycle, time, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
+                lifecycle, QueuedAnnouncementsPastStartup.Create(), time, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
             await guardian.SweepOnceAsync(CancellationToken.None);
         }
 
