@@ -11,9 +11,14 @@ public sealed class FakeHttpMessageHandler(Func<HttpRequestMessage, Cancellation
 {
     public List<HttpRequestMessage> Requests { get; } = [];
 
+    /// <summary>Each request's body, read at send time (the caller disposes the content after), or
+    /// empty when it had none. Same order as <see cref="Requests"/>.</summary>
+    public List<string> RequestBodies { get; } = [];
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
+        RequestBodies.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
         return await respond(request, cancellationToken);
     }
 }

@@ -37,12 +37,14 @@ internal static class AdScriptRequests
     /// <param name="spotSeconds">The target air length both requests validate against.</param>
     public static (AdScriptWriteRequest Write, Func<string, AdScriptValidationOutcome> Validate) Build(
         Sponsor sponsor, string? premise, string? tone, int spotSeconds, AudiencePosture posture,
-        int maxLineChars, double toleranceRatio, IPatterDurationEstimator durationEstimator)
+        int maxLineChars, double toleranceRatio, IPatterDurationEstimator durationEstimator,
+        string? structure = null)
     {
         var writeRequest = new AdScriptWriteRequest(
             sponsor.Name, premise, tone, spotSeconds, posture, maxLineChars, toleranceRatio,
             Tagline: sponsor.Tagline, About: sponsor.About, Phone: sponsor.Phone, Address: sponsor.Address,
-            Website: sponsor.Website, HouseTone: sponsor.Tone, IsPackOwned: sponsor.PackSlug is not null);
+            Website: sponsor.Website, HouseTone: sponsor.Tone, IsPackOwned: sponsor.PackSlug is not null,
+            Structure: structure);
 
         var validationRequest = ValidationRequestFor(writeRequest);
 
