@@ -20,8 +20,10 @@ namespace GenWave.Ads.Tests.Specs;
 
 public static class FeatureAdReaskBudgetOnAFakeClock
 {
-    const int BudgetSeconds = 5;
-    static readonly TimeSpan WallClockCeiling = TimeSpan.FromMilliseconds(500);
+    // A long budget and a ceiling of half of it (gh-#875 sweep): a writer that waited on the wall would take the whole
+    // minute, while a slow CI runner's cold start (seen at 0.7 s against the old 500 ms ceiling) never comes close.
+    const int BudgetSeconds = 60;
+    static readonly TimeSpan WallClockCeiling = TimeSpan.FromSeconds(BudgetSeconds / 2);
 
     static AdScriptWriter BuildWriter(FakeTimeProvider time, HttpMessageHandler handler)
     {

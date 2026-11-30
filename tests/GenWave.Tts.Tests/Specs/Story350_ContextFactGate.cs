@@ -19,6 +19,7 @@ using System.Text.Json;
 using GenWave.Core.Domain;
 using GenWave.Tts;
 using GenWave.Tts.Tests.Fakes;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace GenWave.Tts.Tests.Specs;
@@ -64,8 +65,9 @@ public static class FeatureContextFactGate
     /// <c>Logger</c> is a real <see cref="CapturingLogger{T}"/> a fact can inspect for the T331
     /// review finding F3 WARN pin, rather than a value every caller must construct and discard.</summary>
     static (LlmCopyWriter Writer, LlmCallRing Ring, List<string> RequestBodies, CapturingLogger<LlmCopyWriter> Logger) BuildWriter(
-        Func<int, CancellationToken, Task<HttpResponseMessage>> respond, int timeoutSeconds = 5)
+        Func<int, CancellationToken, Task<HttpResponseMessage>> respond, int timeoutSeconds = 5, TimeProvider? time = null)
     {
+        time ??= TimeProvider.System;
         var bodies = new List<string>();
         var handler = new FakeHttpMessageHandler(async (request, ct) =>
         {
@@ -86,8 +88,8 @@ public static class FeatureContextFactGate
             new LlmCopyStatusHolder(),
             new FakeActivePersonaAccessor(),
             logger,
-            TimeProvider.System,
-            new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
+            time,
+            new LlmCallRecorder(ring, new LlmCallCauseCounters(time)),
             new FakeDegradationModeReader(),
             new FakeStationClockProvider(FixedStationLocalNow));
         return (writer, ring, bodies, logger);
@@ -436,39 +438,39 @@ public static class FeatureContextFactGate
         [Fact]
         public static async Task Budget_exhaustion_degrades_to_template_not_a_longer_hold()
         {
-            // Given a first reply that BURNS MOST of this render's Llm:TimeoutSeconds budget before
-            // violating the facts (T331 review finding F1 — an instantly-answering first call left
-            // the shared budget entirely unconsumed, so this fact previously could not tell a
-            // correctly-SHARED clock apart from a re-ask that wrongly got its own fresh one: both
-            // shapes finish in about the same wall-clock time when call 1 is instant), and a re-ask
-            // endpoint that would take 10s regardless of which clock ends up bounding it.
+            // Given a first reply that BURNS MOST of this render's 2s Llm:TimeoutSeconds budget (1.5s) before
+            // violating the facts (T331 review finding F1: an instant first call can't tell a correctly-SHARED
+            // clock from a re-ask that wrongly got its own fresh one), and a re-ask that would take 10s.
+            // All on a fake clock (gh-#875 sweep: the real-clock version raced a 0.75s margin on CI and lost):
+            // each call signals once its delay is registered, so every Advance below lands on a known state.
+            var time = new FakeTimeProvider(new DateTimeOffset(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
+            var callOneParked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reaskParked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var (writer, ring, bodies, _) = BuildWriter(
-                (call, ct) => call == 1
-                    ? DelayThenOk(TimeSpan.FromMilliseconds(1500), ct, PoisonedCopy)
-                    : DelayThenOk(TimeSpan.FromSeconds(10), ct),
-                timeoutSeconds: 2);
-            var stopwatch = Stopwatch.StartNew();
+                async (call, ct) =>
+                {
+                    var delay = Task.Delay(call == 1 ? TimeSpan.FromMilliseconds(1500) : TimeSpan.FromSeconds(10), time, ct);
+                    (call == 1 ? callOneParked : reaskParked).TrySetResult();
+                    await delay;
+                    return await Ok(call == 1 ? PoisonedCopy : CleanCopy);
+                },
+                timeoutSeconds: 2,
+                time: time);
 
-            // When the render's own timeout budget elapses mid-reask — RequestCleanedCompletionAsync's
-            // own timeoutCts, shared by BOTH calls, never a fresh clock for the re-ask
-            var result = await writer.WriteAsync(ContextRequest(GhFactBlock), CancellationToken.None);
-            stopwatch.Stop();
+            // When call 1 spends 1.5s, is rejected, and the re-ask is asked with ~0.5s of the budget left
+            var pending = writer.WriteAsync(ContextRequest(GhFactBlock), CancellationToken.None);
+            await callOneParked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            time.Advance(TimeSpan.FromMilliseconds(1500));
+            await reaskParked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            time.Advance(TimeSpan.FromMilliseconds(500));
 
-            // Then the render degrades to the template rung — never a longer feeder hold than this
-            // render's own single 2s budget, ~1.5s of which the first call already spent, leaving
-            // only ~0.5s for the re-ask before the SHARED clock fires. Sharing correctly lands at
-            // ~2s total; the reviewer's own mutation (a fresh CreateLinkedTokenSource + CancelAfter
-            // for the re-ask, starting its OWN 2s from ~1.5s in) would run to ~3.5s instead — the
-            // bound is pinned at the MIDPOINT of the two (T331 pickup, PLAN T332: do NOT widen this
-            // toward 3.5s, and do NOT change either delay above — both would weaken the discriminant),
-            // so it reds under that mutation with room to spare on either side.
+            // Then the render degrades to the template rung at the 2s mark: the re-ask shares
+            // RequestCleanedCompletionAsync's one timeoutCts. A re-ask given its OWN fresh 2s clock (the
+            // reviewer's mutation, PLAN T332) is still parked here, since fake time stops at 2s, and the
+            // wait below times out instead.
+            var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal("Here's something worth knowing.", result.Text);
             Assert.False(result.FreshPerAiring);
-            Assert.True(
-                stopwatch.Elapsed < TimeSpan.FromSeconds(2.75),
-                $"took {stopwatch.Elapsed} - a re-ask given its OWN fresh timeout clock (not this " +
-                "render's one shared budget) would run past 2.75s (the midpoint of the correctly-shared " +
-                "~2s and the wrongly-fresh ~3.5s)");
 
             // And the ring shows exactly what happened: the rejected first call, then the re-ask's
             // own honest Timeout — TWO entries with TWO distinct dispatch times (T331 review finding

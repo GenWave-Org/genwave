@@ -820,15 +820,13 @@ public sealed class ThumbsWriteArc : IAsyncLifetime
             var client3 = ClientWithListenerCookie(factory3, ListenerToken);
             await client3.PostAsJsonAsync(Route, new { airing = tokenZ, direction = "up" });
 
-            await Task.Delay(TimeSpan.FromSeconds(1.2));
-            await client3.PostAsJsonAsync(Route, new { airing = tokenZ, direction = "up" });
+            await PostPastTheCooldownAsync(client3, new { airing = tokenZ, direction = "up" });
 
             RepeatRowCount = await ThumbTestFixtures.CountThumbRowsAsync(db.LibraryConnectionString, mediaFour, startedFour, ExpectedListenerKey);
             var repeatRow = await ThumbTestFixtures.ReadThumbRowAsync(db.LibraryConnectionString, mediaFour, startedFour, ExpectedListenerKey);
             RepeatDirection = repeatRow?.Direction ?? "";
 
-            await Task.Delay(TimeSpan.FromSeconds(1.2));
-            await client3.PostAsJsonAsync(Route, new { airing = tokenZ, direction = "down" });
+            await PostPastTheCooldownAsync(client3, new { airing = tokenZ, direction = "down" });
 
             FlipRowCount = await ThumbTestFixtures.CountThumbRowsAsync(db.LibraryConnectionString, mediaFour, startedFour, ExpectedListenerKey);
             var flipRow = await ThumbTestFixtures.ReadThumbRowAsync(db.LibraryConnectionString, mediaFour, startedFour, ExpectedListenerKey);
@@ -900,6 +898,21 @@ public sealed class ThumbsWriteArc : IAsyncLifetime
 
     static string ComputeListenerKey(string token) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    // Re-POSTs while the Thumbs cooldown still answers 429 (gh-#875 sweep). A fixed 1.2 s sleep against the 1 s window
+    // flaked (CI 2026-10-19): the limiter refills on a timer that can run late on a busy runner, so the flip's POST was
+    // silently refused and the row stayed "up". Still drives the real limiter; it just waits for it instead of guessing.
+    static async Task PostPastTheCooldownAsync(HttpClient client, object body)
+    {
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1.2));
+            var response = await client.PostAsJsonAsync(Route, body);
+            if (response.StatusCode != HttpStatusCode.TooManyRequests || DateTimeOffset.UtcNow > deadline)
+                return;
+        }
+    }
 
     static HttpClient ClientWithListenerCookie(WebApplicationFactory<Program> factory, string token)
     {

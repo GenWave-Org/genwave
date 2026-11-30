@@ -702,7 +702,12 @@ public sealed class ThrowingPassArc : IAsyncLifetime
         // failed pass" is a per-tick fact) — captured BEFORE waiting for the second tick below,
         // which would otherwise add a second, entirely expected WARN of its own and make a
         // "the log has exactly one warning ever" assertion fail for the wrong reason.
-        await GardenerRotFixtures.WaitUntilAsync(() => fakePass.InvocationCount >= 1, TimeSpan.FromSeconds(30));
+        // Waits for the WARN itself, not the invocation (gh-#875 sweep): the fake counts on entry and throws, and
+        // GardenerService logs only after its catch, so snapshotting on InvocationCount >= 1 could land between the
+        // two and read an empty log (CI 2026-11-14). The next tick is a minute away, so this can't see two.
+        await GardenerRotFixtures.WaitUntilAsync(
+            () => logs.Messages.Any(m => m.Contains(ThrowingGardenerPass.KindText, StringComparison.OrdinalIgnoreCase)),
+            TimeSpan.FromSeconds(30));
         CapturedWarnings = logs.Messages;
 
         await GardenerRotFixtures.WaitUntilAsync(() => fakePass.InvocationCount >= 2, TimeSpan.FromSeconds(100));
