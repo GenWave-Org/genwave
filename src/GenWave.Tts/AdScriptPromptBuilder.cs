@@ -122,6 +122,9 @@ static class AdScriptPromptBuilder
         if (premise.Length > 0)
             lines.Add($"Premise: {Truncate(premise, MaxBriefFieldChars)}");
 
+        // gh-#693: the brief's structure hint, a nudge inside the four-beat frame, never a replacement.
+        AddFactLine(lines, "Structure", request.Structure);
+
         var briefTone = Flatten(request.Tone);
         var houseTone = Flatten(request.HouseTone);
         var tone = briefTone.Length > 0 ? briefTone : houseTone.Length > 0 ? houseTone : null;

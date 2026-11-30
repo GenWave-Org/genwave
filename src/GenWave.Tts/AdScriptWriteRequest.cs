@@ -61,6 +61,8 @@ using GenWave.Core.Domain;
 /// <param name="IsPackOwned">Whether the sponsor belongs to a pack — the same fact the caller's validate delegate is built
 /// with. This writer never reads it; it rides along so the shadow check (T790) can build the validator-shaped request the
 /// ad rules judge against. Defaults <see langword="true"/>, the validator's own fail-closed default.</param>
+/// <param name="Structure">The brief's own structure hint (<c>station.ad_brief.structure</c>), or
+/// <see langword="null"/>: a per-brief nudge inside the prompt's four-beat frame (gh-#693).</param>
 public sealed record AdScriptWriteRequest(
     string SponsorName,
     string? Premise,
@@ -75,4 +77,5 @@ public sealed record AdScriptWriteRequest(
     string? Address = null,
     string? Website = null,
     string? HouseTone = null,
-    bool IsPackOwned = true);
+    bool IsPackOwned = true,
+    string? Structure = null);

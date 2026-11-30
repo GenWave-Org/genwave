@@ -47,16 +47,17 @@ public sealed class FakeAdBriefStore : IAdBriefStore
     /// string resolves to the <see cref="AdBrief.SponsorId"/> the domain type now actually carries.</summary>
     public IReadOnlyDictionary<string, long> SponsorIdsByBrand => sponsorIdsByBrand;
 
-    public FakeAdBriefStore AddEnabled(string brand, string? packSlug = null, string? premise = null, string? tone = null) =>
-        Add(brand, packSlug, premise, tone, enabled: true);
+    public FakeAdBriefStore AddEnabled(
+        string brand, string? packSlug = null, string? premise = null, string? tone = null, string? structure = null) =>
+        Add(brand, packSlug, premise, tone, enabled: true, structure);
 
     public FakeAdBriefStore AddDisabled(string brand, string? packSlug = null) =>
         Add(brand, packSlug, premise: null, tone: null, enabled: false);
 
-    FakeAdBriefStore Add(string brand, string? packSlug, string? premise, string? tone, bool enabled)
+    FakeAdBriefStore Add(string brand, string? packSlug, string? premise, string? tone, bool enabled, string? structure = null)
     {
         var sponsorId = SponsorIdFor(brand);
-        briefs.Add(new AdBrief(nextId++, packSlug, sponsorId, premise, tone, Structure: null, enabled, DateTime.UtcNow));
+        briefs.Add(new AdBrief(nextId++, packSlug, sponsorId, premise, tone, structure, enabled, DateTime.UtcNow));
         return this;
     }
 
