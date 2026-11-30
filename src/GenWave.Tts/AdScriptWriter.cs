@@ -720,7 +720,7 @@ public sealed partial class AdScriptWriter(
     }
 
     /// <summary>Punctuation that ends a clause (never a phone-run separator itself — those are
-    /// narrowly <c>-</c>/<c>.</c>/space inside <see cref="PhoneShapedRunPattern"/>'s own digit groups).
+    /// narrowly <c>-</c>/<c>.</c>/whitespace inside <see cref="PhoneShapedRunPattern"/>'s own digit groups).
     /// </summary>
     static readonly char[] ClauseBoundaryChars = ['.', ',', ';', ':', '!', '?'];
 
@@ -744,7 +744,10 @@ public sealed partial class AdScriptWriter(
     //
     // gh-#950: the ten-digit shape also takes a comma between groups ("800, 555, 0199"), mirroring
     // GenWave.Core.PhoneShape again.
-    [GeneratedRegex(@"(?:\(\d{3}\)\s?|\b\d{3}(?:,\s?|[-. ]))\b\d{3}(?:,\s?|[-. ])\d{4}\b|\b\d{3}[-. ]\d{4}\b|\(\d{3}\)[-. ]?\d{4}\b")]
+    //
+    // gh-#858: separators are "-", "." or any whitespace, exactly as PhoneShape takes them (a tab once slipped past hygiene and
+    // was then refused). Gh858_HygieneCoversEveryPhoneShape runs one shape list through both regexes.
+    [GeneratedRegex(@"(?:\(\d{3}\)\s?|\b\d{3}(?:,\s?|[-.\s]))\b\d{3}(?:,\s?|[-.\s])\d{4}\b|\b\d{3}[-.\s]\d{4}\b|\(\d{3}\)[-.\s]?\d{4}\b")]
     private static partial Regex PhoneShapedRunPattern();
 
     [GeneratedRegex(@"\s+")]

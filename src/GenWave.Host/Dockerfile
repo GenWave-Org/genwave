@@ -15,12 +15,17 @@ ARG GW_VERSION=0.0.0-dev
 # which the version-less PackageReferences fail restore (NU1015).
 COPY Directory.Packages.props nuget.config ./
 COPY src/GenWave.Abstractions/GenWave.Abstractions.csproj src/GenWave.Abstractions/
+COPY src/GenWave.Ads/GenWave.Ads.csproj src/GenWave.Ads/
+COPY src/GenWave.Context/GenWave.Context.csproj src/GenWave.Context/
 COPY src/GenWave.Core/GenWave.Core.csproj src/GenWave.Core/
+COPY src/GenWave.Host/GenWave.Host.csproj src/GenWave.Host/
 COPY src/GenWave.Loudness/GenWave.Loudness.csproj src/GenWave.Loudness/
 COPY src/GenWave.MediaLibrary/GenWave.MediaLibrary.csproj src/GenWave.MediaLibrary/
-COPY src/GenWave.Tts/GenWave.Tts.csproj src/GenWave.Tts/
+COPY src/GenWave.Memory/GenWave.Memory.csproj src/GenWave.Memory/
 COPY src/GenWave.Orchestration/GenWave.Orchestration.csproj src/GenWave.Orchestration/
-COPY src/GenWave.Host/GenWave.Host.csproj src/GenWave.Host/
+COPY src/GenWave.Plugins/GenWave.Plugins.csproj src/GenWave.Plugins/
+COPY src/GenWave.TalkRules/GenWave.TalkRules.csproj src/GenWave.TalkRules/
+COPY src/GenWave.Tts/GenWave.Tts.csproj src/GenWave.Tts/
 RUN dotnet restore src/GenWave.Host/GenWave.Host.csproj
 
 # Copy the sources and publish. Only AssemblyInformationalVersion is stamped from GW_VERSION —
