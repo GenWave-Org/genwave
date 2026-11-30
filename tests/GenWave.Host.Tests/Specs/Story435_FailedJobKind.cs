@@ -169,7 +169,7 @@ public sealed class Story435Arc : IAsyncLifetime
         // ── AC4 — a fresh write stamp on that same failed row wipes the stored failed kind. Stamped
         // through the production store (the exact call AdSpotJobService.TryEnqueueAsync makes) so the
         // row is held in the in-flight shape long enough to read; cleared again afterwards. ──
-        var stamp = await store.StampJobAsync(failingSpotId, "write", CancellationToken.None);
+        var stamp = await store.StampJobAsync(failingSpotId, "write", null, CancellationToken.None);
         try
         {
             (FailedKindColumnReadable, FailedKindWhileRestamped) =
@@ -186,7 +186,7 @@ public sealed class Story435Arc : IAsyncLifetime
         var (previewSpotId, _) = await AdSpotJobTestHelpers.CreateDraftSpotWithScriptAsync(
             client, sponsorId, "Failing preview",
             "ANNOUNCER: Bramble & Byte Repairs has a deal so good it's almost illegal.\nANNOUNCER: Call 555-0199 - that's 555-0199 - Bramble & Byte.");
-        await store.StampJobAsync(previewSpotId, "preview", CancellationToken.None);
+        await store.StampJobAsync(previewSpotId, "preview", null, CancellationToken.None);
         await store.ClearJobAsync(previewSpotId, error: "tts_timeout", CancellationToken.None);
         var previewBody = await AdSpotJobTestHelpers.GetSpotAsync(client, previewSpotId);
         FailedPreviewFailedKind = FailedKind(previewBody);

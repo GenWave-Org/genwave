@@ -405,8 +405,20 @@ public interface IAdSpotStore
     /// of via a locking read. A fresh claim always starts with <see cref="AdSpot.JobFailedKind"/>
     /// null, even on a row whose PREVIOUS job failed — that fact only names the most recent job's own
     /// failure, and this one hasn't failed yet.
+    /// <para>gh-#726 — <paramref name="allowedStates"/> is checked in the SAME statement as the claim, so
+    /// a racing approve/retire can never slip between a caller's state check and the stamp. Null allows
+    /// every state. A row outside the set reports <see cref="AdSpotJobStampResult.WrongState"/>.</para>
     /// </summary>
-    Task<AdSpotJobStampOutcome> StampJobAsync(long id, string kind, CancellationToken ct);
+    Task<AdSpotJobStampOutcome> StampJobAsync(
+        long id, string kind, IReadOnlyCollection<AdState>? allowedStates, CancellationToken ct);
+
+    /// <summary>
+    /// gh-#726 — releases every job claim except the ids in <paramref name="liveIds"/>, recording
+    /// <paramref name="error"/> as the failure (with <see cref="AdSpot.JobFailedKind"/> set to the kind
+    /// that was claimed). The job runner calls this once at start: its queue lives in memory, so a claim
+    /// left by a previous process has no job behind it. Returns how many rows were released.
+    /// </summary>
+    Task<int> ReleaseOrphanedJobsAsync(IReadOnlyCollection<long> liveIds, string error, CancellationToken ct);
 
     /// <summary>
     /// Releases a job claim — clears <c>job_kind</c>/<c>job_started_at</c> and sets <c>job_error</c>

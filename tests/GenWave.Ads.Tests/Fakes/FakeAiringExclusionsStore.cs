@@ -118,8 +118,12 @@ public sealed class FakeAiringExclusionsStore : IAdSpotStore
     public Task<bool> ReArmAsync(long id, CancellationToken ct) =>
         throw new NotSupportedException("Not used by LibraryAdSpotSource.");
 
-    public Task<AdSpotJobStampOutcome> StampJobAsync(long id, string kind, CancellationToken ct) =>
+    public Task<AdSpotJobStampOutcome> StampJobAsync(
+        long id, string kind, IReadOnlyCollection<AdState>? allowedStates, CancellationToken ct) =>
         throw new NotSupportedException("Not used by LibraryAdSpotSource.");
+
+    public Task<int> ReleaseOrphanedJobsAsync(IReadOnlyCollection<long> liveIds, string error, CancellationToken ct) =>
+        Task.FromResult(0);
 
     public Task<bool> ClearJobAsync(long id, string? error, CancellationToken ct) =>
         throw new NotSupportedException("Not used by LibraryAdSpotSource.");

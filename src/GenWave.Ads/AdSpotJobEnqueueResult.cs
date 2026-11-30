@@ -22,4 +22,8 @@ public enum AdSpotJobEnqueueResult
 
     /// <summary>No row exists with the given id. Maps to 404.</summary>
     NotFound,
+
+    /// <summary>gh-#726 — the row left the states this job kind allows before the stamp (a racing
+    /// approve or retire). Nothing was stamped or queued. Maps to the endpoint's own state 409.</summary>
+    WrongState,
 }

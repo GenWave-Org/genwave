@@ -616,7 +616,8 @@ public sealed class FakeAdSpotLifecycleStore(
     /// <see cref="AdSpotJobStampResult.Busy"/> rather than stealing the claim; a successful claim
     /// nulls <see cref="AdSpot.JobFailedKind"/> alongside <see cref="AdSpot.JobError"/>, even on a row
     /// whose previous job failed.</summary>
-    public Task<AdSpotJobStampOutcome> StampJobAsync(long id, string kind, CancellationToken ct)
+    public Task<AdSpotJobStampOutcome> StampJobAsync(
+        long id, string kind, IReadOnlyCollection<AdState>? allowedStates, CancellationToken ct)
     {
         var index = spots.FindIndex(s => s.Id == id);
         if (index < 0)
@@ -625,12 +626,23 @@ public sealed class FakeAdSpotLifecycleStore(
         if (spots[index].JobKind is not null)
             return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.Busy, null));
 
+        if (allowedStates is not null && !allowedStates.Contains(spots[index].State))
+            return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.WrongState, null));
+
         var updated = Replace(id, s => s with
         {
             JobKind = kind, JobStartedAt = DateTime.UtcNow, JobError = null, JobFailedKind = null,
             Version = NextVersion(),
         });
         return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.Stamped, updated));
+    }
+
+    public Task<int> ReleaseOrphanedJobsAsync(IReadOnlyCollection<long> liveIds, string error, CancellationToken ct)
+    {
+        var orphans = spots.Where(s => s.JobKind is not null && !liveIds.Contains(s.Id)).Select(s => s.Id).ToList();
+        foreach (var orphanId in orphans)
+            Replace(orphanId, s => s with { JobKind = null, JobStartedAt = null, JobError = error, JobFailedKind = s.JobKind });
+        return Task.FromResult(orphans.Count);
     }
 
     /// <summary>Mirrors <see cref="GenWave.MediaLibrary.Station.AdSpotRepository.ClearJobAsync"/> in

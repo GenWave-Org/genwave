@@ -49,6 +49,9 @@ public sealed class FakeAdSpotJobStore : IAdSpotStore
             Generation: 0, CreatedAt: DateTime.UtcNow, StateChangedAt: DateTime.UtcNow, RenderedAt: null,
             RetiredAt: null, Version: "1");
 
+    /// <summary>gh-#726 — reshapes a seeded spot (state, a left-over job stamp).</summary>
+    public void Update(long id, Func<AdSpot, AdSpot> change) => spots[id] = change(spots[id]);
+
     /// <summary>How many times <see cref="ClearJobAsync"/> has been called for <paramref name="id"/> —
     /// the race-reproduction fact's own assertion reads this: a job silently skipped by a by-key
     /// removal evicting a newer job's own token never reaches its own <c>ClearJobAsync</c> call at
@@ -58,7 +61,8 @@ public sealed class FakeAdSpotJobStore : IAdSpotStore
     public Task<AdSpot?> GetByIdAsync(long id, CancellationToken ct) =>
         Task.FromResult(spots.GetValueOrDefault(id));
 
-    public Task<AdSpotJobStampOutcome> StampJobAsync(long id, string kind, CancellationToken ct)
+    public Task<AdSpotJobStampOutcome> StampJobAsync(
+        long id, string kind, IReadOnlyCollection<AdState>? allowedStates, CancellationToken ct)
     {
         if (!spots.TryGetValue(id, out var spot))
             return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.NotFound, null));
@@ -66,9 +70,25 @@ public sealed class FakeAdSpotJobStore : IAdSpotStore
         if (spot.JobKind is not null)
             return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.Busy, null));
 
+        if (allowedStates is not null && !allowedStates.Contains(spot.State))
+            return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.WrongState, null));
+
         spot = spot with { JobKind = kind, JobStartedAt = DateTime.UtcNow, JobError = null, JobFailedKind = null };
         spots[id] = spot;
         return Task.FromResult(new AdSpotJobStampOutcome(AdSpotJobStampResult.Stamped, spot));
+    }
+
+    /// <summary>Calls to <see cref="ReleaseOrphanedJobsAsync"/>, in order (gh-#726).</summary>
+    public List<IReadOnlyCollection<long>> ReleaseCalls { get; } = [];
+
+    public Task<int> ReleaseOrphanedJobsAsync(IReadOnlyCollection<long> liveIds, string error, CancellationToken ct)
+    {
+        var orphans = spots.Values.Where(s => s.JobKind is not null && !liveIds.Contains(s.Id)).ToList();
+        foreach (var s in orphans)
+            spots[s.Id] = s with { JobKind = null, JobStartedAt = null, JobError = error, JobFailedKind = s.JobKind };
+        lock (ReleaseCalls)
+            ReleaseCalls.Add(liveIds);
+        return Task.FromResult(orphans.Count);
     }
 
     public async Task<bool> ClearJobAsync(long id, string? error, CancellationToken ct)
