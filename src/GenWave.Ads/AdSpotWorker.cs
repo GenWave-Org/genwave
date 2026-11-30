@@ -455,7 +455,8 @@ public sealed class AdSpotWorker(
         // must get the pack posture regardless.
         var (writeRequest, validate) = AdScriptRequests.Build(
             sponsor, brief.Premise, brief.Tone, GeneratedSpotSeconds, audiencePosture.Current,
-            llmOptions.CurrentValue.MaxCopyChars, adsOptions.CurrentValue.DurationToleranceRatio, durationEstimator);
+            llmOptions.CurrentValue.MaxCopyChars, adsOptions.CurrentValue.DurationToleranceRatio, durationEstimator,
+            structure: brief.Structure);
 
         var result = await scriptWriter.WriteAsync(writeRequest, validate, ct);
 
