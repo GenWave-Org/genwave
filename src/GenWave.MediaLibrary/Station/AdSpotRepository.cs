@@ -552,8 +552,24 @@ sealed class AdSpotRepository(
     {
         try
         {
-            if (await IsReadyOnMediaAsync(id, newMediaId, CancellationToken.None)
-                && !await catalogWriter.SetEligibleAsync(newMediaId, eligible: true, CancellationToken.None))
+            if (!await IsReadyOnMediaAsync(id, newMediaId, CancellationToken.None))
+            {
+                // Guard declined: nothing left to confirm.
+            }
+            else if (await catalogWriter.SetEligibleAsync(newMediaId, eligible: true, CancellationToken.None))
+            {
+                // gh-#863 — a retire committing between the guard and the flip would otherwise leave the
+                // retired spot's new row airable for good; one committing after this re-read runs its own
+                // flip-off later.
+                if (!await IsReadyOnMediaAsync(id, newMediaId, CancellationToken.None))
+                {
+                    await catalogWriter.SetEligibleAsync(newMediaId, eligible: false, CancellationToken.None);
+                    logger.LogInformation(
+                        "Ad spot {Id} moved off media {NewMediaId} while it was being switched on — switched back off",
+                        id, newMediaId);
+                }
+            }
+            else
             {
                 // gh-#854 — SetEligibleAsync returns false only when no row matched (a purged new
                 // row): the spot then sits on missing media, as any purged ready spot does today.

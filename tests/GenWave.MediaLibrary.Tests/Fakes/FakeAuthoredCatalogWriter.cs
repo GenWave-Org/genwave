@@ -24,14 +24,20 @@ public sealed class FakeAuthoredCatalogWriter(IAuthoredCatalogWriter inner) : IA
 
     public List<(long MediaId, bool Eligible)> Calls { get; } = [];
 
-    public Task<bool> SetEligibleAsync(long mediaId, bool eligible, CancellationToken ct)
+    /// <summary>gh-#863 — runs right before every flip, so a spec can land an operator
+    /// retire between the store's own "still ready" guard and its flip-on.</summary>
+    public Func<long, bool, Task>? BeforeSetEligible { get; set; }
+
+    public async Task<bool> SetEligibleAsync(long mediaId, bool eligible, CancellationToken ct)
     {
+        if (BeforeSetEligible is { } hook)
+            await hook(mediaId, eligible);
         Calls.Add((mediaId, eligible));
         if (ThrowMediaIds.Contains(mediaId))
             throw new InvalidOperationException($"Injected failure flipping media {mediaId} eligible={eligible}.");
         if (DeclineMediaIds.Contains(mediaId))
-            return Task.FromResult(false);
-        return inner.SetEligibleAsync(mediaId, eligible, ct);
+            return false;
+        return await inner.SetEligibleAsync(mediaId, eligible, ct);
     }
 
     public Task<long> InsertAuthoredAsync(AuthoredMediaInsert insert, CancellationToken ct) =>

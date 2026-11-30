@@ -17,7 +17,8 @@ public interface ICastSegmentAuthor
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true);
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null);
 
     /// <summary>
     /// Renders and returns the file; lands nothing — SPEC F174.4 preview mode (PLAN T442). Unlike
@@ -32,7 +33,8 @@ public interface ICastSegmentAuthor
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true);
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null);
 
     /// <summary>
     /// Loudness/cue/duration for an EXISTING file at <paramref name="path"/> (SPEC F174.5; STORY-425;

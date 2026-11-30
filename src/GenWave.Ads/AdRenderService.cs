@@ -154,7 +154,8 @@ public sealed class AdRenderService(
             buildInsert: assembled => BuildInsert(libraryId.Value, request.Tags, assembled),
             confirmAsync: confirmAsync,
             ct,
-            flipEligibleOnConfirm);
+            flipEligibleOnConfirm,
+            stillLiveAsync: (mediaId, checkCt) => spotStore.IsReadyOnMediaAsync(spot.Id, mediaId, checkCt));
 
         if (!result.Succeeded)
             return (await failAsync($"render: {result.FailureReason} — {result.FailureDetail}", ct), null);
@@ -276,7 +277,8 @@ public sealed class AdRenderService(
                 assembled,
                 buildInsert: a => BuildInsert(libraryId.Value, tags, a),
                 confirmAsync: (mediaId, confirmCt) => spotStore.MarkReadyAsync(spot.Id, mediaId, AdRenderMarker.For(live), confirmCt),
-                ct);
+                ct,
+                stillLiveAsync: (mediaId, checkCt) => spotStore.IsReadyOnMediaAsync(spot.Id, mediaId, checkCt));
 
             return result.Succeeded
                 ? new AdPromotionOutcome.Landed(result.MediaId)
