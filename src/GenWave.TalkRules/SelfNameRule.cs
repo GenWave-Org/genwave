@@ -1,3 +1,4 @@
+using System.Globalization;
 using GenWave.Core.Abstractions;
 using GenWave.Core.TalkRules;
 using GenWave.Tts;
@@ -22,9 +23,12 @@ public sealed class SelfNameRule(ISelfNameRoll roll, IPersonaStore personas, IPe
 
     public TalkRuleDescription Describe() => new(
         "Says their own name sometimes",
-        $"On about {LlmPromptBuilder.SelfNameMentionProbability:P0} of breaks, asks the DJ to work their own on-air name in once, where it lands naturally. A DJ with no personality text of their own is never asked.",
+        $"On about {Percent(LlmPromptBuilder.SelfNameMentionProbability)} of breaks, asks the DJ to work their own on-air name in once, where it lands naturally. A DJ with no personality text of their own is never asked.",
         "Real radio DJs now and then say who they are, and a name said every break would turn into a tic.",
         "The roll lands, and the lead-in is asked to say \"you're with Flip\".");
+
+    /// <summary>"15%" whatever the machine's culture (gh-#1050): the admin page shows this text.</summary>
+    static string Percent(double share) => (share * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
 
     public async ValueTask<RuleShaping?> ShapeAsync(TalkSnapshot before, CancellationToken ct)
     {
