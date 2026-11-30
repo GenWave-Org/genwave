@@ -278,14 +278,15 @@ sealed class AnnouncementRepository(Lazy<NpgsqlDataSource> dataSource)
     /// <see cref="IAnnouncementLifecycle.MarkAiredAsync"/> — <c>claimed -&gt; aired</c> (SPEC F143.3):
     /// stamped ONLY on a TrackAired observation of the announcement's own segment — never on
     /// push/vend alone (the gh-#612 lesson named in ARCHITECTURE.md). A total, idempotent-safe
-    /// transition: a row not currently <c>claimed</c> (already aired, re-armed back to pending, or
-    /// unknown) leaves the guarded <c>WHERE</c> matching nothing — this never throws, it reports
-    /// <see langword="null"/>.
+    /// transition: a row already aired, expired, declined, never claimed, or unknown leaves the
+    /// guarded <c>WHERE</c> matching nothing — this never throws, it reports <see langword="null"/>.
+    /// A row the guardian re-armed to <c>pending</c> (<c>claimed_at</c> still set) DOES air (gh-#835):
+    /// its segment was already rendered and queued, and a buffer deeper than the re-arm grace airs it
+    /// late — the signal is the truth.
     ///
-    /// <b>Idempotent by construction (SPEC F202.3):</b> the <c>state = 'claimed'</c> guard alone
-    /// already ensures a duplicate call is a no-op (a row this call just aired is no longer
-    /// <c>claimed</c>), and the <c>aired_at is null</c> clause names that same guarantee explicitly at
-    /// the column this feature cares about — two signals for one id leave exactly one <c>aired_at</c>,
+    /// <b>Idempotent by construction (SPEC F202.3):</b> the <c>aired_at is null</c> guard means a
+    /// duplicate call is a no-op (a row this call just aired is <c>aired</c> with a stamp) — two
+    /// signals for one id leave exactly one <c>aired_at</c> — two signals for one id leave exactly one <c>aired_at</c>,
     /// never a changed one, and nothing is logged for the second.
     ///
     /// <b>Returns the row's own <c>collapse_count</c> (PLAN T343), not a bare success flag.</b> The
@@ -301,7 +302,8 @@ sealed class AnnouncementRepository(Lazy<NpgsqlDataSource> dataSource)
             """
             update station.announcement
             set state = 'aired', aired_at = now(), state_changed_at = now()
-            where id = @Id and state = 'claimed' and aired_at is null
+            where id = @Id and aired_at is null
+              and (state = 'claimed' or (state = 'pending' and claimed_at is not null))
             returning collapse_count
             """,
             new { Id = id },
@@ -375,8 +377,10 @@ sealed class AnnouncementRepository(Lazy<NpgsqlDataSource> dataSource)
 
     /// <summary>
     /// <c>claimed -&gt; pending</c> (SPEC F144.5): a claimed announcement whose segment never reached
-    /// air within claim + one break cycle re-arms, clearing <c>claimed_at</c> so it is deliverable
-    /// again via <see cref="ClaimOldestAsync"/> — <c>expires_at</c> is untouched, so a re-armed row
+    /// air within claim + one break cycle re-arms, deliverable again via <see cref="ClaimOldestAsync"/>.
+    /// <c>claimed_at</c> is kept as the last claim time (gh-#835): a segment still sitting in a deep
+    /// buffer can air after the grace, and <see cref="MarkAiredAsync"/> needs to tell that re-armed row
+    /// from one never claimed — <c>expires_at</c> is untouched, so a re-armed row
     /// whose TTL has since passed is <see cref="ExpireStaleAsync"/>'s to catch next, not this method's
     /// (the caller decides which applies — SPEC F144.5's own "TTL permitting" clause). Total: a row not
     /// currently <c>claimed</c> leaves the guard matching nothing and reports <see langword="false"/>.
@@ -387,7 +391,7 @@ sealed class AnnouncementRepository(Lazy<NpgsqlDataSource> dataSource)
         var affected = await conn.ExecuteAsync(new CommandDefinition(
             """
             update station.announcement
-            set state = 'pending', claimed_at = null, state_changed_at = now()
+            set state = 'pending', state_changed_at = now()
             where id = @Id and state = 'claimed'
             """,
             new { Id = id },
