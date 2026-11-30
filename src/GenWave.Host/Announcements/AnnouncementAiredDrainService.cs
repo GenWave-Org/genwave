@@ -64,7 +64,7 @@ sealed class AnnouncementAiredDrainService(
             {
                 // SPEC F143.3: aired is stamped ONLY here, on this genuine TrackAired-derived signal.
                 // MarkAiredAsync's own total, idempotent-safe transition (IAnnouncementLifecycle's own
-                // remarks; SPEC F202.3) means a row already aired/re-armed/expired/unknown answers
+                // remarks; SPEC F202.3) means a row already aired/expired/never-claimed/unknown answers
                 // null — a normal, silent outcome, never an error.
                 collapseCount = await lifecycle.MarkAiredAsync(signal.AnnouncementId, ct);
                 break;
