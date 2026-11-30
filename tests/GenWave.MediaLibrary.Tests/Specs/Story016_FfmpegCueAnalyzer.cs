@@ -182,7 +182,7 @@ public static class FeatureFfmpegCueAnalyzer
             try
             {
                 // Same fixture, but -50dB is quieter than the ~-30 dBFS quiet lead, so nothing
-                // registers as silence at all: zero events, cue stays null.
+                // registers as silence at all: zero events, so the whole file is audible (gh-#727/#832).
                 var path = TestMedia.CreateQuietToneThenLoudTone(
                     dir, "quiet_then_loud.wav", quietSec: 1.0, quietGainDb: -6.0, loudSec: 5.0, loudGainDb: 10.0);
                 var opts = new CueDetectionOptions { SilenceThresholdDb = -50.0 };
@@ -190,7 +190,9 @@ public static class FeatureFfmpegCueAnalyzer
 
                 var cue = await analyzer.AnalyzeAsync(path, CancellationToken.None);
 
-                Assert.Null(cue);
+                var full = Assert.IsType<CuePoints>(cue);
+                Assert.Equal(0.0, full.CueInSec);
+                Assert.InRange(full.CueOutSec, 5.9, 6.1);
             }
             finally
             {
@@ -231,10 +233,12 @@ public static class FeatureFfmpegCueAnalyzer
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
-    public sealed class ScenarioFileWithNoDetectableSilenceReturnsFullExtentsOrNull
+    public sealed class ScenarioFileWithNoDetectableSilenceReturnsFullExtents
     {
+        // gh-#727/#832: was "full extents or null", and null was what shipped — an ad with background
+        // music under every word has no silence, and a null cue left its DurationMs empty on air.
         [Fact]
-        public async Task ReturnsEitherZeroCueInSecOrNullResult()
+        public async Task ReturnsZeroToTheFileDuration()
         {
             var dir = TestMedia.NewTempDir();
             try
@@ -242,7 +246,9 @@ public static class FeatureFfmpegCueAnalyzer
                 var path = TestMedia.CreateToneOnly(dir, "tone_only.wav", durationSec: 10.0);
                 var analyzer = new FfmpegCueAnalyzer(new FakeOptionsMonitor<CueDetectionOptions>(new CueDetectionOptions()));
                 var cue = await analyzer.AnalyzeAsync(path, CancellationToken.None);
-                Assert.True(cue is null || cue.CueInSec == 0.0);
+                var full = Assert.IsType<CuePoints>(cue);
+                Assert.Equal(0.0, full.CueInSec);
+                Assert.InRange(full.CueOutSec, 9.9, 10.1);
             }
             finally
             {
