@@ -157,7 +157,10 @@ static class PlayoutServiceCollectionExtensions
             // resolution behind a success-shaped RID reply — see MediaExistencePushGuard's remarks.
             // IDeadFileReporter (SPEC F153.4, PLAN T373) is bound by AddMediaLibrary, which
             // Program.cs runs before this call.
-            .AddSingleton<ILiquidsoapControl>(sp => new MediaExistencePushGuard(
+            // gh-#835: announcement ids the engine accepted, read by the re-arm sweep so a still-queued
+            // segment is not rendered and queued a second time. Outermost, so only accepted pushes count.
+            .AddSingleton<QueuedAnnouncements>()
+            .AddSingleton<ILiquidsoapControl>(sp => new AnnouncementPushRecorder(new MediaExistencePushGuard(
                 new LiquidsoapControl(
                     sp.GetRequiredService<IOptions<LiquidsoapOptions>>().Value,
                     SingleStation.IdString,
@@ -165,7 +168,8 @@ static class PlayoutServiceCollectionExtensions
                     sp.GetRequiredService<ArtworkUrlResolver>(),
                     sp.GetRequiredService<ILogger<LiquidsoapControl>>()),
                 sp.GetRequiredService<IDeadFileReporter>(),
-                sp.GetRequiredService<ILogger<MediaExistencePushGuard>>()))
+                sp.GetRequiredService<ILogger<MediaExistencePushGuard>>()),
+                sp.GetRequiredService<QueuedAnnouncements>()))
             // The engine-settings verdict's read side (SPEC F213.5, PLAN T601) — a narrow seam
             // separate from ILiquidsoapControl above; bound to the SAME configured Liquidsoap host
             // (LiquidsoapOptions). T602 wires the probe/cache that calls it into /api/status.

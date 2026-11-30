@@ -26,7 +26,7 @@ public static class FeatureAnnouncementLifecycleGuardians
             var lifecycle = new FakeAnnouncementLifecycle { ExpireStaleResult = 1, ClaimedPastGraceResult = [42] };
             lifecycle.ReArmSucceedsFor.Add(42);
             var guardian = new AnnouncementLifecycleGuardianService(
-                lifecycle, TimeProvider.System, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
+                lifecycle, QueuedAnnouncementsPastStartup.Create(), TimeProvider.System, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
 
             // When one sweep runs...
             await guardian.SweepOnceAsync(CancellationToken.None);
@@ -46,7 +46,7 @@ public static class FeatureAnnouncementLifecycleGuardians
             var lifecycle = new FakeAnnouncementLifecycle();
             var time = new FakeTimeProvider(DateTimeOffset.Parse("2026-08-22T12:00:00Z"));
             var guardian = new AnnouncementLifecycleGuardianService(
-                lifecycle, time, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
+                lifecycle, QueuedAnnouncementsPastStartup.Create(), time, NullLogger<AnnouncementLifecycleGuardianService>.Instance);
 
             // When one sweep runs...
             await guardian.SweepOnceAsync(CancellationToken.None);
