@@ -104,7 +104,7 @@ public static class FeatureSwitchARulePerKindOfTalk
 
         IReadOnlyList<ITalkRule> Book => Service<ITalkRuleBook>().Rules;
 
-        // The host formats numbers in the invariant culture ("15 %"), so the expected text is described under it too.
+        // The host runs in the invariant culture, so the expected text is described under it too (rules format their own numbers, gh-#1050).
         IReadOnlyList<string> Described(Func<TalkRuleDescription, string> pick)
         {
             var before = System.Globalization.CultureInfo.CurrentCulture;
@@ -448,6 +448,52 @@ public static class FeatureSwitchARulePerKindOfTalk
 
         [Fact]
         public void ARuleDefaultOnForChatReadsOn() => Assert.True(switchesShown.GetProperty("chat").GetBoolean());
+    }
+
+    // gh-#1049 — the switch store is down: the list fails closed with a 503, never defaults shown as if saved.
+    public sealed class ScenarioTheSwitchStoreIsDown : EngineSettingScenario
+    {
+        HttpResponseMessage response = null!;
+
+        protected override void ConfigureServices(IServiceCollection services)
+        {
+            services.AddSingleton<ITalkRule, DefaultsOnlyForChatRule>();
+            services.RemoveAll<ITalkRuleSwitches>();
+            services.AddSingleton<ITalkRuleSwitches, DownSwitches>();
+            services.RemoveAll<ITalkFlagReader>();
+            services.AddSingleton<ITalkFlagReader, NoFlags>();
+        }
+
+        public override async Task InitializeAsync()
+        {
+            await base.InitializeAsync();
+            response = await Client.GetAsync("/api/talk-rules");
+        }
+
+        public override async Task DisposeAsync()
+        {
+            response.Dispose();
+            await base.DisposeAsync();
+        }
+
+        [Fact]
+        public void TheListAnswersServiceUnavailable() => Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+
+        [Fact]
+        public async Task TheProblemSaysTheRulesCouldNotBeRead()
+        {
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("Could not read the talk rules from the database.", body.RootElement.GetProperty("title").GetString());
+        }
+    }
+
+    sealed class DownSwitches : ITalkRuleSwitches
+    {
+        public ValueTask<IReadOnlyDictionary<string, bool>> GetAllAsync(TalkKinds kind, CancellationToken ct) =>
+            throw new InvalidOperationException("db down");
+
+        public ValueTask SetAsync(string ruleId, TalkKinds kind, bool enabled, CancellationToken ct) =>
+            throw new InvalidOperationException("db down");
     }
 
     // The rules API reads no database here: nothing is flagged.

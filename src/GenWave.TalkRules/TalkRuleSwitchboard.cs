@@ -17,7 +17,7 @@ public sealed class TalkRuleSwitchboard(IEnumerable<ITalkRule> rules, ITalkRuleS
             return TalkRuleSwitchResult.UnknownRule;
         }
 
-        var isOneKind = kind > TalkKinds.None && BitOperations.IsPow2((int)kind);
+        var isOneKind = BitOperations.IsPow2((int)kind);
         if (!isOneKind || !rule.CanCover.HasFlag(kind))
         {
             return TalkRuleSwitchResult.KindNotCovered;

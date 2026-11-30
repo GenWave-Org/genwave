@@ -1,4 +1,3 @@
-using System.Text.Json;
 using GenWave.Core.TalkRules;
 
 namespace GenWave.Host.Api;
@@ -8,7 +7,7 @@ internal static class TalkKindSlugs
 {
     public static readonly IReadOnlyList<TalkKinds> All = [TalkKinds.DjLine, TalkKinds.Chat, TalkKinds.Ad];
 
-    public static string Of(TalkKinds kind) => JsonNamingPolicy.KebabCaseLower.ConvertName(kind.ToString());
+    public static string Of(TalkKinds kind) => TalkStoredTokens.Of(kind);
 
     /// <summary>One single kind from its slug; anything else (a combination, a different case, a typo) is not a kind.</summary>
     public static bool TryParse(string? slug, out TalkKinds kind)

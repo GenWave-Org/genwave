@@ -1,12 +1,12 @@
 using System.Text.Json;
 
-namespace GenWave.MediaLibrary.Station;
+namespace GenWave.Core.TalkRules;
 
 /// <summary>
 /// The spelling of an enum in a <c>talk_check</c> text column: kebab-case, so <c>ReAsked</c> is <c>re-asked</c>
 /// and <c>DjLine</c> is <c>dj-line</c> (the same spelling <c>TalkSnapshotJson</c> and the column checks use).
 /// </summary>
-static class TalkStoredTokens
+public static class TalkStoredTokens
 {
     /// <exception cref="ArgumentException">The value is not one defined name (a [Flags] enum's <c>None</c> or a combination has no single token).</exception>
     public static string Of<TEnum>(TEnum value) where TEnum : struct, Enum

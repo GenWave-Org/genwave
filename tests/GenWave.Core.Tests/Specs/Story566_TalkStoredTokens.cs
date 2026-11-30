@@ -3,9 +3,8 @@
 // BDD specification — xUnit, no database: the stored spelling of a talk kind.
 
 using GenWave.Core.TalkRules;
-using GenWave.MediaLibrary.Station;
 
-namespace GenWave.MediaLibrary.Tests.Specs;
+namespace GenWave.Core.Tests.Specs;
 
 public static class FeatureTalkStoredTokens
 {
