@@ -146,4 +146,46 @@ public static class FeatureRetiredAdAudioSweepSql
         [Fact]
         public void TheStampedPreviewIsListed() => Assert.Equal(["/authored/preview/1-abc.wav"], previews);
     }
+
+    // gh-#864: a re-render's swap names two recordings (old + new) until it settles, and a spot names its
+    // bed. None of them is free while named, even long after a retire — the swap must never lose audio.
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioASwapInFlightAndABedAreKept(DatabaseFixture db) : IAsyncLifetime
+    {
+        const long OldMedia = 9101, PendingRetire = 9102, PendingConfirm = 9103, Bed = 9104;
+        IReadOnlySet<long> inUse = new HashSet<long>();
+
+        public async Task InitializeAsync()
+        {
+            await db.ResetAdsAndShowsAsync();
+            var repo = Harness.AdSpotRepo(db);
+            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
+
+            // Given a spot retired two months ago that still names a swap pair and a bed
+            var spot = await Harness.SeedReadySpotAsync(repo, sponsorId, OldMedia);
+            await RetireAsync(db, spot, DateTime.UtcNow.AddDays(-60));
+            await using (var conn = await db.StationDataSource.OpenConnectionAsync())
+                await conn.ExecuteAsync(
+                    "update station.ad_spot set pending_retire_media_id = @PendingRetire, pending_confirm_media_id = @PendingConfirm, bed_media_id = @Bed where id = @spot",
+                    new { PendingRetire, PendingConfirm, Bed, spot });
+
+            // When the references are read with a 30-day cutoff
+            inUse = await repo.ListMediaIdsInUseAsync(Cutoff, CancellationToken.None);
+        }
+
+        public Task DisposeAsync() => Task.CompletedTask;
+
+        [Fact]
+        public void ThePendingRetireRecordingIsKept() => Assert.Contains(PendingRetire, inUse);
+
+        [Fact]
+        public void ThePendingConfirmRecordingIsKept() => Assert.Contains(PendingConfirm, inUse);
+
+        [Fact]
+        public void TheBedIsKept() => Assert.Contains(Bed, inUse);
+
+        [Fact]
+        public void TheLongRetiredSpotsOwnRecordingIsFree() => Assert.DoesNotContain(OldMedia, inUse);
+    }
 }
