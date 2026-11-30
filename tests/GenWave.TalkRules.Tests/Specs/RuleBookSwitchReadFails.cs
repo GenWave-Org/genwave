@@ -62,6 +62,16 @@ public static class FeatureASwitchReadFails
         public void NothingIsReportedAsBroken() => Assert.Empty(shaping.CouldNotShape);
     }
 
+    // gh-#1049: the admin list must not show defaults as if saved, so the switch read throws to the API instead of falling back.
+    public sealed class ScenarioTheStoreIsDownWhenListingSwitches
+    {
+        [Fact]
+        public async Task TheReadFailureReachesTheCaller() =>
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await BookOver(new InvalidOperationException("db down"), new CapturingLogger<TalkRuleBook>(), new FactsFixtureRule())
+                    .SwitchesAsync(TalkKinds.DjLine, CancellationToken.None));
+    }
+
     public sealed class ScenarioTheStoreIsDownWhenRecording : IAsyncLifetime
     {
         private readonly RecorderFixtureRule recorder = new();

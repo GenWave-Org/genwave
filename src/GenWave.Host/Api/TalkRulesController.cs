@@ -16,7 +16,8 @@ public sealed class TalkRulesController(
     ITalkRuleBook book,
     ITalkRuleSwitchboard switchboard,
     ITalkFlagReader flags,
-    TimeProvider timeProvider) : ControllerBase
+    TimeProvider timeProvider,
+    ILogger<TalkRulesController> logger) : ControllerBase
 {
     /// <summary>The widest window a replay may ask for, matching the longest <c>TalkRules:CheckRetentionDays</c>.</summary>
     public const int MaxDays = 90;
@@ -32,13 +33,27 @@ public sealed class TalkRulesController(
     public async Task<ActionResult<IReadOnlyList<TalkRuleDto>>> List(CancellationToken ct)
     {
         var switchesByKind = new Dictionary<TalkKinds, IReadOnlyDictionary<string, bool>>();
-        foreach (var kind in TalkKindSlugs.All)
+        Dictionary<(string RuleId, TalkKinds Kind), TalkRuleVerdictCount> counts;
+        try
         {
-            switchesByKind[kind] = await book.SwitchesAsync(kind, ct);
-        }
+            foreach (var kind in TalkKindSlugs.All)
+            {
+                switchesByKind[kind] = await book.SwitchesAsync(kind, ct);
+            }
 
-        var since = timeProvider.GetUtcNow().AddDays(-ListFlagsDays);
-        var counts = (await flags.CountVerdictsAsync(since, ct)).ToDictionary(count => (count.RuleId, count.Kind));
+            var since = timeProvider.GetUtcNow().AddDays(-ListFlagsDays);
+            counts = (await flags.CountVerdictsAsync(since, ct)).ToDictionary(count => (count.RuleId, count.Kind));
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Fail closed (gh-#1049): an error, never switches or counts that may not match what is stored.
+            logger.LogWarning(ex, "Could not read the talk rules' switches or counts");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Could not read the talk rules from the database.",
+            });
+        }
 
         var rules = book.Rules.Select(rule =>
         {

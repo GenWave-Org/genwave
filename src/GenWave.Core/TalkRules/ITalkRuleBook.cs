@@ -8,7 +8,8 @@ public interface ITalkRuleBook
 
     /// <summary>
     /// Each rule that can cover the kind, by id, with whether it is switched on: the stored switch, else the rule's own default (F220.22).
-    /// The same answer a judge pass uses; a switch store that cannot be read means every rule at its default.
+    /// The same answer a judge pass uses when the store can be read. Unlike a judge pass, a store that cannot be read throws here:
+    /// the admin page must not show defaults as if they were saved (gh-#1049).
     /// </summary>
     ValueTask<IReadOnlyDictionary<string, bool>> SwitchesAsync(TalkKinds kind, CancellationToken ct);
 
