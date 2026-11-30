@@ -202,6 +202,53 @@ public static class FeatureAdRenderAssembly
             Assert.Equal(SpotTitle, title);
         }
 
+        // gh-#863: a retire landing between confirm and the flip-on must not leave the row airable.
+        [Fact]
+        public async Task ARetireBetweenConfirmAndTheFlipSwitchesTheRowBackOff()
+        {
+            // Given the spot is retired after confirm, so the post-flip re-check says no...
+            var result = await author.AuthorAsync(
+                Request(OneLineScript(), OneVoiceCast(), outputDirectory),
+                BuildInsert,
+                confirmAsync: (_, _) => Task.FromResult(true),
+                CancellationToken.None,
+                stillLiveAsync: (_, _) => Task.FromResult(false));
+
+            // Then the row was switched on, then back off; the render itself still succeeded.
+            Assert.True(result.Succeeded);
+            Assert.Equal(2, writer.SetEligibleCalls);
+            Assert.False(writer.LastSetEligibleValue);
+        }
+
+        [Fact]
+        public async Task AStillReadySpotKeepsItsRowOn()
+        {
+            var result = await author.AuthorAsync(
+                Request(OneLineScript(), OneVoiceCast(), outputDirectory),
+                BuildInsert,
+                confirmAsync: (_, _) => Task.FromResult(true),
+                CancellationToken.None,
+                stillLiveAsync: (_, _) => Task.FromResult(true));
+
+            Assert.True(result.Succeeded);
+            Assert.Equal(1, writer.SetEligibleCalls);
+            Assert.True(writer.LastSetEligibleValue);
+        }
+
+        [Fact]
+        public async Task AReCheckThatThrowsFailsClosed()
+        {
+            var result = await author.AuthorAsync(
+                Request(OneLineScript(), OneVoiceCast(), outputDirectory),
+                BuildInsert,
+                confirmAsync: (_, _) => Task.FromResult(true),
+                CancellationToken.None,
+                stillLiveAsync: (_, _) => throw new InvalidOperationException("station db down"));
+
+            Assert.True(result.Succeeded);
+            Assert.False(writer.LastSetEligibleValue);
+        }
+
         [Fact]
         public async Task MediaIdAndReadyStampInOneTransaction()
         {

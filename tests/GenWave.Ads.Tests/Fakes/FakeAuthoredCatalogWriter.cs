@@ -32,15 +32,21 @@ public sealed class FakeAuthoredCatalogWriter : IAuthoredCatalogWriter
     /// another lands. Checked before <see cref="ThrowOnSetEligible"/>; empty by default.</summary>
     public HashSet<long> DeclineOnSetEligible { get; } = [];
 
-    public Task<bool> SetEligibleAsync(long mediaId, bool eligible, CancellationToken ct)
+    /// <summary>gh-#863 — runs right before every flip, so a spec can land an operator
+    /// retire between a caller's "still ready" guard and its flip-on.</summary>
+    public Func<long, bool, Task>? BeforeSetEligible { get; set; }
+
+    public async Task<bool> SetEligibleAsync(long mediaId, bool eligible, CancellationToken ct)
     {
+        if (BeforeSetEligible is { } hook)
+            await hook(mediaId, eligible);
         SetEligibleCalls++;
         if (ThrowOnSetEligible.Contains(mediaId))
             throw new InvalidOperationException($"Injected failure flipping media {mediaId} eligible={eligible}.");
         if (DeclineOnSetEligible.Contains(mediaId))
-            return Task.FromResult(false);
+            return false;
         SetEligibleHistory.Add((mediaId, eligible));
-        return Task.FromResult(SetEligibleResult);
+        return SetEligibleResult;
     }
 
     public Task<long> InsertAuthoredAsync(AuthoredMediaInsert insert, CancellationToken ct) =>

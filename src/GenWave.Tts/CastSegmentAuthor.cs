@@ -92,12 +92,18 @@ public sealed class CastSegmentAuthor(
     /// this method would race that best-effort flip rather than defer to it. Every OTHER caller keeps
     /// the default <see langword="true"/>: the normal first-render path is unchanged.
     /// </param>
+    /// <param name="stillLiveAsync">
+    /// gh-#863 — asked once AFTER the flip-on: <see langword="false"/> (the owner was retired or moved
+    /// on between confirm and flip) switches the row back off. Null skips the re-check (callers whose
+    /// confirmed row has no owner that can be pulled out from under it).
+    /// </param>
     public async Task<CastSegmentAuthorResult> AuthorAsync(
         CastAssemblyRequest assemblyRequest,
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true)
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null)
     {
         CrosstalkAssemblyResult assembled;
         try
@@ -118,7 +124,7 @@ public sealed class CastSegmentAuthor(
             return CastSegmentAuthorResult.Failure(CastSegmentFailureReason.Discarded, discarded.Reason);
 
         return await LandAsync(
-            (CrosstalkAssemblyResult.Assembled)assembled, buildInsert, confirmAsync, ct, flipEligibleOnConfirm);
+            (CrosstalkAssemblyResult.Assembled)assembled, buildInsert, confirmAsync, ct, flipEligibleOnConfirm, stillLiveAsync);
     }
 
     /// <summary>
@@ -145,12 +151,14 @@ public sealed class CastSegmentAuthor(
     /// become eligible; <see langword="false"/> (or a thrown exception) leaves it ineligible forever.
     /// </param>
     /// <param name="flipEligibleOnConfirm">See <see cref="AuthorAsync"/>'s own remarks (gh-#854).</param>
+    /// <param name="stillLiveAsync">See <see cref="AuthorAsync"/>'s own remarks (gh-#863).</param>
     public async Task<CastSegmentAuthorResult> LandAsync(
         CrosstalkAssemblyResult.Assembled assembled,
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true)
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null)
     {
         // T401 review F3: buildInsert lives INSIDE this try (folded together with the insert
         // itself) — a throw from a caller's own buildInsert closure gets the identical cleanup an
@@ -235,8 +243,50 @@ public sealed class CastSegmentAuthor(
                 "Cast segment {MediaId} confirmed ready but the eligibility flip found no matching row",
                 mediaId);
         }
+        else if (flipEligibleOnConfirm && stillLiveAsync is not null)
+        {
+            await UndoFlipIfNoLongerLiveAsync(mediaId, stillLiveAsync, ct);
+        }
 
         return CastSegmentAuthorResult.Success(mediaId);
+    }
+
+    /// <summary>gh-#863 — the flip-on runs after confirmAsync, so a retire landing between the two
+    /// would leave the retired row airable for good (nothing else takes it off). Re-ask once the flip
+    /// is on: a retire that committed before this read is undone here; one that commits after it runs
+    /// its own flip-off later. A throwing re-check fails closed (flip off): the ad worker's ready-repair
+    /// pass puts a still-ready spot's row back on.</summary>
+    async Task UndoFlipIfNoLongerLiveAsync(
+        long mediaId, Func<long, CancellationToken, Task<bool>> stillLiveAsync, CancellationToken ct)
+    {
+        bool live;
+        try
+        {
+            live = await stillLiveAsync(mediaId, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            live = false;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Cast segment {MediaId} post-flip re-check threw — switching it back off", mediaId);
+            live = false;
+        }
+
+        if (live)
+            return;
+
+        try
+        {
+            await catalogWriter.SetEligibleAsync(mediaId, eligible: false, CancellationToken.None);
+            logger.LogInformation(
+                "Cast segment {MediaId} was switched on but its owner moved on meanwhile — switched back off", mediaId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Cast segment {MediaId} could not be switched back off after a failed re-check", mediaId);
+        }
     }
 
     /// <summary>Renders and returns the file; lands nothing — SPEC F174.4 preview mode (PLAN T442).</summary>

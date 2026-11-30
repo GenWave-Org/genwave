@@ -247,8 +247,16 @@ public sealed class AdSpotWorker(
 
             try
             {
-                if (await spotStore.IsReadyOnMediaAsync(confirm.SpotId, confirm.NewMediaId, ct)
-                    && !await catalogWriter.SetEligibleAsync(confirm.NewMediaId, eligible: true, ct))
+                if (!await spotStore.IsReadyOnMediaAsync(confirm.SpotId, confirm.NewMediaId, ct))
+                {
+                    // Guard declined: nothing left to confirm.
+                }
+                else if (await catalogWriter.SetEligibleAsync(confirm.NewMediaId, eligible: true, ct))
+                {
+                    // gh-#863 — re-read after the flip; see SwitchBackOffIfMovedOnAsync.
+                    await SwitchBackOffIfMovedOnAsync(confirm.SpotId, confirm.NewMediaId, ct);
+                }
+                else
                 {
                     logger.LogWarning(
                         "Ad spot {Id} pending confirm of media {NewMediaId} was already purged before confirming eligible",
@@ -328,11 +336,30 @@ public sealed class AdSpotWorker(
 
             if (await catalogWriter.SetEligibleAsync(mediaId, eligible: true, ct))
             {
+                if (await SwitchBackOffIfMovedOnAsync(spot.Id, mediaId, ct))
+                    continue;
                 logger.LogInformation(
                     "Ad spot {Id} ({Sponsor}) media row {MediaId} was ready but ineligible within the repair window — repaired",
                     spot.Id, LogSanitize.Strip(spot.SponsorName), mediaId);
             }
         }
+    }
+
+    /// <summary>gh-#863 — every flip-on here reads "ready on this row" first and flips second, so an
+    /// operator retire committing between the two would leave the retired row airable for good (the
+    /// ad picker has no ad_spot join). Re-read once the flip is on: a retire that committed before
+    /// this read is undone here; one that commits after it runs its own flip-off. Returns true when it
+    /// switched the row back off.</summary>
+    async Task<bool> SwitchBackOffIfMovedOnAsync(long spotId, long mediaId, CancellationToken ct)
+    {
+        if (await spotStore.IsReadyOnMediaAsync(spotId, mediaId, ct))
+            return false;
+
+        await catalogWriter.SetEligibleAsync(mediaId, eligible: false, ct);
+        logger.LogInformation(
+            "Ad spot {Id} moved off media {MediaId} while it was being switched on — switched back off",
+            spotId, mediaId);
+        return true;
     }
 
     /// <summary>SPEC F159.3's refresh half — retires every stale, non-owner ready spot

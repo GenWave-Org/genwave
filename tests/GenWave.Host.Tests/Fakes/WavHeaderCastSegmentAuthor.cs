@@ -28,7 +28,8 @@ sealed class WavHeaderCastSegmentAuthor : ICastSegmentAuthor
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true) =>
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null) =>
         throw new NotSupportedException(
             "this fixture's ICastSegmentAuthor fake exists only for preview mode (PLAN T442) — AuthorAsync is never reached");
 
@@ -40,7 +41,8 @@ sealed class WavHeaderCastSegmentAuthor : ICastSegmentAuthor
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true) =>
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null) =>
         throw new NotSupportedException(
             "this fixture's ICastSegmentAuthor fake exists only for preview mode (PLAN T442) — LandAsync is never reached");
 

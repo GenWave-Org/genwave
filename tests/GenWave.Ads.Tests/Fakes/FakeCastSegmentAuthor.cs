@@ -93,7 +93,8 @@ public sealed class FakeCastSegmentAuthor : ICastSegmentAuthor
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true)
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null)
     {
         LastRequest = assemblyRequest;
 
@@ -188,7 +189,8 @@ public sealed class FakeCastSegmentAuthor : ICastSegmentAuthor
         Func<CrosstalkAssemblyResult.Assembled, AuthoredMediaInsert> buildInsert,
         Func<long, CancellationToken, Task<bool>> confirmAsync,
         CancellationToken ct,
-        bool flipEligibleOnConfirm = true)
+        bool flipEligibleOnConfirm = true,
+        Func<long, CancellationToken, Task<bool>>? stillLiveAsync = null)
     {
         LastLandAssembled = assembled;
 
