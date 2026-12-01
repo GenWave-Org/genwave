@@ -185,6 +185,52 @@ public static class FeatureSpecialsStore
     }
 
     // ---------------------------------------------------------------------
+    // HAPPY PATH — a sponsored show keeps its plain name on a special (SPEC F175.2, gh-#730)
+    //
+    // SpecialsRepository.ToShowSummary is the second ShowSummary projection; Story240's
+    // ASponsoredShowLoadsWithItsPlainNameOnTheSchedule pins ScheduleRepository's. Both read paths here
+    // (CreateAsync's own CTE and ListUpcomingAsync) go through the real sponsor -> show writers.
+    // ---------------------------------------------------------------------
+
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioASponsoredShowOnASpecial(DatabaseFixture db)
+    {
+        [Fact]
+        public async Task ASponsoredShowLoadsWithItsPlainNameOnTheSpecial()
+        {
+            // Given a sponsor, and a show naming it, booked as a special
+            var repo = Repo(db);
+            await db.ResetSpecialsAsync();
+            await db.ResetShowAsync();
+
+            var sponsorRepo = new SponsorRepository(new Lazy<NpgsqlDataSource>(() => db.StationDataSource));
+            var sponsorResult = await sponsorRepo.CreateOwnerAsync(
+                new NewSponsor(
+                    "Juniper Hardware", Tagline: null, About: null, Phone: null, Address: null,
+                    Website: null, Tone: null),
+                CancellationToken.None);
+            var sponsor = Assert.IsType<SponsorWriteResult.Ok>(sponsorResult).Sponsor;
+
+            var showRepo = new ShowRepository(
+                new Lazy<NpgsqlDataSource>(() => db.StationDataSource), NullLogger<ShowRepository>.Instance);
+            var showResult = await showRepo.CreateAsync(
+                new ShowDraft("Juniper Saturday Special", SponsorId: sponsor.Id), CancellationToken.None);
+            var show = Assert.IsType<ShowWriteResult.Created>(showResult).Show;
+
+            var onDate = new DateOnly(2026, 12, 26);
+
+            // When it is written and re-read through the real repository
+            var created = await CreateSpecialAsync(repo, Draft(onDate, 10 * 60, 12 * 60, showId: show.Id));
+            var stored = Assert.Single(await repo.ListUpcomingAsync(onDate, CancellationToken.None));
+
+            // Then both projections carry the show's plain name — ShowSummary has no sponsor member
+            Assert.Equal("Juniper Saturday Special", created.Show?.Name);
+            Assert.Equal("Juniper Saturday Special", stored.Show?.Name);
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // SAD PATH — the schema's own per-date EXCLUDE has teeth (SPEC F120.1)
     // ---------------------------------------------------------------------
 

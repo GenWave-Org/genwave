@@ -113,11 +113,20 @@ public sealed class Story410Arc : IAsyncLifetime
     public HttpStatusCode PauseOnReferencedStatus { get; private set; }
 
     public HttpStatusCode ReferencedDeleteStatus { get; private set; }
-    public string? ReferencedDeleteType { get; private set; }
-    public int ReferencedDeleteBriefs { get; private set; }
-    public int ReferencedDeleteSpots { get; private set; }
-    public int ReferencedDeleteShows { get; private set; }
-    public IReadOnlyList<string> ReferencedDeleteTitles { get; private set; } = [];
+    // gh-#730: bodies are kept raw and parsed on first read, per fact, so a response-shape change reds
+    // the facts that read that field, not the whole collection via a throw in InitializeAsync. Ids and
+    // slugs the arrange itself needs stay eager.
+    string referencedDeleteJson = "{}";
+
+    JsonElement ReferencedDeleteRoot => JsonElement.Parse(referencedDeleteJson);
+
+    public string? ReferencedDeleteType =>
+        ReferencedDeleteRoot.TryGetProperty("type", out var type) ? type.GetString() : null;
+    public int ReferencedDeleteBriefs => ReferencedDeleteRoot.GetProperty("briefs").GetInt32();
+    public int ReferencedDeleteSpots => ReferencedDeleteRoot.GetProperty("spots").GetInt32();
+    public int ReferencedDeleteShows => ReferencedDeleteRoot.GetProperty("shows").GetInt32();
+    public IReadOnlyList<string> ReferencedDeleteTitles => ReferencedDeleteRoot.GetProperty("titles")
+        .EnumerateArray().Select(t => t.GetString() ?? "").ToList();
 
     public HttpStatusCode ReferencedGetAfterFailedDeleteStatus { get; private set; }
 
@@ -160,14 +169,7 @@ public sealed class Story410Arc : IAsyncLifetime
         // removes nothing. ──
         var referencedDeleteResponse = await client.DeleteAsync($"/api/sponsors/{referencedSponsorId}");
         ReferencedDeleteStatus = referencedDeleteResponse.StatusCode;
-        var referencedDeleteBody = await JsonDocument.ParseAsync(await referencedDeleteResponse.Content.ReadAsStreamAsync());
-        ReferencedDeleteType = referencedDeleteBody.RootElement.TryGetProperty("type", out var typeProperty)
-            ? typeProperty.GetString() : null;
-        ReferencedDeleteBriefs = referencedDeleteBody.RootElement.GetProperty("briefs").GetInt32();
-        ReferencedDeleteSpots = referencedDeleteBody.RootElement.GetProperty("spots").GetInt32();
-        ReferencedDeleteShows = referencedDeleteBody.RootElement.GetProperty("shows").GetInt32();
-        ReferencedDeleteTitles = referencedDeleteBody.RootElement.GetProperty("titles")
-            .EnumerateArray().Select(t => t.GetString() ?? "").ToList();
+        referencedDeleteJson = await referencedDeleteResponse.Content.ReadAsStringAsync();
 
         var referencedGetAfterFailedDeleteResponse = await client.GetAsync($"/api/sponsors/{referencedSponsorId}");
         ReferencedGetAfterFailedDeleteStatus = referencedGetAfterFailedDeleteResponse.StatusCode;

@@ -124,21 +124,34 @@ public sealed class Story407Arc : IAsyncLifetime
     public const string AlphaWebsiteValue = "https://alpha.example.com";
     public const string AlphaToneValue = "warm";
 
-    public IReadOnlyList<string> ListNames { get; private set; } = [];
+    // gh-#730: bodies are kept raw and parsed on first read, per fact, so a response-shape change reds
+    // the facts that read that field, not the whole collection via a throw in InitializeAsync. Ids and
+    // slugs the arrange itself needs stay eager.
+    string listJson = "[]";
+    string filterJson = "[]";
 
-    public string? AlphaTagline { get; private set; }
-    public string? AlphaAbout { get; private set; }
-    public string? AlphaPhone { get; private set; }
-    public string? AlphaAddress { get; private set; }
-    public string? AlphaWebsite { get; private set; }
-    public string? AlphaTone { get; private set; }
-    public string? AlphaPackSlug { get; private set; }
-    public bool AlphaPaused { get; private set; }
-    public int AlphaBriefs { get; private set; }
-    public IReadOnlyDictionary<string, int> AlphaSpots { get; private set; } = new Dictionary<string, int>();
-    public int AlphaShows { get; private set; }
+    JsonElement AlphaRow => JsonElement.Parse(listJson).EnumerateArray()
+        .Single(r => r.GetProperty("name").GetString() == "Alpha");
 
-    public IReadOnlyList<string> FilteredNames { get; private set; } = [];
+    public IReadOnlyList<string> ListNames => JsonElement.Parse(listJson).EnumerateArray()
+        .Take(3).Select(r => r.GetProperty("name").GetString() ?? "").ToList();
+
+    public string? AlphaTagline => AlphaRow.GetProperty("tagline").GetString();
+    public string? AlphaAbout => AlphaRow.GetProperty("about").GetString();
+    public string? AlphaPhone => AlphaRow.GetProperty("phone").GetString();
+    public string? AlphaAddress => AlphaRow.GetProperty("address").GetString();
+    public string? AlphaWebsite => AlphaRow.GetProperty("website").GetString();
+    public string? AlphaTone => AlphaRow.GetProperty("tone").GetString();
+    public string? AlphaPackSlug => AlphaRow.GetProperty("packSlug") is { ValueKind: JsonValueKind.Null }
+        ? null : AlphaRow.GetProperty("packSlug").GetString();
+    public bool AlphaPaused => AlphaRow.GetProperty("paused").GetBoolean();
+    public int AlphaBriefs => AlphaRow.GetProperty("briefs").GetInt32();
+    public IReadOnlyDictionary<string, int> AlphaSpots => AlphaRow.GetProperty("spots").EnumerateObject()
+        .ToDictionary(p => p.Name, p => p.Value.GetInt32());
+    public int AlphaShows => AlphaRow.GetProperty("shows").GetInt32();
+
+    public IReadOnlyList<string> FilteredNames => JsonElement.Parse(filterJson).EnumerateArray()
+        .Select(r => r.GetProperty("name").GetString() ?? "").ToList();
 
     public HttpStatusCode DetailStatus { get; private set; }
     public string DetailETag { get; private set; } = "";
@@ -175,24 +188,7 @@ public sealed class Story407Arc : IAsyncLifetime
 
         // ── GET /api/sponsors — the list shape, ordered by name. ──
         var listResponse = await client.GetAsync("/api/sponsors");
-        var listBody = await JsonDocument.ParseAsync(await listResponse.Content.ReadAsStreamAsync());
-        var rows = listBody.RootElement.EnumerateArray().ToList();
-        ListNames = rows.Take(3).Select(r => r.GetProperty("name").GetString() ?? "").ToList();
-
-        var alphaRow = rows.Single(r => r.GetProperty("name").GetString() == "Alpha");
-        AlphaTagline = alphaRow.GetProperty("tagline").GetString();
-        AlphaAbout = alphaRow.GetProperty("about").GetString();
-        AlphaPhone = alphaRow.GetProperty("phone").GetString();
-        AlphaAddress = alphaRow.GetProperty("address").GetString();
-        AlphaWebsite = alphaRow.GetProperty("website").GetString();
-        AlphaTone = alphaRow.GetProperty("tone").GetString();
-        AlphaPackSlug = alphaRow.GetProperty("packSlug").ValueKind == JsonValueKind.Null
-            ? null : alphaRow.GetProperty("packSlug").GetString();
-        AlphaPaused = alphaRow.GetProperty("paused").GetBoolean();
-        AlphaBriefs = alphaRow.GetProperty("briefs").GetInt32();
-        AlphaSpots = alphaRow.GetProperty("spots").EnumerateObject()
-            .ToDictionary(p => p.Name, p => p.Value.GetInt32());
-        AlphaShows = alphaRow.GetProperty("shows").GetInt32();
+        listJson = await listResponse.Content.ReadAsStringAsync();
 
         // ── GET /api/sponsors?q= — the folded filter. Excess whitespace (%20%20%20, collapsed by
         // station.sponsor_fold) and mixed case, proving the fold — not a literal substring match. %20,
@@ -200,9 +196,7 @@ public sealed class Story407Arc : IAsyncLifetime
         // HttpUtility.ParseQueryString) does NOT decode '+' as a space, so a literal '+' would fold to
         // "north+side" and match nothing. ──
         var filterResponse = await client.GetAsync("/api/sponsors?q=nORTH%20%20%20sIDE");
-        var filterBody = await JsonDocument.ParseAsync(await filterResponse.Content.ReadAsStreamAsync());
-        FilteredNames = filterBody.RootElement.EnumerateArray()
-            .Select(r => r.GetProperty("name").GetString() ?? "").ToList();
+        filterJson = await filterResponse.Content.ReadAsStringAsync();
 
         // ── GET /api/sponsors/{id} — the detail carries a weak ETag. EntityTagHeaderValue.Tag is only
         // the quoted-string part (its own IsWeak is a separate bool) — ToString() is what round-trips
