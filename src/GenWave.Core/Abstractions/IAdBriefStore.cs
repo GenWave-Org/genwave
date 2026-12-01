@@ -6,8 +6,8 @@ namespace GenWave.Core.Abstractions;
 /// The <c>station.ad_brief</c> seam (SPEC F159.1, F162.2, F171.6; STORY-389, STORY-392, STORY-406;
 /// PLAN T398, T403b, T405, T432) — deliberately narrow, exactly <see cref="IAdSpotStore"/>'s own
 /// "Core-level port a MediaLibrary repository implements directly" placement, one table over.
-/// <see cref="UpsertAsync"/>/<see cref="SampleEnabledAsync"/> shipped with T398 (STORY-389 AC1's own
-/// upsert fact, T400's own prompt sampler); <see cref="ListAllAsync"/>/<see cref="CreateOwnerAsync"/>/
+/// <see cref="SampleEnabledAsync"/> shipped with T398 (T400's own prompt sampler; T398's single-row
+/// upsert was retired in gh-#671 — no caller after <see cref="UpsertAllAsync"/>); <see cref="ListAllAsync"/>/<see cref="CreateOwnerAsync"/>/
 /// <see cref="SetEnabledAsync"/> widen the seam additively for T403b's Briefs admin surface (SPEC
 /// F162.1); <see cref="UpsertAllAsync"/> widens it again for T405's ad-pack install (SPEC F162.2);
 /// PLAN T432 retargets every brand-keyed member to sponsor-keyed (SPEC F171 — the sponsors epic),
@@ -18,36 +18,11 @@ namespace GenWave.Core.Abstractions;
 public interface IAdBriefStore
 {
     /// <summary>
-    /// Upserts one brief, keyed on <c>(pack_slug, sponsor_id, premise)</c> folded (SPEC F171.6's own
-    /// pack-install key, <c>station.ad_brief</c>'s <c>ad_brief_sponsor_id_premise_key</c> constraint,
-    /// db/46). A SECOND call with the SAME <paramref name="packSlug"/>/<paramref name="sponsorId"/>/
-    /// <paramref name="premise"/> triple updates the existing row's <paramref name="tone"/>/
-    /// <paramref name="structure"/> in place — never a duplicate row, and <c>created_at</c> is
-    /// untouched by the update half. A DIFFERENT <paramref name="premise"/> for the same
-    /// <paramref name="sponsorId"/> is a legal second row (SPEC F171.6 — several angles per sponsor).
-    ///
-    /// <para>
-    /// <b>RULED at T405 review — <paramref name="enabled"/> is PRESERVE-on-conflict, never
-    /// overwrite.</b> <paramref name="enabled"/> only ever sets the value for a BRAND-NEW row (the
-    /// INSERT half); a SECOND call for an EXISTING key leaves that row's own <c>enabled</c> flag
-    /// exactly as it was, no matter what <paramref name="enabled"/> the caller passes on that second
-    /// call. <c>enabled</c> is the operator's OWN lever (<see cref="SetEnabledAsync"/>, SPEC F162.1) —
-    /// a content-refresh upsert (a pack reinstall, SPEC F162.2) must never silently re-enable a brief
-    /// the operator deliberately disabled, or silently disable one the operator deliberately
-    /// re-enabled.
-    /// </para>
-    /// </summary>
-    Task<AdBrief> UpsertAsync(
-        string? packSlug, long sponsorId, string? premise, string? tone, string? structure, bool enabled,
-        CancellationToken ct);
-
-    /// <summary>
     /// Upserts EVERY brief in <paramref name="briefs"/> for ONE <paramref name="packSlug"/>, inside a
     /// SINGLE transaction (SPEC F162.2, PLAN T405) — either every declared brief lands, or none does
     /// (a failure partway through rolls back the whole batch, never a partially-installed pack).
-    /// Deliberately keyed on <c>(packSlug, brief.SponsorId)</c> — NOT
-    /// <see cref="UpsertAsync"/>'s own <c>(sponsor_id, premise_key)</c> "several angles per sponsor"
-    /// key (SPEC F171.6): a pack's declared brief for one brand is ONE slot across reinstalls, so its
+    /// Deliberately keyed on <c>(packSlug, brief.SponsorId)</c> — NOT the
+    /// <c>(sponsor_id, premise_key)</c> "several angles per sponsor" cap (SPEC F171.6): a pack's declared brief for one brand is ONE slot across reinstalls, so its
     /// <see cref="AdBriefUpsertInput.Premise"/>/<see cref="AdBriefUpsertInput.Tone"/>/
     /// <see cref="AdBriefUpsertInput.Structure"/> all REFRESH in place on the SAME row even when the
     /// manifest's own premise text changes between installs (T405 review F2 — "content refreshes,
@@ -92,9 +67,8 @@ public interface IAdBriefStore
     /// <c>ON CONFLICT ... DO NOTHING</c> IS the check — no separate exists-then-insert round trip, so
     /// no race window between two concurrent creates for the same key. Returns the created row, or
     /// <see langword="null"/> when the key already holds — the caller's own signal to surface 409
-    /// (PLAN T403b's own ruling). Deliberately a SEPARATE member from <see cref="UpsertAsync"/>, which
-    /// stays reachable, unabridged, for a future pack-install caller that legitimately wants
-    /// insert-or-update semantics.
+    /// (PLAN T403b's own ruling). Insert-or-update is <see cref="UpsertAllAsync"/>'s job (pack
+    /// installs only).
     /// </summary>
     Task<AdBrief?> CreateOwnerAsync(
         long sponsorId, string? premise, string? tone, string? structure, bool enabled, CancellationToken ct);

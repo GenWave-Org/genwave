@@ -174,11 +174,13 @@ sealed class SponsorRepository(Lazy<NpgsqlDataSource> dataSource) : ISponsorStor
     public async Task<SponsorPackWriteResult> UpsertPackSponsorsAsync(
         string packSlug, IReadOnlyList<string> names, CancellationToken ct)
     {
+        // Stored names are trimmed, the same as the owner path (gh-#671): "Acme " is "Acme".
+        var trimmed = names.Select(n => n.Trim()).ToArray();
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
 
         var folds = (await conn.QueryAsync<SponsorNameFoldRow>(new CommandDefinition(
             "select n as name, station.sponsor_fold(n) as folded from unnest(@names::text[]) as n",
-            new { names = names.ToArray() }, cancellationToken: ct))).AsList();
+            new { names = trimmed }, cancellationToken: ct))).AsList();
 
         var firstNameByFold = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in folds)
@@ -205,7 +207,7 @@ sealed class SponsorRepository(Lazy<NpgsqlDataSource> dataSource) : ISponsorStor
                 cancellationToken: ct))).AsList();
 
             var byName = upserted.ToDictionary(s => s.Name, StringComparer.Ordinal);
-            return new SponsorPackWriteResult.Ok(names.Select(n => byName[n]).ToList());
+            return new SponsorPackWriteResult.Ok(trimmed.Select(n => byName[n]).ToList());
         }
         catch (PostgresException ex) when (ex.SqlState == CheckViolation)
         {

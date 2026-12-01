@@ -17,7 +17,7 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
 {
     /// <summary>Every column <see cref="AdBrief"/> projects — one shared literal so
     /// <see cref="ListAllAsync"/>/<see cref="CreateOwnerAsync"/>/<see cref="SetEnabledAsync"/> can
-    /// never drift from <see cref="UpsertAsync"/>'s own column list.</summary>
+    /// never drift from <see cref="UpsertAllAsync"/>'s own column list.</summary>
     const string Columns = "id, pack_slug, sponsor_id, premise, tone, structure, enabled, created_at";
 
     /// <summary>SQLSTATE for a foreign-key violation — the house well-known-constant idiom
@@ -33,54 +33,11 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
     /// ceiling).</summary>
     const int MaxUnpagedRows = 1000;
 
-    /// <summary>
-    /// The <c>on conflict</c> update clause <see cref="UpsertAsync"/>'s own <c>ON CONFLICT (sponsor_id,
-    /// premise_key)</c> upsert uses — deliberately omits <c>enabled</c> (T405 review RULING, corrects
-    /// the T398-shipped shape): <c>enabled</c> is set ONLY by the INSERT half's own values list (a
-    /// brand-new row), never touched again by an UPDATE — see <see cref="IAdBriefStore.UpsertAsync"/>'s
-    /// own remarks for the full PRESERVE-on-conflict contract this enforces. <see cref="UpsertAllAsync"/>
-    /// carries the SAME never-touch-<c>enabled</c>-on-update rule but can't share this literal —
-    /// premise/tone/structure there are updated by plain <c>@parameter</c>, not Postgres' own
-    /// <c>excluded.</c> pseudo-table, since that method's own existing-row match (see its remarks) is
-    /// never an <c>ON CONFLICT</c> in the first place.
-    /// </summary>
+    /// <summary>The <c>on conflict</c> update clause <see cref="UpsertAllAsync"/> uses. Deliberately omits
+    /// <c>enabled</c> (T405 review RULING): <c>enabled</c> is set only by the INSERT half, never by an
+    /// UPDATE — a pack reinstall never overrides the operator's own toggle. <c>created_at</c> is never in
+    /// it either, so an update leaves it untouched.</summary>
     const string ConflictUpdateSet = "premise = excluded.premise, tone = excluded.tone, structure = excluded.structure";
-
-    /// <summary>
-    /// <see cref="IAdBriefStore.UpsertAsync"/> — one round trip IS the check (the
-    /// <c>Catalog.ArtworkTokenRepository</c>/<c>AnnouncementRepository.InsertAsync</c> lazy-upsert
-    /// precedent): <c>on conflict (sponsor_id, premise_key)</c> infers <c>station.ad_brief</c>'s own
-    /// <c>ad_brief_sponsor_id_premise_key</c> constraint (db/46 step 9; PLAN T432 retargets this from
-    /// the pre-sponsors <c>(pack_slug, brand)</c> key) — <c>premise_key</c> is the STORED fold of
-    /// <c>premise</c> (db/06), so two calls whose premise folds identical for the SAME
-    /// <paramref name="sponsorId"/> collapse to one row. That constraint is a PLAIN <c>UNIQUE</c>, not
-    /// <c>NULLS NOT DISTINCT</c> (db/06's own remarks on <c>ad_brief_sponsor_id_premise_key</c>): a
-    /// <see langword="null"/>/blank <paramref name="premise"/> folds to a <see langword="null"/>
-    /// <c>premise_key</c>, and Postgres never treats two <see langword="null"/>s as conflicting, so a
-    /// SECOND angle-less call always inserts a NEW row rather than updating — SPEC F171.6's own "a
-    /// NULL premise is no angle" carve-out, enforced at the constraint, not by this method.
-    /// <c>created_at</c> is never in the <c>SET</c> list, so the update half leaves it untouched —
-    /// and, as of the T405 review ruling, neither is <c>enabled</c> (see
-    /// <see cref="ConflictUpdateSet"/>'s own remarks): <paramref name="enabled"/> only ever lands on
-    /// the INSERT half's own values list, so a second call's <paramref name="enabled"/> argument is
-    /// silently irrelevant to an EXISTING row — the interface's own remarks name why.
-    /// </summary>
-    public async Task<AdBrief> UpsertAsync(
-        string? packSlug, long sponsorId, string? premise, string? tone, string? structure, bool enabled,
-        CancellationToken ct)
-    {
-        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
-        return await conn.QuerySingleAsync<AdBrief>(new CommandDefinition(
-            $"""
-            insert into station.ad_brief (pack_slug, sponsor_id, premise, tone, structure, enabled)
-            values (@packSlug, @sponsorId, @premise, @tone, @structure, @enabled)
-            on conflict (sponsor_id, premise_key) do update
-            set {ConflictUpdateSet}
-            returning {Columns}
-            """,
-            new { packSlug, sponsorId, premise, tone, structure, enabled },
-            cancellationToken: ct));
-    }
 
     /// <summary>
     /// <see cref="IAdBriefStore.UpsertAllAsync"/> — ONE connection, ONE <see cref="NpgsqlTransaction"/>
@@ -97,7 +54,7 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
     ///
     /// <para>
     /// Matches an EXISTING row on <c>(pack_slug, sponsor_id)</c> — deliberately NOT
-    /// <see cref="UpsertAsync"/>'s own <c>ON CONFLICT (sponsor_id, premise_key)</c>: a pack's declared
+    /// <c>(sponsor_id, premise_key)</c>: a pack's declared
     /// brief for one brand is ONE slot across reinstalls (T405 review F2 — "content refreshes,
     /// operator state persists" on the SAME row), and <c>premise_key</c> is <paramref name="premise"/>
     /// text folded, so keying the match on it would make an ordinary premise-copy edit look like a
@@ -108,9 +65,7 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
     /// at one row per sponsor. Every INSERT half hardcodes <c>enabled = true</c> (a brand-new pack
     /// brief is always born live, SPEC F162.2) — never a per-brief parameter, since
     /// <see cref="AdBriefUpsertInput"/> deliberately carries none (that record's own remarks); the
-    /// UPDATE half never touches <c>enabled</c> at all, the SAME PRESERVE-on-conflict rule
-    /// <see cref="ConflictUpdateSet"/>'s own remarks document one method over — reused verbatim here,
-    /// since both methods' UPDATE half sets the identical three columns.
+    /// UPDATE half never touches <c>enabled</c> at all (<see cref="ConflictUpdateSet"/>).
     /// </para>
     /// </summary>
     public async Task<IReadOnlyList<AdBrief>> UpsertAllAsync(
@@ -189,15 +144,14 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
 
     /// <summary>
     /// <see cref="IAdBriefStore.CreateOwnerAsync"/> — <c>pack_slug</c> hardcoded <c>null</c> in the
-    /// INSERT itself (never trusting a caller-supplied value the way <see cref="UpsertAsync"/> does —
-    /// this member exists exactly BECAUSE a caller must never be able to silently update an existing
-    /// owner brief the way <see cref="UpsertAsync"/> would), <c>on conflict ... do nothing</c> against
-    /// the SAME <c>ad_brief_sponsor_id_premise_key</c> index <see cref="UpsertAsync"/> targets — a
+    /// INSERT itself (a caller can never silently update an existing owner brief), <c>on conflict ...
+    /// do nothing</c> against the <c>ad_brief_sponsor_id_premise_key</c> index — a
     /// second call for the SAME <paramref name="sponsorId"/>/folded <paramref name="premise"/> pair
     /// (pack-owned or owner-authored — <c>pack_slug</c> plays no part in this constraint, PLAN T432)
-    /// collides and inserts nothing; the SAME <see langword="null"/>-premise carve-out
-    /// <see cref="UpsertAsync"/>'s own remarks document applies here too (an angle-less create never
-    /// collides with an earlier angle-less one). <c>DO NOTHING</c> + <c>QuerySingleOrDefaultAsync</c>
+    /// collides and inserts nothing. That index is a plain <c>UNIQUE</c>, not <c>NULLS NOT DISTINCT</c>
+    /// (db/06): a <see langword="null"/>/blank premise folds to a <see langword="null"/>
+    /// <c>premise_key</c>, so an angle-less create never collides with an earlier angle-less one (SPEC
+    /// F171.6's "a NULL premise is no angle"). <c>DO NOTHING</c> + <c>QuerySingleOrDefaultAsync</c>
     /// is the one-round-trip conflict check: a <see langword="null"/> result means the INSERT hit the
     /// conflict branch and inserted nothing, which the caller reads as "the key already holds" —
     /// <see cref="IAdBriefStore.CreateOwnerAsync"/>'s own words for this exact outcome (corrects this

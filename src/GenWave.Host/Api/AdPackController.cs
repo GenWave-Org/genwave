@@ -89,9 +89,8 @@ namespace GenWave.Host.Api;
 /// a brief this pack ALREADY installed keeps its own <c>enabled</c> exactly as the operator last set
 /// it via <c>PATCH /api/ad-briefs/{id}</c> — a reinstall refreshes ONLY
 /// <c>premise</c>/<c>tone</c>/<c>structure</c>, never <c>enabled</c>. This route itself carries NO
-/// logic for that split at all: <see cref="IAdBriefStore.UpsertAllAsync"/> — and, one level under it,
-/// <see cref="IAdBriefStore.UpsertAsync"/>'s own SQL — is where the PRESERVE contract actually lives
-/// (see each member's own remarks); this controller just calls it with the manifest's own declared
+/// logic for that split at all: <see cref="IAdBriefStore.UpsertAllAsync"/>'s own SQL is where the
+/// PRESERVE contract actually lives (see its remarks); this controller just calls it with the manifest's own declared
 /// briefs, unmodified.
 /// </para>
 ///

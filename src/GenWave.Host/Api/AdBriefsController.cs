@@ -45,8 +45,7 @@ namespace GenWave.Host.Api;
 /// method grows a <c>limit</c>/<c>offset</c> pair — not before.</item>
 /// <item><b>POST creates OWNER briefs only, and 409s on a duplicate angle rather than silently
 /// updating (SPEC F171.6, PLAN T403b/T432's own ruling).</b>
-/// <see cref="IAdBriefStore.UpsertAsync"/> (T398) stays exactly what it always was — an
-/// insert-or-update seam for a future pack-install caller — but this controller never calls it: a
+/// Insert-or-update is pack-install only (<see cref="IAdBriefStore.UpsertAllAsync"/>): a
 /// caller-facing POST that silently overwrote an existing owner brief for the same
 /// (sponsor, premise) would violate STORY-392 AC5's own "surfaces as 409, not a silent write" demand.
 /// <see cref="Create"/> calls <see cref="IAdBriefStore.CreateOwnerAsync"/> instead, whose own

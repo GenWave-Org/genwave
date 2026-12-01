@@ -514,173 +514,34 @@ public static class FeatureAdSpotLifecycleStore
     }
 
     // ---------------------------------------------------------------------
-    // AC1 — the brief upsert, keyed on (sponsor_id, premise_key) — PLAN T432 retargets this from
-    // the pre-sponsors (pack_slug, brand) key (SPEC F171.6, db/46's own ad_brief_sponsor_id_premise_key)
+    // AC1 — a pack reinstall updates its brief in place. The single-row UpsertAsync and its
+    // (sponsor_id, premise_key) conflict target are gone (gh-#671); that cap is pinned by the
+    // CreateOwnerAsync scenario, the batch install's own keying by ScenarioUpsertAllAsync below.
     // ---------------------------------------------------------------------
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
-    public sealed class ScenarioTheBriefUpsertIsKeyedOnSponsorAndPremise(DatabaseFixture db)
+    public sealed class ScenarioAReinstallUpdatesTheBriefInPlace(DatabaseFixture db)
     {
-        [Fact]
-        public async Task AFirstUpsertLandsOneRow()
-        {
-            // Given no prior briefs...
-            await db.ResetAdsAndShowsAsync();
-            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
-            var repo = Harness.AdBriefRepo(db);
-
-            // When one owner-authored brief is upserted...
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "A cozy hardware shop",
-                tone: "warm", structure: null, enabled: true, CancellationToken.None);
-
-            // Then exactly one row exists.
-            Assert.Equal(1, await CountAllBriefRowsAsync(db));
-        }
-
-        [Fact]
-        public async Task AnUpsertWithTheSamePackSlugSponsorAndPremiseUpdatesInPlace()
-        {
-            // Given a pack-installed brief — premise held CONSTANT across both calls on purpose: the
-            // constraint this upsert targets is (sponsor_id, premise_key), not (pack_slug, sponsor_id)
-            // — a CHANGED premise folds to a different premise_key and inserts a SECOND row rather
-            // than updating this one (see ADifferentPremiseForTheSameSponsorIsALegalSecondRow below;
-            // only tone varies here to prove the update-in-place half)...
-            await db.ResetAdsAndShowsAsync();
-            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
-            var repo = Harness.AdBriefRepo(db);
-            var first = await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: "Same premise",
-                tone: "warm", structure: null, enabled: true, CancellationToken.None);
-
-            // When the SAME pack re-installs it with the SAME premise but a revised tone...
-            var second = await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: "Same premise",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
-
-            // Then it updated the SAME row in place — same id, count stays 1, tone moved.
-            Assert.Equal(first.Id, second.Id);
-            Assert.Equal("dry", second.Tone);
-            Assert.Equal(1, await CountAllBriefRowsAsync(db));
-        }
-
-        [Fact]
-        public async Task TwoOwnerAuthoredUpsertsForTheSameSponsorAndPremiseCollapseToOneRow()
-        {
-            // Given no prior briefs — premise held constant across both calls (the SAME reasoning
-            // as AnUpsertWithTheSamePackSlugSponsorAndPremiseUpdatesInPlace, one section up)...
-            await db.ResetAdsAndShowsAsync();
-            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
-            var repo = Harness.AdBriefRepo(db);
-            var first = await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "Same premise",
-                tone: "warm", structure: null, enabled: true, CancellationToken.None);
-
-            // When the owner re-authors the SAME sponsor's SAME-premise brief — a SECOND call, also
-            // NULL pack_slug...
-            var second = await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "Same premise",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
-
-            // Then it updated the SAME row — never a second one. A sponsor+premise is a sponsor+premise.
-            Assert.Equal(first.Id, second.Id);
-            Assert.Equal("dry", second.Tone);
-            Assert.Equal(1, await CountAllBriefRowsAsync(db));
-        }
-
-        [Fact]
-        public async Task ADifferentPremiseForTheSameSponsorIsALegalSecondRow()
-        {
-            // Given an owner-authored brief for a sponsor (SPEC F171.6: several angles are legal per
-            // sponsor)...
-            await db.ResetAdsAndShowsAsync();
-            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
-            var repo = Harness.AdBriefRepo(db);
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "First angle",
-                tone: "warm", structure: null, enabled: true, CancellationToken.None);
-
-            // When a SECOND upsert targets the SAME sponsor with a DIFFERENT premise (folds to a
-            // different premise_key)...
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "Second angle",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
-
-            // Then they are two distinct rows — a different angle is a legal second row, never a
-            // collision.
-            Assert.Equal(2, await CountAllBriefRowsAsync(db));
-        }
-
-        [Fact]
-        public async Task AnOwnerBriefAndAPackBriefForTheSameSponsorAndPremiseCollapseToOneRow()
-        {
-            // Given an owner-authored brief for a sponsor — pack_slug plays no part in the
-            // (sponsor_id, premise_key) constraint (PLAN T432, AdBriefRepository.UpsertAsync's own
-            // remarks), unlike the pre-sponsors (pack_slug, brand) key this replaced...
-            await db.ResetAdsAndShowsAsync();
-            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
-            var repo = Harness.AdBriefRepo(db);
-            var owner = await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "Shared premise",
-                tone: "warm", structure: null, enabled: true, CancellationToken.None);
-
-            // When a PACK installs a brief for the SAME sponsor and the SAME premise (a different
-            // pack_slug — but pack_slug is not part of the key)...
-            var pack = await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: "Shared premise",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
-
-            // Then they collapse to the SAME row — the cap is scoped to (sponsor_id, premise_key)
-            // alone.
-            Assert.Equal(owner.Id, pack.Id);
-            Assert.Equal(1, await CountAllBriefRowsAsync(db));
-        }
-
         [Fact]
         public async Task AnUpdatingUpsertLeavesCreatedAtUntouched()
         {
-            // Given an existing brief — premise held constant across both calls (only tone varies)...
+            // Given a pack-installed brief...
             await db.ResetAdsAndShowsAsync();
             var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
             var repo = Harness.AdBriefRepo(db);
-            var first = await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "Same premise",
-                tone: "warm", structure: null, enabled: true, CancellationToken.None);
+            var first = (await repo.UpsertAllAsync(
+                "genwave-catalog", [new AdBriefUpsertInput(sponsorId, "Same premise", "warm", null)], CancellationToken.None))[0];
             await Task.Delay(TimeSpan.FromMilliseconds(20));
 
-            // When it is upserted again...
-            var second = await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: "Same premise",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
+            // When the pack re-installs it with a revised tone...
+            var second = (await repo.UpsertAllAsync(
+                "genwave-catalog", [new AdBriefUpsertInput(sponsorId, "Same premise", "dry", null)], CancellationToken.None))[0];
 
-            // Then created_at is untouched by the update half.
-            Assert.Equal(first.CreatedAt, second.CreatedAt);
-        }
-
-        [Fact]
-        public async Task AReinstallNeverFlipsAnExistingRowsEnabledFlag()
-        {
-            // Given a disabled brief — T405 review RULING (corrects the T398-shipped shape): enabled
-            // is PRESERVE-on-conflict, never overwrite; the operator's own lever, never a content
-            // upsert's business — premise held constant across both calls on purpose (same reasoning
-            // as this scenario's own update-in-place fact)...
-            await db.ResetAdsAndShowsAsync();
-            var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
-            var repo = Harness.AdBriefRepo(db);
-            await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: "Same premise",
-                tone: "warm", structure: null, enabled: false, CancellationToken.None);
-
-            // When it is upserted again with enabled: true...
-            var second = await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: "Same premise",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
-
-            // Then the row STAYS disabled — the second call's own `enabled` argument is silently
-            // irrelevant to an EXISTING row — while the content still refreshed.
-            Assert.False(second.Enabled);
+            // Then the same row moved and created_at is untouched by the update half.
+            Assert.Equal(first.Id, second.Id);
             Assert.Equal("dry", second.Tone);
+            Assert.Equal(first.CreatedAt, second.CreatedAt);
         }
     }
 
@@ -723,7 +584,7 @@ public static class FeatureAdSpotLifecycleStore
         {
             // Given a batch-installed brief, later disabled by the operator — premise held CONSTANT
             // across both install calls on purpose: UpsertAllAsync conflicts on (sponsor_id,
-            // premise_key), the same as UpsertAsync (AdBriefRepository's own remarks), so a changed
+            // premise_key), the same as UpsertAllAsync (AdBriefRepository's own remarks), so a changed
             // premise would insert a SECOND row instead of updating this one...
             await db.ResetAdsAndShowsAsync();
             var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
@@ -1431,12 +1292,8 @@ public static class FeatureAdSpotLifecycleStore
             var ownerSponsorId = await Harness.SeedSponsorAsync(db, "Owner Sponsor");
             var packSponsorId = await Harness.SeedSponsorAsync(db, "Pack Sponsor");
             var repo = Harness.AdBriefRepo(db);
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: ownerSponsorId, premise: null, tone: null, structure: null,
-                enabled: true, CancellationToken.None);
-            await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: packSponsorId, premise: null, tone: null,
-                structure: null, enabled: true, CancellationToken.None);
+            await repo.CreateOwnerAsync(ownerSponsorId, null, null, null, enabled: true, CancellationToken.None);
+            await repo.UpsertAllAsync("genwave-catalog", [new AdBriefUpsertInput(packSponsorId, null, null, null)], CancellationToken.None);
 
             // When every brief is listed...
             var briefs = await repo.ListAllAsync(CancellationToken.None);
@@ -1454,9 +1311,7 @@ public static class FeatureAdSpotLifecycleStore
             await db.ResetAdsAndShowsAsync();
             var sponsorId = await Harness.SeedSponsorAsync(db, "Disabled Sponsor");
             var repo = Harness.AdBriefRepo(db);
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: sponsorId, premise: null, tone: null, structure: null,
-                enabled: false, CancellationToken.None);
+            await repo.CreateOwnerAsync(sponsorId, null, null, null, enabled: false, CancellationToken.None);
 
             // When every brief is listed...
             var briefs = await repo.ListAllAsync(CancellationToken.None);
@@ -1473,13 +1328,9 @@ public static class FeatureAdSpotLifecycleStore
             var olderSponsorId = await Harness.SeedSponsorAsync(db, "Older Sponsor");
             var newerSponsorId = await Harness.SeedSponsorAsync(db, "Newer Sponsor");
             var repo = Harness.AdBriefRepo(db);
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: olderSponsorId, premise: null, tone: null, structure: null,
-                enabled: true, CancellationToken.None);
+            await repo.CreateOwnerAsync(olderSponsorId, null, null, null, enabled: true, CancellationToken.None);
             await Task.Delay(TimeSpan.FromMilliseconds(20));
-            await repo.UpsertAsync(
-                packSlug: null, sponsorId: newerSponsorId, premise: null, tone: null, structure: null,
-                enabled: true, CancellationToken.None);
+            await repo.CreateOwnerAsync(newerSponsorId, null, null, null, enabled: true, CancellationToken.None);
 
             // When every brief is listed...
             var briefs = await repo.ListAllAsync(CancellationToken.None);
@@ -1573,9 +1424,8 @@ public static class FeatureAdSpotLifecycleStore
             await db.ResetAdsAndShowsAsync();
             var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
             var repo = Harness.AdBriefRepo(db);
-            await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: "Shared premise",
-                tone: "dry", structure: null, enabled: true, CancellationToken.None);
+            await repo.UpsertAllAsync(
+                "genwave-catalog", [new AdBriefUpsertInput(sponsorId, "Shared premise", "dry", null)], CancellationToken.None);
 
             // When an OWNER brief is created for the SAME sponsor and the SAME premise...
             var created = await repo.CreateOwnerAsync(
@@ -1623,12 +1473,12 @@ public static class FeatureAdSpotLifecycleStore
             await db.ResetAdsAndShowsAsync();
             var sponsorId = await Harness.SeedSponsorAsync(db, "Bramble & Fitch");
             var repo = Harness.AdBriefRepo(db);
-            var brief = await repo.UpsertAsync(
-                packSlug: "genwave-catalog", sponsorId: sponsorId, premise: null, tone: null,
-                structure: null, enabled: false, CancellationToken.None);
+            var installed = await repo.UpsertAllAsync(
+                "genwave-catalog", [new AdBriefUpsertInput(sponsorId, null, null, null)], CancellationToken.None);
+            await repo.SetEnabledAsync(installed[0].Id, enabled: false, CancellationToken.None);
 
             // When it is enabled...
-            var updated = await repo.SetEnabledAsync(brief.Id, enabled: true, CancellationToken.None);
+            var updated = await repo.SetEnabledAsync(installed[0].Id, enabled: true, CancellationToken.None);
 
             // Then it flips, pack_slug untouched.
             Assert.NotNull(updated);
