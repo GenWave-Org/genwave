@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "jest",
+    "typecheck": "next typegen && tsc --noEmit",
     "typecheck:specs": "tsc -p tsconfig.specs.json"
   },
   "dependencies": {

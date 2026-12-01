@@ -69,7 +69,8 @@ jobs:
           cache: npm
           cache-dependency-path: admin-ui/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      # gh-#720: next-env.d.ts is gitignored (Next writes it per command); `next typegen` makes it before tsc.
+      - run: npm run typecheck
       # gh-#553: `next lint` is a no-op under Next 16 (the CLI subcommand was removed) — this
       # runs the flat ESLint config (eslint.config.mjs) directly instead.
       - run: npm run lint

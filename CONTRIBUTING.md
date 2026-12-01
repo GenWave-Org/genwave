@@ -51,7 +51,7 @@ dotnet build GenWave.sln                                  # build
 dotnet test GenWave.sln --filter "Category!=Integration"  # PR tier, what CI runs (no Docker; ffmpeg on PATH)
 dotnet test GenWave.sln                                   # full suite (Docker + ffmpeg)
 dotnet test tests/GenWave.Host.Tests -- xUnit.MaxParallelThreads=3   # Host suite alone on a small box
-cd admin-ui && npx tsc --noEmit && npm run lint && npm run typecheck:specs && npm test && npm run build && bash scripts/check-theme-link-order.sh  # admin UI checks, what CI runs
+cd admin-ui && npm run typecheck && npm run lint && npm run typecheck:specs && npm test && npm run build && bash scripts/check-theme-link-order.sh  # admin UI checks, what CI runs
 ```
 
 See the [README](README.md) for prerequisites and how to run the full stack.
