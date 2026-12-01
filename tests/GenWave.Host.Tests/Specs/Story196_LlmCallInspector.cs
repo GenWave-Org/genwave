@@ -88,12 +88,6 @@ file sealed record LlmCallsResponseWire(IReadOnlyList<LlmCallRow> Calls);
 
 public static class FeatureLlmCallInspector
 {
-    static async Task LoginAsync(HttpClient client, string password)
-    {
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { password });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-    }
-
     static object DraftPreviewBody() => new
     {
         kind = "LeadIn",
@@ -119,7 +113,7 @@ public static class FeatureLlmCallInspector
             stub.ReplyContent = "Spinning up something great, stick around.";
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             // When the preview endpoint is driven — the exact production hand-off
             // (IPersonaPreviewWriter -> the real LlmCopyWriter -> RequestCleanedCompletionAsync) every
@@ -236,7 +230,7 @@ public static class FeatureLlmCallInspector
                 await using (var factory1 = new LlmCompletionsWebFactory(stub.BaseUri.ToString()))
                 {
                     var client1 = factory1.CreateClient();
-                    await LoginAsync(client1, LlmCompletionsWebFactory.Password);
+                    await AdminLogin.LoginAsync(client1, LlmCompletionsWebFactory.Password);
                     var preview = await client1.PostAsJsonAsync("/api/personas/preview", DraftPreviewBody());
                     Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
 
@@ -249,7 +243,7 @@ public static class FeatureLlmCallInspector
                 // see the no-persistence-dependency fact above)...
                 await using var factory2 = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
                 var client2 = factory2.CreateClient();
-                await LoginAsync(client2, LlmCompletionsWebFactory.Password);
+                await AdminLogin.LoginAsync(client2, LlmCompletionsWebFactory.Password);
 
                 // Then its ring is empty (SPEC F73.3) — restart clears it, by construction.
                 var response2 = await client2.GetFromJsonAsync<LlmCallsResponseWire>("/api/llm-calls");

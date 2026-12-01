@@ -418,22 +418,6 @@ public static class FeatureAdoptionVerifyRepair
         return path;
     }
 
-    static void RunDockerCompose(string composePath, string projectName, params string[] verbAndArgs)
-    {
-        var args = new List<string> { "compose", "-p", projectName, "-f", composePath };
-        args.AddRange(verbAndArgs);
-
-        var psi = new ProcessStartInfo("docker") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("failed to start docker compose");
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException($"docker {string.Join(' ', args)} failed:\n{stderr.Result}{stdout.Result}");
-    }
-
     /// <summary>Runs the real setup.sh, feeding the given text verbatim to its stdin — via a
     /// scratch wrapper script that redirects stdin from a spooled answers file
     /// (`exec bash "&lt;setup.sh&gt;" "$@" &lt; answers.txt`), since ScriptProcess.Run itself has
@@ -1229,14 +1213,12 @@ public static class FeatureAdoptionVerifyRepair
             var projectName = $"genwave-hosttest-story346-{Guid.NewGuid():N}";
             var composePath = WriteRealDbCompose(repoRoot, projectName);
 
-            // F10 (round-3 review): `up -d --wait` moved INSIDE the try — it used to sit ahead
-            // of it, so a bring-up that creates the container/volume but then fails (e.g. a
-            // `--wait` healthcheck timeout, itself a non-zero exit RunDockerCompose throws on)
-            // skipped the finally entirely and stranded a GUID-named container+volume with no
-            // caller left to clean it up.
+            // `up -d --wait` sits INSIDE the try: a bring-up that creates the container/volume and
+            // then fails (a `--wait` healthcheck timeout) still reaches the teardown. TearDown
+            // reports its own failure to stderr instead of masking the fact's real one (gh-#636).
             try
             {
-                RunDockerCompose(composePath, projectName, "up", "-d", "--wait");
+                ComposeProcess.Compose(projectName, composePath, "up", "-d", "--wait");
 
                 var envFile = ScratchEnvPath();
                 WriteEnvFile(envFile, HealthyEnvValues(Path.GetTempPath(), composePath));
@@ -1255,7 +1237,7 @@ public static class FeatureAdoptionVerifyRepair
             }
             finally
             {
-                RunDockerCompose(composePath, projectName, "down", "-v");
+                ComposeProcess.TearDown(projectName, composePath, nameof(ScenarioRealPostgresProbe));
             }
         }
     }

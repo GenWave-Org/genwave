@@ -26,6 +26,7 @@ using Microsoft.Extensions.Localization;
 using GenWave.Host.Api;
 using GenWave.Host.Configuration;
 using GenWave.Host.Theming;
+using GenWave.Host.Tests.Support;
 
 namespace GenWave.Host.Tests.Specs;
 
@@ -148,13 +149,6 @@ file sealed class Story477MissingLabelWebFactory : WebApplicationFactory<Program
 
 public static class FeatureSettingsdescriptorstableandcopy
 {
-    static async Task LoginAsync(HttpClient client)
-    {
-        var login = await client.PostAsJsonAsync(
-            "/api/auth/login", new { password = Story477SettingsWebFactory.Password });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-    }
-
     static readonly JsonSerializerOptions WireJsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>GET /api/settings carrying <paramref name="acceptLanguage"/> as the request's own
@@ -255,7 +249,7 @@ public static class FeatureSettingsdescriptorstableandcopy
         public async Task InitializeAsync()
         {
             var client = factory.CreateClient();
-            await LoginAsync(client);
+            await AdminLogin.LoginAsync(client, Story477SettingsWebFactory.Password);
 
             var put = await client.PutAsJsonAsync("/api/settings", new[]
             {
@@ -379,7 +373,7 @@ public static class FeatureSettingsdescriptorstableandcopy
             }
 
             var client = factory.CreateClient();
-            await LoginAsync(client);
+            await AdminLogin.LoginAsync(client, Story477SettingsWebFactory.Password);
             var (rawBody, settings) = await GetSettingsWithRawBodyAsync(client, "en");
             var bedDuckDb = settings.Single(s => s.Key.Equals(BedDuckDbKey, StringComparison.OrdinalIgnoreCase));
             var reasoningEffort = settings.Single(s => s.Key.Equals(ReasoningEffortKey, StringComparison.OrdinalIgnoreCase));
@@ -500,7 +494,7 @@ public static class FeatureSettingsdescriptorstableandcopy
                 .Single(theme => theme.Slug == ThemeCatalog.ShippedDefaultSlug).Name;
 
             var client = factory.CreateClient();
-            await LoginAsync(client);
+            await AdminLogin.LoginAsync(client, Story477SettingsWebFactory.Password);
             var frSettings = await GetSettingsAsync(client, "fr");
 
             // The en labels the fr response's own fallback ought to match, read straight off the
@@ -616,7 +610,7 @@ public static class FeatureSettingsdescriptorstableandcopy
         public async Task InitializeAsync()
         {
             var client = factory.CreateClient();
-            await LoginAsync(client);
+            await AdminLogin.LoginAsync(client, Story477SettingsWebFactory.Password);
 
             var put = await client.PutAsJsonAsync("/api/settings", new[]
             {

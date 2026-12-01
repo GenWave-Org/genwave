@@ -256,7 +256,7 @@ public sealed class VerbatimAnnouncementArc : IAsyncLifetime
         await using var kokoro = await KokoroSpeechStub.StartAsync();
         await using var factory = new PaWireProofWebFactory(db, kokoro.BaseUri, cacheRoot);
         var client = factory.CreateClient();
-        await PaWireProofSupport.LoginAsync(client, PaWireProofWebFactory.Password);
+        await AdminLogin.LoginAsync(client, PaWireProofWebFactory.Password);
 
         // POST — the accepting door (SPEC F143.1/.4/.5).
         var postResponse = await client.PostAsJsonAsync("/api/announcements", new { message = Message, verbatim = true });
@@ -308,7 +308,7 @@ public sealed class FlavoredHealthyLlmArc : IAsyncLifetime
         llm.ReplyContent = CleanCopy;
         await using var factory = new PaWireProofWebFactory(db, kokoro.BaseUri, cacheRoot, llm.BaseUri.ToString());
         var client = factory.CreateClient();
-        await PaWireProofSupport.LoginAsync(client, PaWireProofWebFactory.Password);
+        await AdminLogin.LoginAsync(client, PaWireProofWebFactory.Password);
 
         var postResponse = await client.PostAsJsonAsync("/api/announcements", new { message = Message, verbatim = false });
         var id = (await postResponse.Content.ReadFromJsonAsync<AnnouncementAcceptedWire>())!.Id;
@@ -359,7 +359,7 @@ public sealed class LlmFencedArc : IAsyncLifetime
         // loopback port nothing listens on — no DNS wait, an immediate ECONNREFUSED.
         await using var factory = new PaWireProofWebFactory(db, kokoro.BaseUri, cacheRoot, llmEndpoint: "http://127.0.0.1:1");
         var client = factory.CreateClient();
-        await PaWireProofSupport.LoginAsync(client, PaWireProofWebFactory.Password);
+        await AdminLogin.LoginAsync(client, PaWireProofWebFactory.Password);
 
         var postResponse = await client.PostAsJsonAsync("/api/announcements", new { message = Message, verbatim = false });
         var id = (await postResponse.Content.ReadFromJsonAsync<AnnouncementAcceptedWire>())!.Id;
@@ -412,7 +412,7 @@ public sealed class HardDegradationArc : IAsyncLifetime
         await using var factory = new PaWireProofWebFactory(
             db, kokoro.BaseUri, cacheRoot, llm.BaseUri.ToString(), degradationPin: "hard");
         var client = factory.CreateClient();
-        await PaWireProofSupport.LoginAsync(client, PaWireProofWebFactory.Password);
+        await AdminLogin.LoginAsync(client, PaWireProofWebFactory.Password);
 
         // Apply the pin: LlmCopyWriter reads IDegradationModeReader.CurrentMode, a cached field only
         // DegradationController.Evaluate() updates — this proof calls the real, container-resolved
@@ -462,7 +462,7 @@ public sealed class SpectatorModeArc : IAsyncLifetime
         await using var kokoro = await KokoroSpeechStub.StartAsync();
         await using var factory = new PaWireProofWebFactory(db, kokoro.BaseUri, cacheRoot);
         var client = factory.CreateClient();
-        await PaWireProofSupport.LoginAsync(client, PaWireProofWebFactory.Password);
+        await AdminLogin.LoginAsync(client, PaWireProofWebFactory.Password);
 
         // gh-#958 — spectator mode is the LAN listener page, not a privacy switch for announcements.
         var put = await client.PutAsJsonAsync(
@@ -510,7 +510,7 @@ public sealed class TokenDoorArc : IAsyncLifetime
         await using var kokoro = await KokoroSpeechStub.StartAsync();
         await using var factory = new PaWireProofWebFactory(db, kokoro.BaseUri, cacheRoot);
         var loggedInClient = factory.CreateClient();
-        await PaWireProofSupport.LoginAsync(loggedInClient, PaWireProofWebFactory.Password);
+        await AdminLogin.LoginAsync(loggedInClient, PaWireProofWebFactory.Password);
 
         // The mint door is session-only (SPEC F145.3/.4) — generate via the logged-in session, then
         // authenticate every subsequent call with ONLY the revealed Bearer token, no cookie anywhere.
@@ -554,15 +554,8 @@ file static class PaWireProofSupport
 {
     public static string FreshTempDir() => Path.Combine(Path.GetTempPath(), "genwave-pawire-" + Guid.NewGuid().ToString("N"));
 
-    // Login + the minimal announcement SegmentRequest shape both moved to
-    // Support/AnnouncementWireSupport.cs (T352 review — Story364_TheGateRulesOnTheWire.cs
-    // became a second caller) — thin delegations kept here so every existing call site below reads
-    // unchanged. AnnouncementRequest() now takes the factory's own IServiceProvider (T352 review
-    // round 2, HIGH-1): it reads Station:Name/Voice/Id live off that container instead of a baked
-    // literal, so a factory that ever overrides those keys differently is reflected here too.
-    public static Task LoginAsync(HttpClient client, string password) =>
-        AnnouncementWireSupport.LoginAsync(client, password);
-
+    // The minimal announcement SegmentRequest lives in Support/AnnouncementWireSupport.cs; it reads
+    // Station:Name/Voice/Id live off the factory's own container, never a baked literal.
     public static SegmentRequest AnnouncementRequest(IServiceProvider services) =>
         AnnouncementWireSupport.AnnouncementRequest(services);
 

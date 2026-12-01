@@ -118,12 +118,6 @@ file sealed class TruthLaneStatusWebFactory(string llmEndpoint) : WebApplication
 
 public static class FeatureTruthLaneEndToEnd
 {
-    static async Task LoginAsync(HttpClient client, string password)
-    {
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { password });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-    }
-
     /// <summary>A minimal, valid two-persona pair for <see cref="CrosstalkExchangeRequest"/> — mirrors
     /// Support/CrosstalkWorkerHarness.cs's own identically-named helper (redefined here rather than
     /// shared: that harness's helper is a `file`-scoped method one project idiom over, and this fact
@@ -147,7 +141,7 @@ public static class FeatureTruthLaneEndToEnd
             stub.QueueReplies(PoisonedCopy, CleanCopy);
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             var writer = factory.Services.GetRequiredService<ISegmentCopyWriter>();
             var request = new SegmentRequest(
@@ -202,7 +196,7 @@ public static class FeatureTruthLaneEndToEnd
             await using var stub = await LlmCompletionsStub.StartAsync();
             await using var factory = new TruthLaneStatusWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             var stationClock = factory.Services.GetRequiredService<IStationClockProvider>();
             var actualWeekday = stationClock.LocalNow.DayOfWeek;
@@ -264,7 +258,7 @@ public static class FeatureTruthLaneEndToEnd
             stub.ReplyContent = FrequencyScript;
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             // The real CrosstalkScriptWriter singleton (TtsServiceCollectionExtensions'
             // AddSingleton<CrosstalkScriptWriter>()) — reachable directly, no worker/harness needed.
