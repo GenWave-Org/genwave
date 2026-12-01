@@ -39,6 +39,11 @@ public sealed class FfmpegAudioMixer(ILoudnessAnalyzer loudnessAnalyzer, ILogger
     // so it never exceeds a single copy's own length.
     const double BedLoopCrossfadeSeconds = 0.5;
 
+    // gh-#860 — the most copies a bed loop may make. Each copy adds ~130 chars to the filter string,
+    // so an uncapped tiny clip under a long ad passes Linux's 128 KB single-argument limit and ffmpeg
+    // never starts. 64 copies loop a 1.25 s clip across a 60 s ad; anything shorter plays once.
+    internal const int MaxBedLoopCopies = 64;
+
     // SPEC F196.3 — the bed's gain (relative to the voice/target, before mixing) is clamped to this
     // range; a clamp always logs WARN with the computed (pre-clamp) value.
     internal const double MinBedGainDb = -40.0;
@@ -196,9 +201,13 @@ public sealed class FfmpegAudioMixer(ILoudnessAnalyzer loudnessAnalyzer, ILogger
         // gh-#855 — crossfade shrinks for a clip too short to hold a full BedLoopCrossfadeSeconds
         // join, so no fade window ever exceeds a single copy's own length.
         var crossfadeSec = Math.Min(BedLoopCrossfadeSeconds, segmentSec / 4.0);
-        var copies = segmentSec >= totalDurationSec
+        var copies = segmentSec >= totalDurationSec || segmentSec <= 0
             ? 1
             : (int)Math.Ceiling((totalDurationSec - crossfadeSec) / (segmentSec - crossfadeSec));
+        // gh-#860 — past the cap the clip plays once and the bed falls silent after it, rather than
+        // building a filter string ffmpeg cannot be started with.
+        if (copies > MaxBedLoopCopies)
+            copies = 1;
 
         var cueTrim =
             $"[1:a]atrim=start={Fmt(cueInSec)}:end={Fmt(cueOutSec)},asetpts=PTS-STARTPTS," +
