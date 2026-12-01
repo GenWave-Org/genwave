@@ -181,14 +181,31 @@ public static class FeatureSponsorStore
             var repo = Harness.SponsorRepo(db);
 
             var result = await repo.UpsertPackSponsorsAsync(
-                "genwave-catalog", ["Acme", "ACME "], CancellationToken.None);
+                "genwave-catalog", ["Acme", "ACME"], CancellationToken.None);
 
             var collide = Assert.IsType<SponsorPackWriteResult.NamesCollide>(result);
             Assert.Equal("Acme", collide.First);
-            Assert.Equal("ACME ", collide.Second);
+            Assert.Equal("ACME", collide.Second);
             // Refused before any write — no row lands for either name, not even the earlier one.
             var all = await repo.ListAsync(q: null, CancellationToken.None);
             Assert.Empty(all);
+        }
+
+        [Fact]
+        public async Task NamesDifferingOnlyBySurroundingSpaceAreOneTrimmedBrand()
+        {
+            // gh-#671: pack names are trimmed on save, the same as the owner path.
+            await db.ResetAdsAndShowsAsync();
+            var repo = Harness.SponsorRepo(db);
+
+            var result = await repo.UpsertPackSponsorsAsync(
+                "genwave-catalog", ["Acme", " Acme "], CancellationToken.None);
+
+            var ok = Assert.IsType<SponsorPackWriteResult.Ok>(result);
+            Assert.Equal(2, ok.Sponsors.Count);
+            Assert.Equal(ok.Sponsors[0].Id, ok.Sponsors[1].Id);
+            var only = Assert.Single(await repo.ListAsync(q: null, CancellationToken.None));
+            Assert.Equal("Acme", only.Sponsor.Name);
         }
 
         [Fact]
