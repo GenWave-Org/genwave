@@ -52,6 +52,20 @@ public static class FeatureASpotBelongsToASponsorAndSnapshotsTheName
         }
     }
 
+    // gh-#719: a create with no title gets the station's own "<sponsor name> spot" — the same
+    // AdSpotTitle.For the worker names generated spots with, so the wizard never spells it itself.
+    [Collection(Story412Collection.Name)]
+    public sealed class ScenarioAnUntitledSpotIsNamedAfterItsSponsor(Story412Arc arc)
+    {
+        [Fact]
+        public void ANullTitleIsNamedSponsorNameSpot()
+            => Assert.Equal((HttpStatusCode.Created, $"{Story412Arc.UntitledSponsorName} spot"), (arc.NullTitleStatus, arc.NullTitleTitle));
+
+        [Fact]
+        public void ABlankTitleIsNamedSponsorNameSpot()
+            => Assert.Equal((HttpStatusCode.Created, $"{Story412Arc.UntitledSponsorName} spot"), (arc.BlankTitleStatus, arc.BlankTitleTitle));
+    }
+
     [Collection(Story412Collection.Name)]
     public sealed class ScenarioSnapshotRefreshesOnASponsorChange(Story412Arc arc)
     {
@@ -206,6 +220,7 @@ public sealed class Story412Arc : IAsyncLifetime
     public const string PausedSponsorName = "Drowsy Donuts";
     public const string FilterSponsorAName = "Quill & Anchor Booksellers";
     public const string FilterSponsorBName = "Marsh & Pine Outfitters";
+    public const string UntitledSponsorName = "Ostrander Lane Bakery";
     public const string PausedSponsorWithExistingSpotName = "Sleepy Sundries";
 
     // PLAN T438 ruling — a real BrandBlocklist.txt entry (never a fictional name — no test seam adds
@@ -231,6 +246,10 @@ public sealed class Story412Arc : IAsyncLifetime
     public string? MissingSponsorIdField { get; private set; }
 
     public HttpStatusCode FirstCreateStatus { get; private set; }
+    public HttpStatusCode NullTitleStatus { get; private set; }
+    public string NullTitleTitle { get; private set; } = "";
+    public HttpStatusCode BlankTitleStatus { get; private set; }
+    public string BlankTitleTitle { get; private set; } = "";
     public string FirstCreateSponsorName { get; private set; } = "";
     public long FirstCreateSponsorObjectId { get; private set; }
     public string FirstCreateSponsorObjectName { get; private set; } = "";
@@ -301,6 +320,10 @@ public sealed class Story412Arc : IAsyncLifetime
         FirstCreateSponsorObjectId = sponsorElement.GetProperty("id").GetInt64();
         FirstCreateSponsorObjectName = sponsorElement.GetProperty("name").GetString() ?? "";
         FirstCreateSponsorObjectPaused = sponsorElement.GetProperty("paused").GetBoolean();
+        // gh-#719 — its own sponsor, so these two spots never reach the sponsor-A filter facts.
+        var untitledSponsorId = await CreateSponsorAsync(client, UntitledSponsorName);
+        (NullTitleStatus, NullTitleTitle) = await CreateUntitledAsync(client, untitledSponsorId, title: null);
+        (BlankTitleStatus, BlankTitleTitle) = await CreateUntitledAsync(client, untitledSponsorId, title: "   ");
         var firstCreateId = firstCreateBody.RootElement.GetProperty("id").GetInt64();
         var firstCreateEtag = firstCreateResponse.Headers.ETag?.Tag ?? "";
 
@@ -544,6 +567,16 @@ public sealed class Story412Arc : IAsyncLifetime
         // call needed — but captured here, not inline in the Fact (the "Facts read Arc-captured state
         // only" rule every other Fact in this suite holds). ──
         PropertiesNamedBrand = FindPropertiesNamedBrand();
+    }
+
+    static async Task<(HttpStatusCode Status, string Title)> CreateUntitledAsync(HttpClient client, long sponsorId, string? title)
+    {
+        var response = await client.PostAsJsonAsync(
+            "/api/ads", new { sponsorId, title, brief = "No title given", spotSeconds = 30 });
+        if (response.StatusCode != HttpStatusCode.Created)
+            return (response.StatusCode, "");
+        var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        return (response.StatusCode, body.RootElement.GetProperty("title").GetString() ?? "");
     }
 
     static async Task<long> CreateSponsorAsync(HttpClient client, string name)

@@ -469,7 +469,7 @@ public sealed class AdSpotWorker(
             case AdScriptWriteResult.Success success:
                 await spotStore.CreateAsync(
                     new NewAdSpot(
-                        brief.SponsorId, BuildTitle(sponsor.Name), ComposeBriefSummary(brief), success.Script,
+                        brief.SponsorId, AdSpotTitle.For(sponsor.Name), ComposeBriefSummary(brief), success.Script,
                         source, brief.PackSlug, GeneratedSpotSeconds, VoicePlan: null, BedMediaId: null,
                         InitialState: autoApprove ? AdState.Approved : AdState.Draft, FailReason: null),
                     ct);
@@ -507,12 +507,10 @@ public sealed class AdSpotWorker(
     Task CreateFailedSpotAsync(AdBrief brief, Sponsor sponsor, AdSource source, string reason, CancellationToken ct) =>
         spotStore.CreateAsync(
             new NewAdSpot(
-                brief.SponsorId, BuildTitle(sponsor.Name), ComposeBriefSummary(brief), Script: null,
+                brief.SponsorId, AdSpotTitle.For(sponsor.Name), ComposeBriefSummary(brief), Script: null,
                 source, brief.PackSlug, GeneratedSpotSeconds, VoicePlan: null, BedMediaId: null,
                 AdState.Failed, reason),
             ct);
-
-    static string BuildTitle(string sponsorName) => $"{sponsorName} spot";
 
     static string? ComposeBriefSummary(AdBrief brief) => (brief.Premise, brief.Tone) switch
     {

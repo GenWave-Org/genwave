@@ -596,7 +596,7 @@ describe("Feature: New spot is a five-step wizard", () => {
       expect(briefPost).toBeDefined();
     });
 
-    it("the created spot is titled 'Acme spot' — PLAN T451 ruling (SPEC F171.7)", async () => {
+    it("the create sends no title, so the API names it 'Acme spot' (SPEC F171.7, gh-#719)", async () => {
       const angleText = "Fresh roast before six. Warm pastries all morning.";
       const mockFetch = installFetchMock([
         { method: "GET", match: (u) => u.pathname === "/api/ad-briefs", respond: () => ({ status: 200, body: [] }) },
@@ -622,7 +622,7 @@ describe("Feature: New spot is a five-step wizard", () => {
         const method = (call[1] as RequestInit | undefined)?.method;
         return method === "POST" && new URL(String(call[0]), "http://localhost").pathname === "/api/ads";
       });
-      expect(requestBody(mockFetch, adsPostIndex)).toMatchObject({ title: "Acme spot", brief: angleText });
+      expect(requestBody(mockFetch, adsPostIndex)).toMatchObject({ title: null, brief: angleText });
     });
   });
 
