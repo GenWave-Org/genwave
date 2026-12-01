@@ -1278,10 +1278,55 @@ count_manual_facts() {
   printf '%s' "$total"
 }
 
+# leg_pass_detail <leg> — the number(s) that prove a passed leg (gh-#804), or "-" when none was
+# recorded. The same values as the Measurements section, condensed to one cell.
+leg_pass_detail() {
+  local parts=()
+  case "$1" in
+    fresh)
+      [ -n "$FRESH_HEALTH_SECS" ] && parts+=("healthy ${FRESH_HEALTH_SECS} s")
+      [ -n "$FRESH_ONAIR_SECS" ] && parts+=("on-air ${FRESH_ONAIR_SECS} s") ;;
+    upgrade)
+      [ -n "$UPGRADE_PREVIOUS" ] && parts+=("from ${UPGRADE_PREVIOUS}")
+      [ -n "$UPGRADE_BOUNDARY" ] && parts+=("role boundary ${UPGRADE_BOUNDARY}") ;;
+    capture)
+      [ -n "$CAPTURE_INTEGRATED_LUFS" ] && parts+=("${CAPTURE_INTEGRATED_LUFS} LUFS")
+      [ -n "$CAPTURE_SILENCE_EVENTS" ] && parts+=("silence events ${CAPTURE_SILENCE_EVENTS}")
+      [ -n "$CAPTURE_BOOTH_LOG" ] && parts+=("booth_log ${CAPTURE_BOOTH_LOG}") ;;
+    chaos)
+      [ -n "$CHAOS_RECOVERY_SECS" ] && parts+=("api-down recovery ${CHAOS_RECOVERY_SECS} s")
+      [ -n "$ENGINE_ONAIR_SECS" ] && parts+=("engine-reconnect on-air ${ENGINE_ONAIR_SECS} s") ;;
+  esac
+  if [ "${#parts[@]}" -eq 0 ]; then printf -- '-'; return; fi
+  local IFS='|'; local joined="${parts[*]}"; printf '%s' "${joined//|/ · }"
+}
+
+# not_run_md <leg> — the Measurements line for a leg with nothing measured (gh-#804): says why,
+# never a bare "none".
+not_run_md() {
+  local leg="$1"
+  case "${LEG_STATUS[$leg]}" in
+    skipped) printf '%s: not run (%s)\n' "$leg" "${LEG_DETAIL[$leg]}" ;;
+    *)       printf '%s: nothing measured (the leg stopped before its first measurement)\n' "$leg" ;;
+  esac
+}
+
+# wait_secs_md <label> <secs> <since> — one gate wait (gh-#804), named with what its clock starts
+# after. It is the gate's own wait, not the boot time: launch.sh/setup.sh already block until the
+# stack is healthy and on air, so 0 (ready on the first probe) is the normal green reading.
+wait_secs_md() {
+  local label="$1" secs="$2" since="$3"
+  if [ "$secs" = 0 ]; then
+    printf '%s: ready on the first probe (gate waited 0 s after %s)\n' "$label" "$since"
+  else
+    printf '%s: gate waited %s s after %s\n' "$label" "$secs" "$since"
+  fi
+}
+
 leg_row_md() {
   local leg="$1" status="$2" detail="$3"
   case "$status" in
-    passed)  printf '| %s | ran/passed | - |\n' "$leg" ;;
+    passed)  printf '| %s | ran/passed | %s |\n' "$leg" "$(leg_pass_detail "$leg")" ;;
     failed)  printf '| %s | ran/failed | %s |\n' "$leg" "$detail" ;;
     skipped) printf '| %s | skipped (%s) | - |\n' "$leg" "$detail" ;;
   esac
@@ -1314,14 +1359,15 @@ fresh_measurements_json() {
 }
 
 # fresh_measurements_md — the same facts as fresh_measurements_json, rendered as report lines;
-# "none" when neither was ever measured.
+# not_run_md when neither was ever measured.
 fresh_measurements_md() {
   if [ -z "$FRESH_HEALTH_SECS" ] && [ -z "$FRESH_ONAIR_SECS" ]; then
-    printf 'none\n'
+    not_run_md fresh
     return
   fi
-  [ -n "$FRESH_HEALTH_SECS" ] && printf 'fresh health_secs: %s\n' "$FRESH_HEALTH_SECS"
-  [ -n "$FRESH_ONAIR_SECS" ] && printf 'fresh onair_secs: %s\n' "$FRESH_ONAIR_SECS"
+  [ -n "$FRESH_HEALTH_SECS" ] && wait_secs_md 'fresh healthy' "$FRESH_HEALTH_SECS" 'launch.sh returned'
+  [ -n "$FRESH_ONAIR_SECS" ] && wait_secs_md 'fresh on-air' "$FRESH_ONAIR_SECS" 'healthy'
+  return 0
 }
 
 # capture_measurements_json — every CAPTURE_* value as a jq NUMBER, or `null` for a step the
@@ -1344,11 +1390,11 @@ capture_measurements_json() {
 }
 
 # capture_measurements_md — the same facts as capture_measurements_json, rendered as report
-# lines; "none" when the capture leg never ran. A ffmpeg failure's stderr tail (CAPTURE_FFMPEG_TAIL)
+# lines; not_run_md when the capture leg never ran. A ffmpeg failure's stderr tail (CAPTURE_FFMPEG_TAIL)
 # is appended as a diagnostic line when the recording step itself failed.
 capture_measurements_md() {
   if [ -z "$CAPTURE_SECS_VALUE" ]; then
-    printf 'none\n'
+    not_run_md capture
     return
   fi
   printf 'capture secs: %s\n' "$CAPTURE_SECS_VALUE"
@@ -1382,16 +1428,16 @@ upgrade_measurements_json() {
 }
 
 # upgrade_measurements_md — the same facts as upgrade_measurements_json, rendered as report lines;
-# "none" when the upgrade leg never resolved a previous release. A failed migrate's stderr tail
+# not_run_md when the upgrade leg never resolved a previous release. A failed migrate's stderr tail
 # (UPGRADE_MIGRATE_TAIL) is appended as a diagnostic line when that step is what failed the leg.
 upgrade_measurements_md() {
   if [ -z "$UPGRADE_PREVIOUS" ]; then
-    printf 'none\n'
+    not_run_md upgrade
     return
   fi
   printf 'upgrade previous: %s\n' "$UPGRADE_PREVIOUS"
-  [ -n "$UPGRADE_HEALTH_SECS" ] && printf 'upgrade health_secs: %s\n' "$UPGRADE_HEALTH_SECS"
-  [ -n "$UPGRADE_ONAIR_SECS" ] && printf 'upgrade onair_secs: %s\n' "$UPGRADE_ONAIR_SECS"
+  [ -n "$UPGRADE_HEALTH_SECS" ] && wait_secs_md 'upgrade healthy' "$UPGRADE_HEALTH_SECS" 'the api restart'
+  [ -n "$UPGRADE_ONAIR_SECS" ] && wait_secs_md 'upgrade on-air' "$UPGRADE_ONAIR_SECS" 'healthy'
   [ -n "$UPGRADE_BOUNDARY" ] && printf 'role boundary | %s\n' "$UPGRADE_BOUNDARY"
   [ -n "$UPGRADE_BOUNDARY_TAIL" ] && printf 'role boundary error: %s\n' "$UPGRADE_BOUNDARY_TAIL"
   [ -n "$UPGRADE_MIGRATE_TAIL" ] && printf 'migrate error: %s\n' "$UPGRADE_MIGRATE_TAIL"
@@ -1429,12 +1475,12 @@ chaos_measurements_json() {
 }
 
 # chaos_measurements_md — the same facts as chaos_measurements_json, rendered as report lines;
-# "none" only when NEITHER scenario ever ran (each prints its own facts independently otherwise,
+# not_run_md only when NEITHER scenario ever ran (each prints its own facts independently otherwise,
 # since the engine-reconnect scenario can run — and fail early, before a silence reading exists —
 # without the api-down scenario itself having failed).
 chaos_measurements_md() {
   if [ "$CHAOS_API_DOWN_RAN" != 1 ] && [ "$ENGINE_RESTART_RAN" != 1 ]; then
-    printf 'none\n'
+    not_run_md chaos
     return
   fi
   [ -n "$CHAOS_OUTAGE_SECS" ] && printf 'api-down outage: %s s\n' "$CHAOS_OUTAGE_SECS"
