@@ -32,7 +32,7 @@ public sealed partial class BreakPlanner
         SegmentKind kind, HandoffContext handoff, StationIdentity identity, SpeakerResolution? speakers, CancellationToken ct)
     {
         var voice = handoff.Voice;
-        var speaker = handoff.Speaker is { } armed ? armed with { Voice = voice } : null;
+        var speaker = handoff.Speaker is { } armed ? SpeakerResolution.AlignTo(armed, voice) : null;
         if (speakers is not null && handoff.PersonaId is not null)
         {
             var (fresh, freshVoice) = await ResolvePersonaSpeakerAsync(speakers, handoff.PersonaId, identity, handoff.Voice, ct);
@@ -41,7 +41,7 @@ public sealed partial class BreakPlanner
             // SPEC F189.5: the armed snapshot (rules, pace, content hash) rides through; only the voice and
             // its missing-ness are re-read for the engine active now.
             speaker = handoff.Speaker is { } armedSnapshot
-                ? armedSnapshot with { Voice = freshVoice, VoiceMissing = fresh?.VoiceMissing ?? false }
+                ? SpeakerResolution.AlignTo(armedSnapshot, freshVoice) with { VoiceMissing = fresh?.VoiceMissing ?? false }
                 : fresh;
         }
 

@@ -1,9 +1,6 @@
 namespace GenWave.Tts;
 
 using System.Collections.Concurrent;
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using GenWave.Core.Abstractions;
@@ -276,8 +273,9 @@ public sealed class TtsSegmentSource(
         // resolved its OWN pace/rules/content-hash once, at plan time — see ResolveFromSnapshot.
         // request.Speaker is null for every pre-F189 caller and every caller that never resolves
         // one (auditions, PA/House Voice, plugin renders — F189.6): ResolveFromAmbientAsync below
-        // is that path, byte-identical to before this feature existed.
-        var (contextRules, pace, hash) = request.Speaker is { } speaker
+        // is that path, byte-identical to before this feature existed. The arm picked here is the ONE decision:
+        // it also decides the corrections the synthesizer gets (gh-#819).
+        var (contextRules, pace, hash, speakerCorrections) = request.Speaker is { } speaker
             ? ResolveFromSnapshot(request, copy, speaker)
             : await ResolveFromAmbientAsync(request, copy, ct);
 
@@ -299,12 +297,12 @@ public sealed class TtsSegmentSource(
             // Rules carries the merged pronunciation set resolved above (SPEC F97.6); Pace
             // carries the validated persona rate resolved just above (SPEC F98.2, T140).
             // Corrections (SPEC F189.3, PLAN T526) rides the planned speaker's own card
-            // corrections when one drove this render, null otherwise (request.Speaker is null) —
+            // corrections when the snapshot arm resolved this render, null on the ambient arm —
             // NormalizingTtsSynthesizer's own branch reads this to skip the ambient persona-
             // corrections cache exactly the same way ResolveFromSnapshot skipped it here.
             var synthPath = await synthesizer.SynthesizeAsync(
                 new TtsRenderContext(copy.Text, request.Voice, request.Kind)
-                    { Rules = contextRules, Pace = pace, Corrections = request.Speaker?.Corrections },
+                    { Rules = contextRules, Pace = pace, Corrections = speakerCorrections },
                 ct);
             // A failed Move (destination directory vanished mid-render, a lost race with a
             // concurrent sweep, disk pressure) must never leave the engine's transient write
@@ -404,7 +402,7 @@ public sealed class TtsSegmentSource(
     /// overrides <paramref name="request"/>'s own — the planner already stamped both from the same
     /// snapshot, so a mismatch is a caller bug logged once, never a render failure.
     /// </summary>
-    (IReadOnlyList<ContextPronunciationRule> Rules, double Pace, string Hash) ResolveFromSnapshot(
+    (IReadOnlyList<ContextPronunciationRule> Rules, double Pace, string Hash, IReadOnlyList<SpeechCorrection>? Corrections) ResolveFromSnapshot(
         SegmentRequest request, SegmentCopy copy, SpeakerSnapshot speaker)
     {
         if (!string.Equals(speaker.Voice, request.Voice, StringComparison.Ordinal))
@@ -422,66 +420,21 @@ public sealed class TtsSegmentSource(
         }
 
         var hash = TtsRenderKey.ComputeSnapshotHash(copy.Text, request.Voice, activeEngine.EngineFor(request.Kind), request.StationId, speaker.ContentHash);
-        return (speaker.Rules, speaker.Pace, hash);
+        return (speaker.Rules, speaker.Pace, hash, speaker.Corrections);
     }
 
     /// <summary>
     /// The ambient arm SPEC F189.3 carves <see cref="RenderCopyAsync"/> into two — every pre-F189
-    /// caller's render path, moved here verbatim (byte-identical <see cref="ComputeHash"/> formula,
+    /// caller's render path, moved here verbatim (byte-identical <see cref="TtsRenderKey.ComputeAmbientHash"/> formula,
     /// same three <c>RefreshIfStaleAsync</c> calls in the same order) so that method's own two-arm
     /// branch reads as two names rather than two inlined bodies.
     /// </summary>
-    async Task<(IReadOnlyList<ContextPronunciationRule> Rules, double Pace, string Hash)> ResolveFromAmbientAsync(
+    async Task<(IReadOnlyList<ContextPronunciationRule> Rules, double Pace, string Hash, IReadOnlyList<SpeechCorrection>? Corrections)> ResolveFromAmbientAsync(
         SegmentRequest request, SegmentCopy copy, CancellationToken ct)
     {
-        // corrections.ContentHash (station rules) AND personaCorrections.ContentHash (the
-        // active persona card's rules, SPEC F71.7) both fold into the cache key (SPEC F68.5) so
-        // EITHER a corrections rebuild (PUT /api/settings), a card edit, or a
-        // Station:Persona:ActiveId switch re-keys every subsequent cache lookup: the very next
-        // render of the same (text, voice, station) misses, falls through to
-        // synthesizer.SynthesizeAsync below (NormalizingTtsSynthesizer — the only place either
-        // set of corrections actually applies, via SpeechCorrectionProvider.BuildMerged's
-        // persona-over-station merge, F97.4), and lands under a new hash. This class never reads a
-        // correction rule itself, only the two fingerprints saying "these are the rules in
-        // effect on each side of the merge". MergePolicyVersion (see its own remarks above)
-        // folds in alongside them for the third, orthogonal reason a render can change without
-        // either fingerprint moving: the ALGORITHM that resolves an overlap between the two
-        // rule sets changed, not the rules themselves.
-        //
-        // Ordering matters: RefreshIfStaleAsync is awaited BEFORE computing the hash below —
-        // NOT left for NormalizingTtsSynthesizer's own call inside SynthesizeAsync to discover
-        // first — so the key and the eventual render read the SAME generation of
-        // personaCorrections in the common case (this cache is a DI singleton; its own refresh
-        // is idempotent and gated, so NormalizingTtsSynthesizer's later call is just a fast
-        // already-fresh no-op). Reversing this order would let the key capture the PRE-refresh
-        // snapshot while the render — on a cache miss — applies the POST-refresh one: a fresh
-        // synthesis would then land under a hash that no longer matches what was actually
-        // spoken, and the file would sit orphaned until the next render recomputes with the new
-        // snapshot and re-hits it (self-healing next render — same accepted mid-render race
-        // TtsSegmentSource already tolerates elsewhere, just moved to a different trigger).
-        //
-        // A deterministic content fingerprint — NOT SpeechCorrectionProvider.Version (a
-        // process-local counter that resets to 0 at every construction) — is required here: the
-        // TTS cache directory is a named Docker volume and its files are never swept on their
-        // own (only blurbsDir entries are, see SweepBlurbs below), so it outlives any container
-        // redeploy. A counter-based key would let a fresh process's version=0 collide with
-        // orphaned pre-redeploy entries and serve stale pronunciation again; the same rules
-        // always fold to the same fingerprint across restarts, and changed rules always fold to
-        // a new one, so a redeploy can never accidentally resurrect a stale cache entry.
-        // Without SOME such term here, an evergreen StationId/LeadIn/BackAnnounce clip
-        // (FreshPerAiring:false, never GC'd) would keep airing the OLD pronunciation forever.
-        // The file at the stale hash is simply orphaned, never rewritten or deleted — accepted
-        // disk cost on the evergreen stationDir cache (a named volume with no retention sweep of
-        // its own): correctness on the very next spoken line matters more here than reclaiming a
-        // few stale audio files.
-        //
-        // Staleness bound inherited, honestly: personaCorrections.ContentHash can itself lag a
-        // real card edit/persona switch by up to ActivePersonaCorrectionsCache.StalenessBound
-        // (its own refresh is a bounded poll, not an instant subscription — see its class
-        // remarks) — the cache key can never be MORE current than the rules it is keying on. A
-        // station-only deployment (no active persona at all) is unaffected: personaCorrections
-        // always folds to its own stable "no card corrections" sentinel there, so this term
-        // never varies for a station running with no persona feature in play.
+        // Why every fingerprint below is in the key: see TtsRenderKey.ComputeAmbientHash. Each RefreshIfStaleAsync
+        // is awaited BEFORE the key is computed, so the key and a cache-miss render read the SAME generation of
+        // each ambient cache (a reversed order would land a fresh clip under a key for rules it was not spoken with).
         await personaCorrections.RefreshIfStaleAsync(ct);
 
         // Pronunciation rules (SPEC F97.3, F97.6): resolved HERE, at the segment source, via ONE
@@ -493,10 +446,8 @@ public sealed class TtsSegmentSource(
         // ActivePersonaCorrectionsCache already ships for corrections: whichever persona is
         // active at the moment of this one read is who this render carries forward, immutably,
         // on TtsRenderContext.Rules to both Kokoro request builders, so a slow render can never
-        // observe a LATER persona flip mid-flight. pronunciations.ContentHash
-        // (station) and personaPronunciations.ContentHash (card) fold into the cache key exactly
-        // like the corrections pair above and for the identical reason: an edited rule must
-        // re-key an evergreen cached clip rather than let it keep airing the old pronunciation.
+        // observe a LATER persona flip mid-flight. Both pronunciation fingerprints fold into the
+        // cache key (see TtsRenderKey.ComputeAmbientHash).
         await personaPronunciations.RefreshIfStaleAsync(ct);
         // PronunciationRuleResolver.ResolveForRender (T274 review finding F3) is the ONE seam
         // both this render and the admin preview (TtsPreviewController) call — no candidate
@@ -513,10 +464,10 @@ public sealed class TtsSegmentSource(
         await personaPace.RefreshIfStaleAsync(ct);
         var pace = personaPace.Current;
 
-        var hash = ComputeHash(
+        var hash = TtsRenderKey.ComputeAmbientHash(
             copy.Text, request.Voice, activeEngine.EngineFor(request.Kind), request.StationId, corrections.ContentHash, personaCorrections.ContentHash,
             pronunciations.ContentHash, personaPronunciations.ContentHash, MergePolicyVersion, pace);
-        return (contextRules, pace, hash);
+        return (contextRules, pace, hash, null);
     }
 
     /// <summary>
@@ -618,23 +569,6 @@ public sealed class TtsSegmentSource(
             return null;
         }
     }
-
-    // pace (SPEC F98.2, PLAN T140) is the ACTUAL value, not a fingerprint of it — unlike the four
-    // rule-set hashes above, there is no separate collection to canonicalize; the already-validated
-    // double IS the term, formatted deterministically (invariant culture, so a comma-decimal host
-    // locale can never split this into a different key than an equivalent dot-decimal one — same
-    // discipline as KokoroPauseMarkup's own pause-tag formatting). Audio rendered at 0.85 is not
-    // audio rendered at 1.0, and pace is invisible in copy.Text, so without this term a persona's
-    // edited rate would keep serving its old cached clip forever, exactly the class of bug the four
-    // rule-content hashes above already guard against for corrections/pronunciations.
-    static string ComputeHash(
-        string text, string voice, string engine, string stationId, string correctionsContentHash, string personaCorrectionsContentHash,
-        string pronunciationsContentHash, string personaPronunciationsContentHash, string mergePolicyVersion, double pace) =>
-        Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(
-                text + "|" + voice + "|" + engine + "|" + stationId + "|" + correctionsContentHash + "|" + personaCorrectionsContentHash +
-                "|" + pronunciationsContentHash + "|" + personaPronunciationsContentHash + "|" + mergePolicyVersion +
-                "|" + pace.ToString("0.####", CultureInfo.InvariantCulture))));
 
     // Best-effort cleanup of a transient render file a failed File.Move left behind. IOException
     // AND UnauthorizedAccessException both swallowed — the TtsPreviewController.DeletePreviewArtifact

@@ -4,7 +4,7 @@ using System.Globalization;
 
 /// <summary>
 /// Builds <see cref="GenWave.Core.Domain.SpeakerSnapshot.ContentHash"/>'s input string — the SAME
-/// terms <see cref="TtsSegmentSource"/>'s own <c>ComputeHash</c> folds into its cache key today,
+/// terms <see cref="TtsRenderKey.ComputeAmbientHash"/> folds into its cache key today,
 /// minus <c>text</c> and <c>stationId</c>.
 ///
 /// <para>
@@ -25,14 +25,14 @@ using System.Globalization;
 /// A plain "|"-joined string, not itself hashed: <c>TtsRenderKey</c> is the one place that turns
 /// the combined terms into the actual SHA256 digest the file-exists cache check compares — hashing
 /// here too would just be thrown away when that concatenation is re-hashed, and would let this
-/// string's own term ORDER drift from <c>TtsSegmentSource.ComputeHash</c>'s without either side
+/// string's own term ORDER drift from <c>TtsRenderKey.ComputeAmbientHash</c>'s without either side
 /// noticing.
 /// </para>
 /// </summary>
 static class SpeakerSnapshotFingerprint
 {
     /// <summary>
-    /// Term order mirrors <c>TtsSegmentSource.ComputeHash</c> exactly (its own <c>text</c>,
+    /// Term order mirrors <c>TtsRenderKey.ComputeAmbientHash</c> exactly (its own <c>text</c>,
     /// <c>engine</c> and <c>stationId</c> terms simply omitted): voice, station corrections, card corrections,
     /// station pronunciations, card pronunciations, merge-policy version, pace.
     /// </summary>
