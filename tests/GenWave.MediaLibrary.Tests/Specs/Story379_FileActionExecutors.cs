@@ -752,9 +752,8 @@ public static class FeatureFileActionExecutors
     /// (<c>Story379_FileActionPlannerAndJail.cs</c>'s own <c>ScenarioMoveTargetIsASymlinkedDirectory</c>
     /// carries the planner-level proof); this class confirms the SAME shape never even reaches the
     /// executor — <c>ExecuteVerbAsync</c>'s own arrange-sanity assert would fail loudly if it did.
-    /// gh-#650 (the scanner's own double-enumeration of a symlinked alias directory) is CLOSED by
-    /// this refusal for every FUTURE file action; the scanner's own behavior is unrelated and stays
-    /// out of scope here.</summary>
+    /// The scanner's own double listing of a symlinked alias folder (gh-#650) is fixed in the scan
+    /// itself — see <c>Issue650_ScanSymlinkAliases.cs</c>.</summary>
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
     public sealed class ScenarioMoveIntoASymlinkedDirectory(DatabaseFixture db)
