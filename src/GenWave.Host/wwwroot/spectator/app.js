@@ -409,6 +409,9 @@ function renderDefinitionList(elementId, rows) {
 /** @type {number|null} — host start instant (ms) from the about fetch; null until it arrives (gh-#959). */
 let startedAtMs = null;
 
+/** @type {number|null} — engine start instant (ms); null when the engine couldn't be read (gh-#540). */
+let engineStartedAtMs = null;
+
 /** Mirrors admin-ui/lib/format-clock.ts formatUptime, so both About cards read the same. */
 function formatUptime(uptimeSeconds) {
   const total = Math.max(0, Math.floor(uptimeSeconds));
@@ -421,9 +424,11 @@ function formatUptime(uptimeSeconds) {
 
 /** Re-derived from the start instant each tick, so the cached about response never goes stale. */
 function renderUptime() {
-  const el = document.getElementById("about-uptime");
-  if (!el) return;
-  el.textContent = startedAtMs === null ? "—" : formatUptime((Date.now() - startedAtMs) / 1000);
+  const since = (ms) => (ms === null ? "—" : formatUptime((Date.now() - ms) / 1000));
+  const app = document.getElementById("about-uptime");
+  if (app) app.textContent = since(startedAtMs);
+  const engine = document.getElementById("about-engine-uptime");
+  if (engine) engine.textContent = since(engineStartedAtMs);
 }
 
 
@@ -447,10 +452,15 @@ async function loadAbout() {
     startedAtMs = Number.isNaN(parsedStart) ? null : parsedStart;
     const uptime = document.createElement("span");
     uptime.id = "about-uptime";
+    const parsedEngineStart = typeof about.engineStartedAt === "string" ? Date.parse(about.engineStartedAt) : NaN;
+    engineStartedAtMs = Number.isNaN(parsedEngineStart) ? null : parsedEngineStart;
+    const engineUptime = document.createElement("span");
+    engineUptime.id = "about-engine-uptime";
 
     renderDefinitionList("about-grid", [
       ["Station", about.stationName],
-      ["Up for", uptime],
+      ["App up for", uptime],
+      ["Engine up for", engineUptime],
       ["Version", about.version],
       ["License", about.license],
       ["Source", sourceLink],

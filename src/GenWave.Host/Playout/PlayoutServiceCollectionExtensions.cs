@@ -175,6 +175,10 @@ static class PlayoutServiceCollectionExtensions
             // (LiquidsoapOptions). T602 wires the probe/cache that calls it into /api/status.
             .AddSingleton<IEngineTuningReader>(sp => new LiquidsoapTuningReader(
                 sp.GetRequiredService<IOptions<LiquidsoapOptions>>().Value))
+            // Engine uptime for both About pages (gh-#540) — same host, its own narrow seam.
+            .AddSingleton<IEngineUptimeReader>(sp => new LiquidsoapUptimeReader(
+                sp.GetRequiredService<IOptions<LiquidsoapOptions>>().Value,
+                sp.GetRequiredService<ILogger<LiquidsoapUptimeReader>>()))
             // Loudness target/ceiling are deliberate boot-time values (engine-side knobs apply on
             // restart) — snapshot IOptions, not a live monitor.
             .AddSingleton(sp =>

@@ -43,9 +43,11 @@ public sealed class StatusController(
     ICallbackRateReader callbackRateReader,
     IStaleVoiceItemsReader staleVoiceItemsReader,
     ITalkDroppedLateReader talkDroppedLateReader,
+    IRepeatStockLineReader repeatStockLineReader,
     TimeProvider timeProvider) : ControllerBase
 {
     static readonly TimeSpan TalkDroppedLateWindow = TimeSpan.FromDays(7);
+    static readonly TimeSpan RepeatStockLineWindow = TimeSpan.FromHours(1);
 
     /// <summary>
     /// GET /api/status — cookie-auth (covered by the deny-by-default fallback policy when
@@ -53,7 +55,7 @@ public sealed class StatusController(
     /// <c>{ startedAt, catalog: { ready, enriching, failed, unavailable }, safeScope: { libraryIds, playable },
     /// rotation: { playable, neverAired, airedOnce, notAiredDays90, rotationSince },
     /// gardener: { open: { deadFile, nearDuplicate, staleMetadata, shelfDust, unreachable }, total },
-    /// llm: { enabled, model, activePersona, lastOutcome, lastAttemptAt, dominantCause, dominantCauseCount, dominantCauseModel },
+    /// llm: { enabled, model, activePersona, lastOutcome, lastAttemptAt, dominantCause, dominantCauseCount, dominantCauseModel, repeatStockLines1h (gh-#982: stock lines aired because of repeats in the last hour; null = unknown; never feeds degradation) },
     /// degradation: { mode, pinned, since, cause },
     /// voice: { engine, degraded, warming, reason, checkedAt },
     /// plugins: [{ name, version, contracts, state, reason? }],
@@ -195,6 +197,7 @@ public sealed class StatusController(
         var callbacks = await callbackRateReader.ReadAsync(ct);
         var staleVoiceItems = await staleVoiceItemsReader.CountAsync(ct);
         var talkDroppedLate7d = await talkDroppedLateReader.CountSinceAsync(timeProvider.GetUtcNow() - TalkDroppedLateWindow, ct);
+        var repeatStockLines1h = await repeatStockLineReader.CountSinceAsync(timeProvider.GetUtcNow() - RepeatStockLineWindow, ct);
 
         return Ok(new
         {
@@ -246,6 +249,8 @@ public sealed class StatusController(
                 // SPEC F218.21: the cached context-window verdict (health-cadence probe, never a live call here).
                 contextTokens = llmEnabled ? llmContextWindow.Tokens : null,
                 memoryOffReason = llmContextWindow.MemoryOffReason,
+                // gh-#982: stock lines aired because of repeats, last hour. Display only — never feeds degradation.
+                repeatStockLines1h,
             },
             degradation = new
             {

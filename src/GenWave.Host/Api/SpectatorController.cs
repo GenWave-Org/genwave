@@ -7,6 +7,7 @@ using GenWave.Abstractions.Playout;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Host.Artwork;
+using GenWave.Host.Engine;
 using GenWave.Host.Options;
 using GenWave.Host.Playout;
 using GenWave.Orchestration;
@@ -53,7 +54,9 @@ public sealed class SpectatorController(
     IRequestCatalogProbe requestCatalogProbe,
     PersonaAvatarTokenCache avatarTokenCache,
     IAppVersion appVersion,
-    ProcessStartTime startTime) : ControllerBase
+    ProcessStartTime startTime,
+    IEngineUptimeReader engineUptime,
+    TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Hard cap on <c>GET /spectator/api/play-history</c> entries (SPEC F62.6), independent
     /// of the operator-configurable <c>Admin:PlayHistoryCapacity</c> ring size.</summary>
@@ -314,12 +317,18 @@ public sealed class SpectatorController(
     [HttpHead("about")]   // gh-#160: HEAD answers with GET's exact status/headers, body suppressed by the server
     [OutputCache(PolicyName = SpectatorOutputCachePolicies.About)]
     [SpectatorCacheControl(300)]
-    public IActionResult GetAbout()
+    public async Task<IActionResult> GetAbout(CancellationToken ct)
     {
         var options = stationMonitor.CurrentValue;
+        // gh-#540: the engine's start instant beside the app's, so a gap between them shows.
+        // Whole seconds — the engine reports whole seconds, so finer would only be jitter.
+        var engineUp = await engineUptime.ReadAsync(ct);
+        DateTimeOffset? engineStartedAt = engineUp is { } up
+            ? DateTimeOffset.FromUnixTimeSeconds(timeProvider.GetUtcNow().ToUnixTimeSeconds() - (long)up.TotalSeconds)
+            : null;
         return Ok(new SpectatorAbout(
             options.Name, appVersion.Display, License, ProjectUrl, options.PublicStreamUrl, options.Requests.Enabled,
-            startTime.Value));
+            startTime.Value, engineStartedAt));
     }
 
     /// <summary>

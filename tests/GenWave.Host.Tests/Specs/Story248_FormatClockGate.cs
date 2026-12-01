@@ -149,6 +149,7 @@ public static class FeatureFormatClockGate
         /// carry.
         static readonly string[] PinnedFieldCensus =
         [
+            "SpectatorAbout.EngineStartedAt", // gh-#540
             "SpectatorAbout.License",
             "SpectatorAbout.ProjectUrl",
             "SpectatorAbout.RequestsEnabled",

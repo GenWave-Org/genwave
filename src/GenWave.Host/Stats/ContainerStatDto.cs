@@ -20,6 +20,9 @@ namespace GenWave.Host.Stats;
 /// <param name="StartedAt">ISO 8601 timestamp of when the current container instance last
 /// started — Docker's proxy for "when did the last restart happen"; null when inspect degraded.
 /// Lets the Health page tell a historical restart storm from a current one.</param>
+/// <param name="CpuLimitPercent">The container's cpu cap on the same per-core scale as
+/// <paramref name="CpuPercent"/> (<c>cpus: 2</c> = 200): its <c>cpus:</c> limit, or every online
+/// core when uncapped (gh-#317). Null when either read degraded or the container isn't running.</param>
 public sealed record ContainerStatDto(
     string Name,
     string State,
@@ -28,4 +31,5 @@ public sealed record ContainerStatDto(
     long? MemoryUsedBytes,
     long? MemoryLimitBytes,
     int? RestartCount,
-    string? StartedAt);
+    string? StartedAt,
+    double? CpuLimitPercent = null);

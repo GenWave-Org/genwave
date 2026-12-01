@@ -197,10 +197,21 @@ Never a branch build otherwise, and never a hand-edit either way.
 diffs the surface of the build under test against this file and requires an empty diff, so the package
 surface stays byte-identical between regenerations. (SPEC F176.4 is where that check started — it
 ruled v5.8.0 ship with "**Abstractions unchanged** … verified by package diff at the release cut";
-this fixture generalises it to every release since.) **Regenerate ONLY by** running
-`PublicSurface.Of` against one of the two permitted dlls above when a legitimate Abstractions bump
-ships, renaming the file to that version in the same PR. Never hand-edit this file to tolerate a
-diff.
+this fixture generalises it to every release since.) **Regenerate ONLY with `tools/SurfaceGen`**
+(gh-#822) when a legitimate Abstractions bump ships. It compiles this same `Support/PublicSurface.cs`
+against `src/GenWave.Abstractions` and writes `abstractions-<version>-surface.txt` with the right
+header:
+
+```
+# the release commit's own Release build (refuses a Debug build)
+dotnet run --project tools/SurfaceGen -c Release -- <version>
+
+# the published package's dll
+dotnet run --project tools/SurfaceGen -c Release -- <version> --nupkg-dll <path>/lib/net10.0/GenWave.Abstractions.dll
+```
+
+Point both csproj `<None>` links (Host.Tests and Architecture.Tests) and both specs at the new file
+name in the same PR. Never hand-edit this file to tolerate a diff.
 
 ⚠️ **And always diff the regenerated file against the previous baseline before committing it.** Under
 the second provenance the fixture is derived from the same build the fact reads, so the fact cannot
@@ -208,6 +219,8 @@ fail at the commit that regenerates it — "never hand-edit" has no teeth there,
 to hand-edit, they need only regenerate. So account for every line of that diff by hand: additions
 must be exactly the contract change the PR intends, and **removals must be zero**. A removal is a
 breaking change and needs a major bump, not a new baseline. Put the two counts in the PR body.
+`SurfaceGen` prints both counts and every changed line against the newest other baseline, and exits
+1 on any removal.
 
 ### ⏳ Pending-publication amendment (PLAN T683, F218.5)
 
