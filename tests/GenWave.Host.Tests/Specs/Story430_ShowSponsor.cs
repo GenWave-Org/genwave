@@ -225,32 +225,63 @@ public sealed class Story430Arc : IAsyncLifetime
     // ── AC2/AC3 ──
     public long SponsorId { get; private set; }
     public HttpStatusCode LinkedShowGetStatus { get; private set; }
-    public long? LinkedShowSponsorId { get; private set; }
-    public string? LinkedShowSponsorName { get; private set; }
-    public long? LinkedShowInListSponsorId { get; private set; }
-    public string? LinkedShowInListSponsorName { get; private set; }
+    // gh-#730: bodies are kept raw and parsed on first read, per fact, so a response-shape change reds
+    // the facts that read that field, not the whole collection via a throw in InitializeAsync. Ids and
+    // slugs the arrange itself needs stay eager.
+    string linkedGetJson = "{}";
+    string listShowsJson = "[]";
+    string linkedSlug = "";
+    string unlinkedGetJson = "{}";
+    string patchClearJson = "{}";
+    string unknownSponsorPatchJson = "{}";
+    string pausedSponsorPatchJson = "{}";
+
+    static JsonElement Root(string json) => JsonElement.Parse(json);
+    static string? StringOrNull(string json, string name) =>
+        Root(json).TryGetProperty(name, out var value) ? value.GetString() : null;
+
+    JsonElement LinkedShowSponsor => Root(linkedGetJson).GetProperty("sponsor");
+    JsonElement LinkedShowInListSponsor
+    {
+        get
+        {
+            var row = Root(listShowsJson).EnumerateArray()
+                .FirstOrDefault(r => r.GetProperty("slug").GetString() == linkedSlug);
+            if (row.ValueKind == JsonValueKind.Undefined)
+                throw new InvalidOperationException("GET /api/shows did not carry the linked show");
+            return row.GetProperty("sponsor");
+        }
+    }
+
+    public long? LinkedShowSponsorId => LinkedShowSponsor.GetProperty("id").GetInt64();
+    public string? LinkedShowSponsorName => LinkedShowSponsor.GetProperty("name").GetString();
+    public long? LinkedShowInListSponsorId => LinkedShowInListSponsor.GetProperty("id").GetInt64();
+    public string? LinkedShowInListSponsorName => LinkedShowInListSponsor.GetProperty("name").GetString();
     public HttpStatusCode UnlinkedShowGetStatus { get; private set; }
-    public bool UnlinkedShowSponsorIsNull { get; private set; }
+    public bool UnlinkedShowSponsorIsNull =>
+        Root(unlinkedGetJson).GetProperty("sponsor").ValueKind == JsonValueKind.Null;
     public HttpStatusCode PatchClearStatus { get; private set; }
-    public bool PatchClearSponsorIsNull { get; private set; }
+    public bool PatchClearSponsorIsNull =>
+        Root(patchClearJson).GetProperty("sponsor").ValueKind == JsonValueKind.Null;
 
     // ── AC4 ──
     public HttpStatusCode UnknownSponsorPatchStatus { get; private set; }
-    public string? UnknownSponsorPatchType { get; private set; }
-    public string? UnknownSponsorPatchField { get; private set; }
+    public string? UnknownSponsorPatchType => StringOrNull(unknownSponsorPatchJson, "type");
+    public string? UnknownSponsorPatchField => StringOrNull(unknownSponsorPatchJson, "field");
 
     // ── paused-sponsor-is-accepted (PLAN T449 ruling) ──
     public HttpStatusCode PausedSponsorPatchStatus { get; private set; }
-    public bool PausedSponsorPatchSponsorPaused { get; private set; }
+    public bool PausedSponsorPatchSponsorPaused =>
+        Root(pausedSponsorPatchJson).GetProperty("sponsor").GetProperty("paused").GetBoolean();
 
     // ── AC6 ──
     public long GuardSponsorId { get; private set; }
     public long PackSponsorId { get; private set; }
     public HttpStatusCode SponsorDeleteGuardStatus { get; private set; }
-    public string? SponsorDeleteGuardType { get; private set; }
+    public string? SponsorDeleteGuardType => StringOrNull(SponsorDeleteGuardBody, "type");
     public string SponsorDeleteGuardBody { get; private set; } = "";
     public HttpStatusCode PackUninstallGuardStatus { get; private set; }
-    public string? PackUninstallGuardType { get; private set; }
+    public string? PackUninstallGuardType => StringOrNull(PackUninstallGuardBody, "type");
     public string PackUninstallGuardBody { get; private set; } = "";
     public HttpStatusCode SponsorStillExistsStatus { get; private set; }
     public HttpStatusCode GuardShowStillExistsStatus { get; private set; }
@@ -288,29 +319,19 @@ public sealed class Story430Arc : IAsyncLifetime
         var linkedCreate = await client.PostAsJsonAsync(
             "/api/shows", new { name = "Meridian Morning Mix", sponsorId = SponsorId });
         var linkedBody = await JsonDocument.ParseAsync(await linkedCreate.Content.ReadAsStreamAsync());
-        var linkedSlug = linkedBody.RootElement.GetProperty("slug").GetString()
+        linkedSlug = linkedBody.RootElement.GetProperty("slug").GetString()
             ?? throw new InvalidOperationException("show create returned no slug");
 
         var linkedGet = await client.GetAsync($"/api/shows/{linkedSlug}");
         LinkedShowGetStatus = linkedGet.StatusCode;
-        var linkedGetBody = await JsonDocument.ParseAsync(await linkedGet.Content.ReadAsStreamAsync());
-        var linkedSponsor = linkedGetBody.RootElement.GetProperty("sponsor");
-        LinkedShowSponsorId = linkedSponsor.GetProperty("id").GetInt64();
-        LinkedShowSponsorName = linkedSponsor.GetProperty("name").GetString();
+        linkedGetJson = await linkedGet.Content.ReadAsStringAsync();
 
         // ── AC2, list arm: GET /api/shows carries the SAME sponsor object the single-show GET
         // above just did, off ShowsController.List's own dictionary-backed map — a separate
         // production code path from Get, never proven by the single-show read alone. Captured here,
         // between the linked show's create and the AC3 clear below, while it still carries SponsorId. ──
         var listShows = await client.GetAsync("/api/shows");
-        var listShowsBody = await JsonDocument.ParseAsync(await listShows.Content.ReadAsStreamAsync());
-        var linkedShowInList = listShowsBody.RootElement.EnumerateArray()
-            .FirstOrDefault(row => row.GetProperty("slug").GetString() == linkedSlug);
-        if (linkedShowInList.ValueKind == JsonValueKind.Undefined)
-            throw new InvalidOperationException("GET /api/shows did not carry the linked show");
-        var linkedShowInListSponsor = linkedShowInList.GetProperty("sponsor");
-        LinkedShowInListSponsorId = linkedShowInListSponsor.GetProperty("id").GetInt64();
-        LinkedShowInListSponsorName = linkedShowInListSponsor.GetProperty("name").GetString();
+        listShowsJson = await listShows.Content.ReadAsStringAsync();
 
         var unlinkedCreate = await client.PostAsJsonAsync("/api/shows", new { name = "Solstice Overnight" });
         var unlinkedBody = await JsonDocument.ParseAsync(await unlinkedCreate.Content.ReadAsStreamAsync());
@@ -319,25 +340,19 @@ public sealed class Story430Arc : IAsyncLifetime
 
         var unlinkedGet = await client.GetAsync($"/api/shows/{unlinkedSlug}");
         UnlinkedShowGetStatus = unlinkedGet.StatusCode;
-        var unlinkedGetBody = await JsonDocument.ParseAsync(await unlinkedGet.Content.ReadAsStreamAsync());
-        UnlinkedShowSponsorIsNull = unlinkedGetBody.RootElement.GetProperty("sponsor").ValueKind == JsonValueKind.Null;
+        unlinkedGetJson = await unlinkedGet.Content.ReadAsStringAsync();
 
         // ── AC3: PATCH {sponsorId: null} clears a linked show's sponsor. ──
         var patchClear = await client.PatchAsJsonAsync(
             $"/api/shows/{linkedSlug}", new { name = "Meridian Morning Mix", sponsorId = (long?)null });
         PatchClearStatus = patchClear.StatusCode;
-        var patchClearBody = await JsonDocument.ParseAsync(await patchClear.Content.ReadAsStreamAsync());
-        PatchClearSponsorIsNull = patchClearBody.RootElement.GetProperty("sponsor").ValueKind == JsonValueKind.Null;
+        patchClearJson = await patchClear.Content.ReadAsStringAsync();
 
         // ── AC4: a non-null sponsorId naming no sponsor is 404 sponsor_not_found. ──
         var unknownSponsorPatch = await client.PatchAsJsonAsync(
             $"/api/shows/{unlinkedSlug}", new { name = "Solstice Overnight", sponsorId = 999_999_999L });
         UnknownSponsorPatchStatus = unknownSponsorPatch.StatusCode;
-        var unknownSponsorPatchBody = await JsonDocument.ParseAsync(await unknownSponsorPatch.Content.ReadAsStreamAsync());
-        UnknownSponsorPatchType = unknownSponsorPatchBody.RootElement.TryGetProperty("type", out var typeProperty)
-            ? typeProperty.GetString() : null;
-        UnknownSponsorPatchField = unknownSponsorPatchBody.RootElement.TryGetProperty("field", out var fieldProperty)
-            ? fieldProperty.GetString() : null;
+        unknownSponsorPatchJson = await unknownSponsorPatch.Content.ReadAsStringAsync();
 
         // ── paused-sponsor-is-accepted (PLAN T449 ruling): pausing withholds a sponsor's
         // spots from air, it does not lock a show from naming it — a paused sponsor still links
@@ -358,9 +373,7 @@ public sealed class Story430Arc : IAsyncLifetime
         var pausedSponsorPatch = await client.PatchAsJsonAsync(
             $"/api/shows/{pausedSponsorShowSlug}", new { name = "Paused Sponsor Show", sponsorId = pausedSponsorId });
         PausedSponsorPatchStatus = pausedSponsorPatch.StatusCode;
-        var pausedSponsorPatchBody = await JsonDocument.ParseAsync(await pausedSponsorPatch.Content.ReadAsStreamAsync());
-        PausedSponsorPatchSponsorPaused =
-            pausedSponsorPatchBody.RootElement.GetProperty("sponsor").GetProperty("paused").GetBoolean();
+        pausedSponsorPatchJson = await pausedSponsorPatch.Content.ReadAsStringAsync();
 
         // ── AC6a: an owner-authored sponsor referenced by a show refuses DELETE /api/sponsors/{id},
         // naming the show. Its own sponsor and show, never SponsorId/linkedSlug above — deleting one
@@ -379,9 +392,6 @@ public sealed class Story430Arc : IAsyncLifetime
         var sponsorDeleteGuard = await client.DeleteAsync($"/api/sponsors/{guardSponsorId}");
         SponsorDeleteGuardStatus = sponsorDeleteGuard.StatusCode;
         SponsorDeleteGuardBody = await sponsorDeleteGuard.Content.ReadAsStringAsync();
-        var sponsorDeleteGuardJson = JsonDocument.Parse(SponsorDeleteGuardBody);
-        SponsorDeleteGuardType = sponsorDeleteGuardJson.RootElement.TryGetProperty("type", out var sponsorGuardType)
-            ? sponsorGuardType.GetString() : null;
 
         // ── AC6b: a pack-owned sponsor referenced by a show refuses DELETE /api/ad-packs/{slug},
         // naming the show. The sponsor row itself is the one seed this file cannot arrange through an
@@ -406,9 +416,6 @@ public sealed class Story430Arc : IAsyncLifetime
         var packUninstallGuard = await client.DeleteAsync($"/api/ad-packs/{PackSlug}");
         PackUninstallGuardStatus = packUninstallGuard.StatusCode;
         PackUninstallGuardBody = await packUninstallGuard.Content.ReadAsStringAsync();
-        var packUninstallGuardJson = JsonDocument.Parse(PackUninstallGuardBody);
-        PackUninstallGuardType = packUninstallGuardJson.RootElement.TryGetProperty("type", out var packGuardType)
-            ? packGuardType.GetString() : null;
 
         // ── AC6c: neither refusal removed anything — both sponsors and both shows are still there. ──
         var sponsorStillExists = await client.GetAsync($"/api/sponsors/{guardSponsorId}");

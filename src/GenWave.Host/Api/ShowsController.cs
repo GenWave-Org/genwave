@@ -130,7 +130,8 @@ public sealed partial class ShowsController(
     [Consumes("application/json")]
     public async Task<IActionResult> Create([FromBody] ShowRequest request, CancellationToken ct)
     {
-        if (await SponsorNotFoundProblemAsync(request.SponsorId, ct) is { } sponsorProblem)
+        var (sponsorProblem, sponsorRef) = await LookUpRequestedSponsorAsync(request.SponsorId, ct);
+        if (sponsorProblem is not null)
             return NotFound(sponsorProblem);
 
         var draft = ToDraft(request);
@@ -143,7 +144,7 @@ public sealed partial class ShowsController(
         return result switch
         {
             ShowWriteResult.Created c => StatusCode(
-                StatusCodes.Status201Created, ToDto(c.Show, await ResolveSponsorRefAsync(c.Show.SponsorId, ct))),
+                StatusCodes.Status201Created, ToDto(c.Show, sponsorRef)),
             _ => WriteProblem(result, draft.Name),
         };
     }
@@ -169,7 +170,8 @@ public sealed partial class ShowsController(
         if (existing is null)
             return NotFound(NotFoundProblem(slug));
 
-        if (await SponsorNotFoundProblemAsync(request.SponsorId, ct) is { } sponsorProblem)
+        var (sponsorProblem, sponsorRef) = await LookUpRequestedSponsorAsync(request.SponsorId, ct);
+        if (sponsorProblem is not null)
             return NotFound(sponsorProblem);
 
         // SPEC F115.5 — the ThemeWriteGate fail-closed posture, mirrored (see class remarks): an
@@ -201,7 +203,7 @@ public sealed partial class ShowsController(
 
         return result switch
         {
-            ShowWriteResult.Updated u => Ok(ToDto(u.Show, await ResolveSponsorRefAsync(u.Show.SponsorId, ct))),
+            ShowWriteResult.Updated u => Ok(ToDto(u.Show, sponsorRef)),
             ShowWriteResult.NotFound => NotFound(NotFoundProblem(slug)),
             _ => WriteProblem(result, draft.Name),
         };
@@ -501,8 +503,8 @@ public sealed partial class ShowsController(
         new(request.Name?.Trim() ?? string.Empty, request.Tagline, request.Flavor, request.SponsorId);
 
     /// <summary>Resolves a single show's linked sponsor (SPEC F175.1, PLAN T449) for every
-    /// single-show response (<see cref="Get"/>, <see cref="Create"/>, <see cref="Update"/>,
-    /// <see cref="Import"/>) — <see langword="null"/> short-circuits with NO store round trip at all
+    /// single-show read (<see cref="Get"/>, <see cref="Import"/>; <see cref="Create"/>/<see cref="Update"/>
+    /// reuse <see cref="LookUpRequestedSponsorAsync"/>'s read instead) — <see langword="null"/> short-circuits with NO store round trip at all
     /// for an unlinked show; a non-null id that resolves to nothing (a genuine race against a
     /// concurrent sponsor delete — <c>station.show.sponsor_id</c> carries <c>ON DELETE RESTRICT</c>, so
     /// this cannot happen from an ordinary write) degrades to <see langword="null"/> rather than
@@ -517,17 +519,20 @@ public sealed partial class ShowsController(
     }
 
     /// <summary>The <see cref="Create"/>/<see cref="Update"/> pre-check (SPEC F175.1, PLAN T449, the
-    /// <see cref="AdBriefsController.Create"/> precedent): a null <paramref name="sponsorId"/> is a
-    /// no-op (clearing/omitting the sponsor is always legal), a non-null one that resolves is also a
-    /// no-op (the write proceeds), and a non-null one that names no sponsor returns the 404 body the
-    /// caller returns immediately, BEFORE <see cref="ToDraft"/>/the store write ever run.</summary>
-    async Task<ProblemDetails?> SponsorNotFoundProblemAsync(long? sponsorId, CancellationToken ct)
+    /// <see cref="AdBriefsController.Create"/> precedent), one sponsor read per write (gh-#730): a null
+    /// <paramref name="sponsorId"/> passes with no sponsor (clearing/omitting it is always legal); a
+    /// non-null one that resolves passes and hands back the ref the response carries — the write
+    /// stores exactly this id, so no second read is needed; a non-null one that names no sponsor
+    /// returns the 404 body the caller returns immediately, BEFORE <see cref="ToDraft"/>/the store
+    /// write ever run.</summary>
+    async Task<(ProblemDetails? Problem, SponsorRefDto? Ref)> LookUpRequestedSponsorAsync(
+        long? sponsorId, CancellationToken ct)
     {
         if (sponsorId is not { } id)
-            return null;
+            return (null, null);
 
         var sponsor = await sponsorStore.GetAsync(id, ct);
-        return sponsor is null ? SponsorNotFoundProblem(id) : null;
+        return sponsor is null ? (SponsorNotFoundProblem(id), null) : (null, SponsorRefDto.From(sponsor));
     }
 
     static ProblemDetails SponsorNotFoundProblem(long sponsorId) => new()
