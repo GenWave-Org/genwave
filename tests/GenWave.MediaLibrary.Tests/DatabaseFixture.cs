@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Diagnostics;
 using Dapper;
 using GenWave.Host.Tests.Support;
 using GenWave.MediaLibrary.Station;
@@ -80,9 +79,9 @@ public sealed class DatabaseFixture : IAsyncLifetime
         composeFile = LocateComposeFile(out var repoRoot);
         RepoRoot = repoRoot;
         TestNetwork.Ensure();
-        Compose("up", "-d", "--wait");
+        ComposeProcess.Compose(project, composeFile, "up", "-d", "--wait");
 
-        var port = DiscoverHostPort("testdb", 5432);
+        var port = ComposeProcess.DiscoverHostPort(project, composeFile, "testdb", 5432);
         ConnectionString = $"Host=localhost;Port={port};Database=genwave;Username=library_svc;Password=libtest;Search Path=library";
         StationConnectionString = $"Host=localhost;Port={port};Database=genwave;Username=station_svc;Password=stationtest;Search Path=station";
 
@@ -96,7 +95,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
     {
         if (DataSource is not null) await DataSource.DisposeAsync();
         if (StationDataSource is not null) await StationDataSource.DisposeAsync();
-        try { Compose("down", "-v"); } catch { /* best-effort teardown */ }
+        ComposeProcess.TearDown(project, composeFile, nameof(DatabaseFixture));
     }
 
     /// <summary>
@@ -441,72 +440,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
     /// The Postgres container image includes bash + psql and has POSTGRES_USER / POSTGRES_DB set,
     /// so shell scripts that call psql work without modification.
     /// </summary>
-    public void RunFileInContainer(string hostScriptPath)
-    {
-        var args = new List<string> { "compose", "-p", project, "-f", composeFile, "exec", "-T", "testdb", "bash", "-s" };
-
-        var psi = new ProcessStartInfo("docker")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("failed to start docker compose exec");
-
-        // Stream the script file into bash's stdin, then close so bash sees EOF.
-        using (var scriptStream = File.OpenRead(hostScriptPath))
-            scriptStream.CopyTo(p.StandardInput.BaseStream);
-        p.StandardInput.Close();
-
-        var stdoutTask = p.StandardOutput.ReadToEndAsync();
-        var stderrTask = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException(
-                $"Script {hostScriptPath} failed in container (exit {p.ExitCode}):\n{stderrTask.Result}\n{stdoutTask.Result}");
-    }
-
-    void Compose(params string[] verbAndArgs)
-    {
-        var args = new List<string> { "compose", "-p", project, "-f", composeFile };
-        args.AddRange(verbAndArgs);
-        Run("docker", args);
-    }
-
-    /// <summary>
-    /// Asks Docker which host port it assigned to <paramref name="containerPort"/> on
-    /// <paramref name="service"/> (gh-#569: db-compose.yaml publishes that port without pinning a
-    /// host side, so Docker picks a free one per run). Expects <c>docker compose port</c>'s single-line
-    /// <c>HOST_IP:HOST_PORT</c> output.
-    /// </summary>
-    int DiscoverHostPort(string service, int containerPort)
-    {
-        var output = RunCapture("docker", ["compose", "-p", project, "-f", composeFile, "port", service, containerPort.ToString()]).Trim();
-        var lastColon = output.LastIndexOf(':');
-        if (lastColon < 0 || !int.TryParse(output[(lastColon + 1)..], out var hostPort))
-            throw new InvalidOperationException($"could not parse a host port from 'docker compose port' output: '{output}'");
-        return hostPort;
-    }
-
-    static void Run(string file, IReadOnlyList<string> args) => RunCapture(file, args);
-
-    static string RunCapture(string file, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException($"failed to start {file}");
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException($"{file} {string.Join(' ', args)} failed:\n{stderr.Result}{stdout.Result}");
-        return stdout.Result;
-    }
+    public void RunFileInContainer(string hostScriptPath) =>
+        ComposeProcess.RunScriptInService(project, composeFile, "testdb", hostScriptPath);
 
     static string LocateComposeFile(out string repoRoot)
     {

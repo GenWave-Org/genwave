@@ -57,15 +57,7 @@ internal sealed class MigrateShDatabase : IAsyncDisposable
             // Startup failed partway (compose up, port discovery, or the schema wait) — leave nothing
             // running behind a thrown exception. Teardown failures here are logged, not swallowed, but
             // never replace the real startup failure being propagated.
-            try
-            {
-                ComposeProcess.Compose(project, composeFile, "down", "-v");
-            }
-            catch (InvalidOperationException teardownEx)
-            {
-                Console.Error.WriteLine(
-                    $"MigrateShDatabase.StartAsync: teardown after a failed start also failed: {teardownEx.Message}");
-            }
+            ComposeProcess.TearDown(project, composeFile, "MigrateShDatabase.StartAsync (after a failed start)");
 
             throw;
         }
@@ -175,17 +167,7 @@ internal sealed class MigrateShDatabase : IAsyncDisposable
     {
         if (disposed) return ValueTask.CompletedTask;
         disposed = true;
-        try
-        {
-            ComposeProcess.Compose(project, composeFile, "down", "-v");
-        }
-        catch (InvalidOperationException ex)
-        {
-            // Best-effort teardown: the compose project (and any Postgres container it left running)
-            // will still get swept by the next full `docker compose down` — but a failure here should
-            // be visible in test output, not silently discarded.
-            Console.Error.WriteLine($"MigrateShDatabase: 'docker compose -p {project} down -v' failed: {ex.Message}");
-        }
+        ComposeProcess.TearDown(project, composeFile, nameof(MigrateShDatabase));
 
         return ValueTask.CompletedTask;
     }

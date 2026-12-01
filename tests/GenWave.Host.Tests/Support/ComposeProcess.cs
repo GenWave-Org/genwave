@@ -3,15 +3,13 @@ using System.Diagnostics;
 namespace GenWave.Host.Tests.Support;
 
 /// <summary>
-/// The `docker compose` process plumbing every ephemeral-Postgres-per-test fixture needs: run a
-/// command and capture its output (throwing with both streams on a non-zero exit), and ask
-/// `docker compose port` which host port it assigned to a service that doesn't publish to a fixed
-/// one (gh-#569). This is the shared helper (STORY-484, PLAN T591 review F5), written for
-/// <c>GenWave.MediaLibrary.Tests.Support.MigrateShDatabase</c> so that fixture didn't have to start
-/// life as a THIRD near-identical copy of the same ~25 lines <see cref="EphemeralStationDatabase"/>
-/// and <c>GenWave.MediaLibrary.Tests.DatabaseFixture</c> each already carry. Those two keep their own
-/// copies for now (unchanged by this task; neither file is owned by STORY-484/T591) — they're due to
-/// move onto this shared copy in a follow-up, rather than this class growing a fourth peer.
+/// The `docker compose` process plumbing every disposable-container test fixture shares (STORY-484,
+/// PLAN T591 review F5; gh-#881): run a command and capture its output (throwing with both streams on
+/// a non-zero exit), ask `docker compose port` which host port it assigned a service (gh-#569), pipe a
+/// host script into a service's <c>bash -s</c>, and tear a project down with any failure written to
+/// stderr — never swallowed. Linked into GenWave.MediaLibrary.Tests too, so <c>DatabaseFixture</c>,
+/// <c>MigrateShDatabase</c>, <c>EphemeralStationDatabase</c> and <c>KokoroFixture</c> all run
+/// the one copy.
 /// </summary>
 internal static class ComposeProcess
 {
@@ -31,6 +29,47 @@ internal static class ComposeProcess
         if (lastColon < 0 || !int.TryParse(output[(lastColon + 1)..], out var hostPort))
             throw new InvalidOperationException($"could not parse a host port from 'docker compose port' output: '{output}'");
         return hostPort;
+    }
+
+    /// <summary><c>down -v</c> for <paramref name="project"/>. Teardown is best-effort — a leftover
+    /// project is swept by the next full <c>docker compose down</c> — but a failure is written to
+    /// stderr under <paramref name="owner"/>'s name so it shows in test output (gh-#881).</summary>
+    public static void TearDown(string project, string composeFile, string owner)
+    {
+        try
+        {
+            Compose(project, composeFile, "down", "-v");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Console.Error.WriteLine($"{owner}: 'docker compose -p {project} down -v' failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Pipes <paramref name="hostScriptPath"/> to <c>bash -s</c> inside
+    /// <paramref name="service"/>: <c>docker compose … exec -T service bash -s &lt; script</c>.</summary>
+    public static void RunScriptInService(string project, string composeFile, string service, string hostScriptPath)
+    {
+        var psi = new ProcessStartInfo("docker")
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+        };
+        foreach (var a in new[] { "compose", "-p", project, "-f", composeFile, "exec", "-T", service, "bash", "-s" })
+            psi.ArgumentList.Add(a);
+
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException("failed to start docker compose exec");
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+
+        // Stream the script into bash's stdin, then close so bash sees EOF.
+        using (var script = File.OpenRead(hostScriptPath))
+            script.CopyTo(p.StandardInput.BaseStream);
+        p.StandardInput.Close();
+
+        p.WaitForExit();
+        if (p.ExitCode != 0)
+            throw new InvalidOperationException(
+                $"Script {hostScriptPath} failed in container (exit {p.ExitCode}):\n{stderr.Result}\n{stdout.Result}");
     }
 
     public static string RunCapture(string file, IReadOnlyList<string> args)
