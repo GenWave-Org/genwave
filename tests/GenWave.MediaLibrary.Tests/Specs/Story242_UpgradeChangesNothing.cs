@@ -9,11 +9,9 @@
 // scenario below that drops the table goes on to run a migration script expected to exit 0, which
 // recreates it — so the table is present again by the time each such fact finishes. (A migration that
 // itself throws would leave the drop uncorrected; no fact here exercises that case, so it never
-// arises.) Story304_AiredKindStamp.cs's fresh-init facts read this same table's show_id column — a
-// column db/27 alone (this file's own migration script) predates, so those scenarios here would leave
-// it missing for whichever Story304 fact ran next in the shared DatabaseCollection. Story304 guards
-// against that itself, by (re)running db/33 in its own Arrange before every assertion — so a scenario
-// here leaving segment_schedule mid-upgrade-shape is safe to the rest of the suite.
+// arises.) db/27 alone predates later columns (db/33's show_id), so every scenario that drops the
+// table rebuilds it from db/06 when each fact ends (RestoreFreshScheduleTable, gh-#643): the next
+// spec in the shared DatabaseCollection, whichever it is, sees the full shape.
 //
 // The allowlist-retirement half (AC3) lives in Story242_ActiveIdKeyRetired.cs (Host.Tests) — it
 // drives PUT /api/settings and is out of this task's scope (PLAN T120).
@@ -57,6 +55,21 @@ public static class FeatureUpgradeChangesNothing
 
     static void RunFreshInstallScript(DatabaseFixture db) =>
         db.RunFileInContainer(Path.Combine(db.RepoRoot, "db", "06-station-settings-migration.sh"));
+
+    /// <summary>Every scenario that drops segment_schedule rebuilds it from db/27, which predates later
+    /// columns (db/33's show_id). Each fact ends by dropping it again and re-running db/06, the
+    /// fresh-init mirror that always carries the current shape, so the next spec in the shared
+    /// DatabaseCollection never inherits a half-upgraded table (gh-#643).</summary>
+    static void RestoreFreshScheduleTable(DatabaseFixture db)
+    {
+        using (var conn = db.StationDataSource.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "drop table if exists station.segment_schedule";
+            cmd.ExecuteNonQuery();
+        }
+        RunFreshInstallScript(db);
+    }
 
     static async Task DropScheduleTableAsync(DatabaseFixture db)
     {
@@ -289,8 +302,10 @@ public static class FeatureUpgradeChangesNothing
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
-    public sealed class ScenarioSeedingFromActiveId(DatabaseFixture db)
+    public sealed class ScenarioSeedingFromActiveId(DatabaseFixture db) : IDisposable
     {
+        public void Dispose() => RestoreFreshScheduleTable(db);
+
         // Given Station:Persona:ActiveId > 0 referencing an existing persona, When db/27 runs.
 
         async Task<long> ArrangeAsync()
@@ -352,8 +367,10 @@ public static class FeatureUpgradeChangesNothing
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
-    public sealed class ScenarioEmptyWhenNoActiveDj(DatabaseFixture db)
+    public sealed class ScenarioEmptyWhenNoActiveDj(DatabaseFixture db) : IDisposable
     {
+        public void Dispose() => RestoreFreshScheduleTable(db);
+
         // Given Station:Persona:ActiveId absent or 0, When db/27 runs. Exercised here with the key
         // explicitly present and 0 — a stronger case than "never written" (which trivially satisfies
         // "the key is gone" without the migration having to do anything).
@@ -391,8 +408,10 @@ public static class FeatureUpgradeChangesNothing
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
-    public sealed class ScenarioDanglingActiveIdIsIgnored(DatabaseFixture db)
+    public sealed class ScenarioDanglingActiveIdIsIgnored(DatabaseFixture db) : IDisposable
     {
+        public void Dispose() => RestoreFreshScheduleTable(db);
+
         // Given Station:Persona:ActiveId holds an id that names NO persona row (e.g. the persona was
         // deleted some other way after the key was last written — a real state a long-lived
         // installation can reach before this release's ON DELETE RESTRICT existed to prevent it), When
@@ -436,8 +455,10 @@ public static class FeatureUpgradeChangesNothing
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
-    public sealed class ScenarioIdempotentReRun(DatabaseFixture db)
+    public sealed class ScenarioIdempotentReRun(DatabaseFixture db) : IDisposable
     {
+        public void Dispose() => RestoreFreshScheduleTable(db);
+
         [Fact]
         public async Task SecondRunChangesNothingAndDoesNotError()
         {
@@ -471,8 +492,10 @@ public static class FeatureUpgradeChangesNothing
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
-    public sealed class ScenarioFreshInstallAndUpgradeProduceTheIdenticalShape(DatabaseFixture db)
+    public sealed class ScenarioFreshInstallAndUpgradeProduceTheIdenticalShape(DatabaseFixture db) : IDisposable
     {
+        public void Dispose() => RestoreFreshScheduleTable(db);
+
         // Every OTHER fact in this file only ever exercises db/27, never db/06 — a real fresh install
         // never runs db/27 at all; it picks up station.segment_schedule from db/06's own copy of the
         // CREATE TABLE instead (see this file's own header remarks). That leaves db/06's copy asserted
