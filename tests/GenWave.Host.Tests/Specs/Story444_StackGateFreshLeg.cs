@@ -109,6 +109,25 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
         public void ChaosIsReportedSkipped() =>
             Assert.Contains("chaos | skipped (--chaos not given)", run.ReportMd, StringComparison.Ordinal);
 
+        // gh-#804: a green report reads as green — no bare "none", no unexplained 0, no empty detail.
+        [Fact]
+        public void ThePassedFreshRowCarriesItsWaits() =>
+            Assert.Matches(@"\| fresh \| ran/passed \| healthy \d+ s · on-air \d+ s \|", run.ReportMd);
+
+        [Fact]
+        public void TheFreshWaitsNameWhatTheirClockStartsAfter()
+        {
+            Assert.Matches(@"fresh healthy: .*after launch\.sh returned", run.ReportMd);
+            Assert.Matches(@"fresh on-air: .*after healthy", run.ReportMd);
+        }
+
+        [Fact]
+        public void SkippedLegsSayNotRunInsteadOfNone()
+        {
+            Assert.Contains("chaos: not run (--chaos not given)", run.ReportMd, StringComparison.Ordinal);
+            Assert.DoesNotMatch(@"(?m)^none$", run.ReportMd);
+        }
+
         [Fact]
         public void TheManualEvidenceLineIsFixedText() =>
             Assert.Contains("Needs manual evidence: ", run.ReportMd, StringComparison.Ordinal);
