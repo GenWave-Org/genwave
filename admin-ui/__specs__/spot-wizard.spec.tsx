@@ -29,7 +29,7 @@ import { HearStep } from "../app/(authed)/ads/steps/HearStep";
 import { ScriptStep } from "../app/(authed)/ads/steps/ScriptStep";
 import { SponsorStep } from "../app/(authed)/ads/steps/SponsorStep";
 import { WIZARD_STEPS } from "../app/(authed)/ads/steps/wizard-steps";
-import { installFetchMock, type RouteHandler } from "./fetch-route-harness";
+import { callIndex, installFetchMock, type RouteHandler } from "./fetch-route-harness";
 
 const mockedUseRouter = jest
   .requireMock<{ useRouter: typeof useRouter }>("next/navigation")
@@ -589,11 +589,7 @@ describe("Feature: New spot is a five-step wizard", () => {
 
       await waitFor(() => expect(onSpotCommitted).toHaveBeenCalled());
 
-      const briefPost = mockFetch.mock.calls.find((call) => {
-        const method = (call[1] as RequestInit | undefined)?.method;
-        return method === "POST" && new URL(String(call[0]), "http://localhost").pathname === "/api/ad-briefs";
-      });
-      expect(briefPost).toBeDefined();
+      expect(callIndex(mockFetch, "POST", "/api/ad-briefs")).toBeGreaterThanOrEqual(0);
     });
 
     it("the create sends no title, so the API names it 'Acme spot' (SPEC F171.7, gh-#719)", async () => {
@@ -618,11 +614,7 @@ describe("Feature: New spot is a five-step wizard", () => {
 
       await screen.findByText(WIZARD_STEPS[2]?.purpose ?? "");
 
-      const adsPostIndex = mockFetch.mock.calls.findIndex((call) => {
-        const method = (call[1] as RequestInit | undefined)?.method;
-        return method === "POST" && new URL(String(call[0]), "http://localhost").pathname === "/api/ads";
-      });
-      expect(requestBody(mockFetch, adsPostIndex)).toMatchObject({ title: null, brief: angleText });
+      expect(requestBody(mockFetch, callIndex(mockFetch, "POST", "/api/ads"))).toMatchObject({ title: null, brief: angleText });
     });
   });
 

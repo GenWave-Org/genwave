@@ -201,7 +201,6 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/40 transition-opacity duration-200 ease-out motion-reduce:transition-none" />
         <Dialog.Content
-          aria-label="Edit spot"
           className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-[6px] border border-line bg-surface p-6 transition-opacity duration-200 ease-out focus:outline-none motion-reduce:transition-none"
           onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
         >

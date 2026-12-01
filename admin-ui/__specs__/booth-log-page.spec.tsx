@@ -21,6 +21,7 @@ jest.mock("@/app/login/actions", () => ({
 }));
 
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import { toResponse } from "./fetch-route-harness";
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import type { usePathname } from "next/navigation";
@@ -94,11 +95,7 @@ function installFetchMock(initial: FetchState) {
       return Promise.reject(new Error("network error"));
     }
     const status = result.status ?? 200;
-    return Promise.resolve({
-      ok: status >= 200 && status < 300,
-      status,
-      json: () => Promise.resolve(result.body),
-    } as Response);
+    return Promise.resolve(toResponse({ status: status, body: result.body }));
   });
   global.fetch = fn as unknown as typeof fetch;
   return { fn, state };

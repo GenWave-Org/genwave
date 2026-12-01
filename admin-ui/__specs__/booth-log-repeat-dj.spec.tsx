@@ -3,6 +3,7 @@
 // through the real fetch -> BoothLogView -> BoothLogFeed wiring (display-only; stored summary untouched).
 
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import { toResponse } from "./fetch-route-harness";
 import { render, screen, act } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { BoothLogView } from "../app/(authed)/booth-log/BoothLogView";
@@ -10,7 +11,7 @@ import { BoothLogView } from "../app/(authed)/booth-log/BoothLogView";
 function installFetchMock(personas: unknown, entries: unknown[]): void {
   const fn = jest.fn<typeof fetch>().mockImplementation((input) => {
     const body = String(input).includes("/api/personas") ? personas : { entries, nextBefore: null };
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+    return Promise.resolve(toResponse({ status: 200, body: body }));
   });
   global.fetch = fn as unknown as typeof fetch;
 }

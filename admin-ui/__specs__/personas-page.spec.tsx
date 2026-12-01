@@ -33,6 +33,7 @@ jest.mock("next/headers", () => ({
 }));
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import type { ReactNode } from "react";
@@ -86,40 +87,14 @@ const CATALOG_IMPORTED_AT: string = "2026-07-21T09:05:00Z";
 // PersonasClient/VoiceControl/PersonaPreview all issue same-origin fetch()).
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-  blob?: Blob;
-}
-
-function routeKey(method: string, url: string): string {
-  return `${method.toUpperCase()} ${url}`;
-}
-
 /** GET /api/voices defaults to an empty list (renders "Station default" only) unless a test
  * overrides it — most CRUD/delete/preview scenarios don't care about the voice list. */
 const DEFAULT_ROUTES: Record<string, RouteResponseSpec> = {
   "GET /api/voices": { status: 200, body: [] },
 };
 
-function makeDispatchFetchMock(
-  routes: Record<string, RouteResponseSpec>
-): jest.MockedFunction<typeof fetch> {
-  const allRoutes = { ...DEFAULT_ROUTES, ...routes };
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-    const spec = allRoutes[routeKey(method, url)] ?? { status: 200, body: {} };
-    return {
-      ok: spec.status >= 200 && spec.status < 300,
-      status: spec.status,
-      json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-      blob: jest.fn<() => Promise<Blob>>().mockResolvedValue(spec.blob ?? new Blob(["wav-bytes"])),
-      headers: new Headers(),
-    } as unknown as Response;
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
+function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec>): FetchMock {
+  return installRouteMap(routes, { defaults: DEFAULT_ROUTES });
 }
 
 function renderClient(overrides: Partial<PersonasClientProps> = {}): ReturnType<typeof render> {
