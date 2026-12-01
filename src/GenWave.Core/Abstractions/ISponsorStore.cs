@@ -37,7 +37,8 @@ public interface ISponsorStore
     /// brands in the same manifest), and every non-colliding name is then upserted inside a single
     /// transaction by (<paramref name="packSlug"/>, folded name). Never fails on a name collision
     /// AGAINST an existing row in the pack's own namespace; it upserts into it — only a collision
-    /// BETWEEN two of THIS call's own <paramref name="names"/> is refused.</summary>
+    /// BETWEEN two of THIS call's own <paramref name="names"/> is refused. Names are trimmed before
+    /// folding and storing (gh-#671), so "Acme" and "Acme " are one brand.</summary>
     Task<SponsorPackWriteResult> UpsertPackSponsorsAsync(
         string packSlug, IReadOnlyList<string> names, CancellationToken cancellationToken);
 

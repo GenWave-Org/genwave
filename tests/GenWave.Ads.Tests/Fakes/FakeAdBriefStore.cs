@@ -9,7 +9,7 @@ namespace GenWave.Ads.Tests.Fakes;
 /// of an unpaused sponsor (never actually random) so a scenario can assert exactly which brief a
 /// generation attempt used, mirroring <see cref="FakeAdSpotCatalog"/>'s own "deterministic, not
 /// random" precedent one file over.
-/// <see cref="UpsertAsync"/>/<see cref="ListAllAsync"/>/<see cref="CreateOwnerAsync"/>/
+/// <see cref="ListAllAsync"/>/<see cref="CreateOwnerAsync"/>/
 /// <see cref="SetEnabledAsync"/> (PLAN T403b's own Briefs-admin widening),
 /// <see cref="UpsertAllAsync"/> (PLAN T405's own ad-pack install widening), and
 /// <see cref="UninstallPackAsync"/> (PLAN T437's own ad-pack uninstall widening) are all unreachable
@@ -76,11 +76,6 @@ public sealed class FakeAdBriefStore : IAdBriefStore
         SampleCallCount++;
         return Task.FromResult(briefs.FirstOrDefault(b => b.Enabled && !isPausedSponsor(b.SponsorId)));
     }
-
-    public Task<AdBrief> UpsertAsync(
-        string? packSlug, long sponsorId, string? premise, string? tone, string? structure, bool enabled,
-        CancellationToken ct) =>
-        throw new NotSupportedException("Not used by AdSpotWorker.");
 
     public Task<IReadOnlyList<AdBrief>> ListAllAsync(CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdSpotWorker.");

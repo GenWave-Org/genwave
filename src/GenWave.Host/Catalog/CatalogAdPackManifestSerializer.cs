@@ -64,7 +64,7 @@ using System.Text.Json;
 /// own remarks verbatim): this app never WRITES an ad-pack manifest — packs are catalog-authored
 /// content this app only ever reads through the guarded proxy door (SPEC F90.2-F90.4). The DURABLE
 /// write this kind's install route performs targets <c>station.ad_brief</c>, a different shape
-/// entirely (<c>IAdBriefStore.UpsertAsync</c>), never a re-serialized copy of this manifest itself.
+/// entirely (<c>IAdBriefStore.UpsertAllAsync</c>), never a re-serialized copy of this manifest itself.
 /// </para>
 /// </summary>
 public static class CatalogAdPackManifestSerializer
