@@ -40,14 +40,14 @@ public sealed class KokoroFixture : IAsyncLifetime
     {
         composeFile = LocateComposeFile();
         TestNetwork.Ensure();
-        Compose("up", "-d", "--wait");
-        BaseUrl = $"http://127.0.0.1:{DiscoverHostPort()}";
+        ComposeProcess.Compose(project, composeFile, "up", "-d", "--wait");
+        BaseUrl = $"http://127.0.0.1:{ComposeProcess.DiscoverHostPort(project, composeFile, "kokoro", 8880)}";
         await WaitForModelAsync();
     }
 
     public Task DisposeAsync()
     {
-        try { Compose("down", "-v"); } catch { /* best-effort teardown */ }
+        ComposeProcess.TearDown(project, composeFile, nameof(KokoroFixture));
         return Task.CompletedTask;
     }
 
@@ -77,48 +77,6 @@ public sealed class KokoroFixture : IAsyncLifetime
 
             await Task.Delay(WarmupPollInterval);
         }
-    }
-
-    int DiscoverHostPort()
-    {
-        // `docker compose port kokoro 8880` prints the mapping's host side (e.g. "127.0.0.1:32771").
-        var output = RunCapture(
-            "docker", ["compose", "-p", project, "-f", composeFile, "port", "kokoro", "8880"]);
-        var portText = output.Trim().Split(':')[^1];
-
-        return int.TryParse(portText, out var port) && port > 0
-            ? port
-            : throw new InvalidOperationException($"could not parse a host port from 'docker compose port' output: '{output.Trim()}'");
-    }
-
-    void Compose(params string[] verbAndArgs)
-    {
-        var args = new List<string> { "compose", "-p", project, "-f", composeFile };
-        args.AddRange(verbAndArgs);
-        Run("docker", args);
-    }
-
-    static void Run(string file, IReadOnlyList<string> args) => RunCapture(file, args);
-
-    static string RunCapture(string file, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo(file)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException($"failed to start {file}");
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException(
-                $"{file} {string.Join(' ', args)} failed:\n{stderr.Result}{stdout.Result}");
-
-        return stdout.Result;
     }
 
     static string LocateComposeFile()

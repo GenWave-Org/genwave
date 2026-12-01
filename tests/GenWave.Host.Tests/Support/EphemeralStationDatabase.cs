@@ -9,7 +9,6 @@
 // prefix (and, for Story345, its one extra query method) — never a second copy of the compose/port/
 // wait machinery to keep in sync.
 
-using System.Diagnostics;
 using Npgsql;
 
 namespace GenWave.Host.Tests.Support;
@@ -55,16 +54,16 @@ internal abstract class EphemeralStationDatabase : IAsyncDisposable
     /// ephemeral Postgres instances never collide on a compose project name); the compose file
     /// location, the wait, and the port-parsing are identical machinery either way. Synchronous, not
     /// <c>async</c>: every step here is a blocking <c>docker compose</c> process call
-    /// (<see cref="RunCapture"/>'s own <c>Process.WaitForExit()</c>) — there is no genuine
+    /// (<see cref="ComposeProcess.RunCapture"/>'s own <c>Process.WaitForExit()</c>) — there is no genuine
     /// asynchronous work to await until <see cref="WaitForSchemaAsync"/>'s own connection retries.</summary>
     protected static (string Project, string ComposeFile, string Library, string Station) Provision(string projectPrefix)
     {
         var project = $"{projectPrefix}-{Guid.NewGuid():N}"[..24];
         var composeFile = LocateComposeFile();
         TestNetwork.Ensure();
-        Compose(project, composeFile, "up", "-d", "--wait");
+        ComposeProcess.Compose(project, composeFile, "up", "-d", "--wait");
 
-        var port = DiscoverHostPort(project, composeFile);
+        var port = ComposeProcess.DiscoverHostPort(project, composeFile, "testdb", 5432);
         var library = $"Host=localhost;Port={port};Database=genwave;Username=library_svc;Password=libtest;Search Path=library";
         var station = $"Host=localhost;Port={port};Database=genwave;Username=station_svc;Password=stationtest;Search Path=station";
 
@@ -97,81 +96,18 @@ internal abstract class EphemeralStationDatabase : IAsyncDisposable
     {
         if (disposed) return ValueTask.CompletedTask;
         disposed = true;
-        try { Compose(project, composeFile, "down", "-v"); } catch { /* best-effort teardown */ }
+        ComposeProcess.TearDown(project, composeFile, nameof(EphemeralStationDatabase));
         return ValueTask.CompletedTask;
     }
 
     /// <summary>
     /// Pipes <paramref name="hostScriptPath"/> to <c>bash -s</c> inside this instance's own
-    /// <c>testdb</c> compose service — a deliberate COPY of
-    /// <c>GenWave.MediaLibrary.Tests.DatabaseFixture.RunFileInContainer</c>, body kept identical on
-    /// purpose (T354 review LOW-3: no shared test-support project exists between the two test
-    /// assemblies to hang a single source of truth off of, so this is duplication-by-necessity, not
-    /// a drift risk to pretend away), exposed here so a subclass's own spec (Story367_
-    /// TheStationRemembersEveryAiring.cs, PLAN T354) can run an in-place migration script — db/41's
-    /// own one-shot seed step — against THIS instance's Postgres rather than inventing a second way
-    /// to reach it.
+    /// <c>testdb</c> compose service, through the shared <see cref="ComposeProcess"/> (gh-#881), so a
+    /// subclass's own spec (Story367_TheStationRemembersEveryAiring.cs, PLAN T354) can run an in-place
+    /// migration script — db/41's own one-shot seed step — against THIS instance's Postgres.
     /// </summary>
-    public void RunFileInContainer(string hostScriptPath)
-    {
-        var args = new List<string> { "compose", "-p", project, "-f", composeFile, "exec", "-T", "testdb", "bash", "-s" };
-
-        var psi = new ProcessStartInfo("docker")
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException("failed to start docker compose exec");
-
-        // Stream the script file into bash's stdin, then close so bash sees EOF.
-        using (var scriptStream = File.OpenRead(hostScriptPath))
-            scriptStream.CopyTo(p.StandardInput.BaseStream);
-        p.StandardInput.Close();
-
-        var stdoutTask = p.StandardOutput.ReadToEndAsync();
-        var stderrTask = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException(
-                $"Script {hostScriptPath} failed in container (exit {p.ExitCode}):\n{stderrTask.Result}\n{stdoutTask.Result}");
-    }
-
-    static void Compose(string project, string composeFile, params string[] verbAndArgs)
-    {
-        var args = new List<string> { "compose", "-p", project, "-f", composeFile };
-        args.AddRange(verbAndArgs);
-        Run("docker", args);
-    }
-
-    static int DiscoverHostPort(string project, string composeFile)
-    {
-        var output = RunCapture("docker", ["compose", "-p", project, "-f", composeFile, "port", "testdb", "5432"]).Trim();
-        var lastColon = output.LastIndexOf(':');
-        if (lastColon < 0 || !int.TryParse(output[(lastColon + 1)..], out var hostPort))
-            throw new InvalidOperationException($"could not parse a host port from 'docker compose port' output: '{output}'");
-        return hostPort;
-    }
-
-    static void Run(string file, IReadOnlyList<string> args) => RunCapture(file, args);
-
-    static string RunCapture(string file, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-
-        using var p = Process.Start(psi) ?? throw new InvalidOperationException($"failed to start {file}");
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        p.WaitForExit();
-        if (p.ExitCode != 0)
-            throw new InvalidOperationException($"{file} {string.Join(' ', args)} failed:\n{stderr.Result}{stdout.Result}");
-        return stdout.Result;
-    }
+    public void RunFileInContainer(string hostScriptPath) =>
+        ComposeProcess.RunScriptInService(project, composeFile, "testdb", hostScriptPath);
 
     static string LocateComposeFile()
     {
