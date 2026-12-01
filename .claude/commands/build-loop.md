@@ -93,9 +93,10 @@ For each task still unchecked (`- [ ]`), in order, top to bottom:
    - Teardown kills the listener by **port** (`ss -ltnp` → pid → `kill`),
      never by the subshell pid — that orphans the server and the next
      smoke fights it for the port.
-   - `next build` rewrites `tsconfig.json` and `next-env.d.ts`. `git
-     checkout -- admin-ui/tsconfig.json admin-ui/next-env.d.ts` before
-     staging.
+   - `next-env.d.ts` is gitignored and `tsconfig.json` is committed in
+     Next's generated shape (gh-#720): a build leaves the tree clean. If
+     `tsconfig.json` shows as modified after a build, a Next upgrade
+     changed its shape: commit that in its own chore, never in a task.
    - Approve-style endpoints need `If-Match` (a bare PUT gets 428).
 
 5. **Commit.** On a passing verdict + smoke green, have the builder commit
