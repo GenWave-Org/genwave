@@ -233,10 +233,10 @@ sealed class ScanService(
     IEnumerable<MediaFile> EnumerateMedia()
     {
         // MediaRoot/SupportedExtensions are deployment topology, not operator-editable (F44.4) — read
-        // once per scan pass here (renamed to avoid shadowing the EnumerationOptions local below).
+        // once per scan pass here.
         var cfg = options.CurrentValue;
-        var enumOptions = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        foreach (var path in Directory.EnumerateFiles(cfg.MediaRoot, "*", enumOptions))
+        // One path per physical file: symlinks back into the root are skipped (gh-#650).
+        foreach (var path in MediaTreeWalker.EnumerateFiles(cfg.MediaRoot))
         {
             var ext = Path.GetExtension(path).ToLowerInvariant();
             if (!cfg.SupportedExtensions.Contains(ext)) continue;
