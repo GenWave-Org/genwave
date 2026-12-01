@@ -29,6 +29,9 @@ export interface ContainerStat {
    * did the last restart happen". `null` when inspect degraded. Lets the Health page tell a
    * historical restart storm from a current one. */
   startedAt: string | null;
+  /** gh-#317: the cpu cap on `cpuPercent`'s scale (`cpus: 2` = 200; uncapped = every core × 100).
+   * `null` when unknown; optional so an older api's body still renders. */
+  cpuLimitPercent?: number | null;
 }
 
 /**

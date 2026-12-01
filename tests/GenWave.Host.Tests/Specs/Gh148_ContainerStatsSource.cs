@@ -89,7 +89,8 @@ public static class FeatureContainerStatsSource
         {
           "Id": "ce23d1e36dea0be43b7a272fd82e283cf647ca7392d2bebc11cf0548bd493514",
           "RestartCount": 3,
-          "State": { "Status": "running", "Health": { "Status": "healthy" }, "StartedAt": "2026-07-29T17:00:00.000000000Z" }
+          "State": { "Status": "running", "Health": { "Status": "healthy" }, "StartedAt": "2026-07-29T17:00:00.000000000Z" },
+          "HostConfig": { "NanoCpus": 1500000000, "Memory": 0 }
         }
         """;
 
@@ -149,6 +150,7 @@ public static class FeatureContainerStatsSource
             Assert.Equal(2_000_000_000, api.MemoryLimitBytes);
             Assert.Equal(3, api.RestartCount);
             Assert.Equal("2026-07-29T17:00:00.000000000Z", api.StartedAt);
+            Assert.Equal(150.0, api.CpuLimitPercent);
         }
 
         [Fact]
@@ -168,6 +170,7 @@ public static class FeatureContainerStatsSource
             Assert.Null(exited.Health);
             Assert.Null(exited.CpuPercent);
             Assert.Null(exited.MemoryUsedBytes);
+            Assert.Null(exited.CpuLimitPercent);
             Assert.Equal(0, exited.RestartCount);
             Assert.Equal("2026-07-29T15:00:00.000000000Z", exited.StartedAt);
             Assert.DoesNotContain(handler.Requests, request =>
@@ -401,6 +404,25 @@ public static class FeatureContainerStatsSource
         {
             Assert.Null(DockerContainerStatsSource.MemoryUsedBytes(new DockerMemoryStats()));
             Assert.Null(DockerContainerStatsSource.MemoryUsedBytes(null));
+        }
+    }
+
+    // gh-#317 — the cpu cap the Health card compares cpu% against, on the same per-core scale
+    public sealed class ScenarioCpuCap
+    {
+        [Theory]
+        [InlineData(1_500_000_000L, 4, 150.0)]   // cpus: 1.5
+        [InlineData(0L, 4, 400.0)]               // uncapped = every online core
+        [InlineData(null, 8, 800.0)]
+        [InlineData(64_000_000_000L, 8, 800.0)]  // a cap above the host is no cap
+        public void TheCapIsTheCpusLimitOrEveryOnlineCore(long? nanoCpus, int onlineCpus, double expected) =>
+            Assert.Equal(expected, DockerContainerStatsSource.CpuLimitPercent(nanoCpus, onlineCpus));
+
+        [Fact]
+        public void AnUnknownCoreCountIsAnUnknownCap()
+        {
+            Assert.Null(DockerContainerStatsSource.CpuLimitPercent(2_000_000_000L, null));
+            Assert.Null(DockerContainerStatsSource.CpuLimitPercent(null, 0));
         }
     }
 }

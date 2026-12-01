@@ -86,6 +86,9 @@ export interface StatusResponse {
      */
     contextTokens?: number | null;
     memoryOffReason?: string | null;
+    /** gh-#982 — stock lines aired because a line repeated and the re-ask repeated too, last hour.
+     * Display only: it never colours the tile or feeds Soft mode. null = could not be counted. */
+    repeatStockLines1h?: number | null;
   };
   /**
    * SPEC F99.5, F100.3, STORY-256 AC4 — the primary voice engine's own cached health verdict.

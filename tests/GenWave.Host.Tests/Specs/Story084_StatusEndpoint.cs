@@ -189,6 +189,7 @@ public static class FeatureStatusEndpoint
             new FakeCallbackRateReader(),
             new FakeStaleVoiceItemsReader(),
             new FakeTalkDroppedLateReader(),
+            new FakeRepeatStockLineReader(),
             TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },

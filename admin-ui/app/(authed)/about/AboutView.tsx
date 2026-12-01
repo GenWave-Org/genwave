@@ -40,7 +40,11 @@ export function AboutView({ about }: { about: AboutResponseDto }): ReactNode {
 
       <section aria-label="Library and uptime" className="space-y-1 text-[0.85rem] text-ink">
         <p>Tracks in the library: {about.libraryCount}</p>
-        <p>Up for {formatUptime(about.uptimeSeconds)}</p>
+        <p>App up for {formatUptime(about.uptimeSeconds)}</p>
+        <p>
+          Engine up for{" "}
+          {typeof about.engineUptimeSeconds === "number" ? formatUptime(about.engineUptimeSeconds) : "unknown"}
+        </p>
       </section>
 
       <section aria-label="Credits">

@@ -51,6 +51,9 @@ export interface AboutResponseDto {
   libraryCount: number;
   uptimeSeconds: number;
   attributions: AttributionsResponseDto;
+  /** gh-#540: how long the engine itself has run; null when it can't be reached. Optional so an
+   * older api's body still parses. */
+  engineUptimeSeconds?: number | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -103,6 +106,9 @@ export function isAboutResponseDto(raw: unknown): raw is AboutResponseDto {
     typeof raw["tagline"] === "string" &&
     typeof raw["libraryCount"] === "number" &&
     typeof raw["uptimeSeconds"] === "number" &&
+    (raw["engineUptimeSeconds"] === undefined ||
+      raw["engineUptimeSeconds"] === null ||
+      typeof raw["engineUptimeSeconds"] === "number") &&
     isAttributionsResponseDto(raw["attributions"])
   );
 }

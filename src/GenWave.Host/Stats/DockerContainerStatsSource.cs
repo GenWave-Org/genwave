@@ -208,7 +208,23 @@ public sealed class DockerContainerStatsSource(
             MemoryUsedBytes(stats?.MemoryStats),
             stats?.MemoryStats?.Limit,
             inspect?.RestartCount,
-            inspect?.State?.StartedAt);
+            inspect?.State?.StartedAt,
+            stats is null ? null : CpuLimitPercent(inspect?.HostConfig?.NanoCpus, stats.CpuStats?.OnlineCpus));
+    }
+
+    /// <summary>
+    /// The cpu cap on <see cref="DockerCpuCalculator"/>'s per-core scale (gh-#317): a
+    /// <c>cpus:</c> limit of 1.5 is 150, never above every online core (a cap the host can't
+    /// supply is no cap); uncapped is every online core. Null when the online count is unknown —
+    /// an unknown cap must not colour a card. Public static so the rule is spec-pinned directly.
+    /// </summary>
+    public static double? CpuLimitPercent(long? nanoCpus, int? onlineCpus)
+    {
+        if (onlineCpus is not > 0)
+            return null;
+
+        var all = onlineCpus.Value * 100.0;
+        return nanoCpus is > 0 ? Math.Min(nanoCpus.Value / 1e7, all) : all;
     }
 
     async Task<DockerContainerStats?> TryGetStatsAsync(string baseUrl, string id, CancellationToken ct)
