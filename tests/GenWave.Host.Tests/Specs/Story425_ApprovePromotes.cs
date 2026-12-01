@@ -293,7 +293,7 @@ public sealed class Story425Arc : IAsyncLifetime
 
         await using var factory = new Story425WebFactory(database, authoredRootDir.Path);
         var client = factory.CreateClient();
-        await LoginAsync(client);
+        await AdminLogin.LoginAsync(client, Story425WebFactory.Password);
 
         var sponsorId = await AdSpotJobTestHelpers.CreateSponsorAsync(client, "Larkspur & Loom Mercantile");
         var sponsor = await FetchSponsorAsync(client, sponsorId);
@@ -438,7 +438,7 @@ public sealed class Story425Arc : IAsyncLifetime
         // own WebFactory/authored-root pair (see this file's own header remarks). ──
         await using var failureFactory = new Story425WebFactory(database, failureAuthoredRootDir.Path);
         var failureClient = failureFactory.CreateClient();
-        await LoginAsync(failureClient);
+        await AdminLogin.LoginAsync(failureClient, Story425WebFactory.Password);
 
         var (failureSpotId, _) = await AdSpotJobTestHelpers.CreateDraftSpotWithScriptAsync(
             failureClient, sponsorId, "Approve landing failure", script);
@@ -470,13 +470,6 @@ public sealed class Story425Arc : IAsyncLifetime
         authoredRootDir?.Dispose();
         failureAuthoredRootDir?.Dispose();
         return Task.CompletedTask;
-    }
-
-    static async Task LoginAsync(HttpClient client)
-    {
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { password = Story425WebFactory.Password });
-        if (login.StatusCode != HttpStatusCode.NoContent)
-            throw new InvalidOperationException($"login unexpectedly returned {login.StatusCode}");
     }
 
     static Task<HttpResponseMessage> PostApproveAsync(HttpClient client, long spotId, string etag)

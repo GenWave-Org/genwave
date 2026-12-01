@@ -15,6 +15,7 @@
 // this file is the component-level BDD spec.
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
@@ -73,29 +74,8 @@ const SPONSOR_ACME_RADIO: SponsorRefDto = { id: 12, name: "Acme Radio", paused: 
 // issues same-origin fetch()). Mirrors personas-page.spec.tsx's own makeDispatchFetchMock.
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function routeKey(method: string, url: string): string {
-  return `${method.toUpperCase()} ${url}`;
-}
-
-function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec>): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-    const spec = routes[routeKey(method, url)] ?? { status: 200, body: {} };
-    return {
-      ok: spec.status >= 200 && spec.status < 300,
-      status: spec.status,
-      json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-      headers: new Headers(),
-    } as unknown as Response;
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
+function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec>): FetchMock {
+  return installRouteMap(routes);
 }
 
 // async (T362 carry-forward): every show card now mounts its own ShowRotationRuleEditor, which

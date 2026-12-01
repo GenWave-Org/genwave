@@ -26,6 +26,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, jest } from "@jest/globals";
+import { installFetchMock, toResponse, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, act, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import type { useRouter } from "next/navigation";
@@ -137,41 +138,13 @@ function groupOf(
 // to intercept — an unexpected GET here would mean a verb regressed back to client-side fetching.
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function toResponse(spec: RouteResponseSpec): Response {
-  return {
-    ok: spec.status >= 200 && spec.status < 300,
-    status: spec.status,
-    json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-    headers: new Headers({ "content-type": "application/json" }),
-  } as unknown as Response;
-}
-
-function makeFetchMock(): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-
-    if (method === "POST" && url === "/api/media/eligibility") {
-      return toResponse({ status: 200, body: { affected: 2 } });
-    }
-    if (method === "POST" && /\/api\/gardener\/findings\/\d+\/dismiss/.test(url)) {
-      return toResponse({ status: 204 });
-    }
-    if (method === "PUT" && /\/api\/media\/\d+\/never-play/.test(url)) {
-      return toResponse({ status: 200, body: { neverPlay: true } });
-    }
-    if (method === "POST" && /\/api\/media\/\d+\/reenrich/.test(url)) {
-      return toResponse({ status: 202 });
-    }
-    throw new Error(`unexpected fetch call: ${method} ${url}`);
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
+function makeFetchMock(): FetchMock {
+  return installFetchMock([
+    { method: "POST", match: (u) => u.pathname === "/api/media/eligibility", respond: () => ({ status: 200, body: { affected: 2 } }) },
+    { method: "POST", match: (u) => /^\/api\/gardener\/findings\/\d+\/dismiss$/.test(u.pathname), respond: () => ({ status: 204 }) },
+    { method: "PUT", match: (u) => /^\/api\/media\/\d+\/never-play$/.test(u.pathname), respond: () => ({ status: 200, body: { neverPlay: true } }) },
+    { method: "POST", match: (u) => /^\/api\/media\/\d+\/reenrich$/.test(u.pathname), respond: () => ({ status: 202 }) },
+  ]);
 }
 
 function requestBody(mockFetch: jest.MockedFunction<typeof fetch>, callIndex: number): unknown {

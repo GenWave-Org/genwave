@@ -14,6 +14,7 @@
 // the classic Backstory/Style form and sends NO `soul` at all.
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
@@ -64,38 +65,11 @@ const REX: PersonaDto = {
 // Fetch mock — METHOD+URL dispatch, same idiom as personas-page.spec.tsx.
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function makeFetchMock(routes: Record<string, RouteResponseSpec>): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = (init?.method ?? "GET").toUpperCase();
-    const key = `${method} ${String(input)}`;
-    const spec = routes[key];
-    if (spec === undefined) {
-      // The VoiceControl's mount fetch — answered generically so every scenario doesn't have to
-      // re-declare it.
-      if (key === "GET /api/voices") {
-        return {
-          ok: true,
-          status: 200,
-          json: jest.fn<() => Promise<unknown>>().mockResolvedValue(["af_alloy", "af_heart"]),
-          headers: new Headers(),
-        } as unknown as Response;
-      }
-      throw new Error(`Unexpected fetch in this suite: ${key}`);
-    }
-    return {
-      ok: spec.status >= 200 && spec.status < 300,
-      status: spec.status,
-      json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-      headers: new Headers(),
-    } as unknown as Response;
+function makeFetchMock(routes: Record<string, RouteResponseSpec>): FetchMock {
+  return installRouteMap(routes, {
+    defaults: { "GET /api/voices": { status: 200, body: ["af_alloy", "af_heart"] } },
+    fallback: "throw",
   });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
 }
 
 function lastBodyFor(

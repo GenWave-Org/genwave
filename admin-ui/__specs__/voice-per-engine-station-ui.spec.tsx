@@ -3,6 +3,7 @@
 // and the booth log names the voice-missing and handoff-dropped rows in plain words.
 
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import { toResponse } from "./fetch-route-harness";
 import { render, screen, act } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import type { ReactElement } from "react";
@@ -74,7 +75,7 @@ describe("Feature: the booth log names voice-missing and handoff-dropped rows", 
   function installFetchMock(entries: unknown[]): void {
     const fn = jest.fn<typeof fetch>().mockImplementation((input) => {
       const body = String(input).includes("/api/personas") ? [] : { entries, nextBefore: null };
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+      return Promise.resolve(toResponse({ status: 200, body: body }));
     });
     global.fetch = fn as unknown as typeof fetch;
   }

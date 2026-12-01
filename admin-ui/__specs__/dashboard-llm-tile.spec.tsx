@@ -8,6 +8,7 @@
 // dashboard's LLM tile. The api half is Story125_LlmStatus.cs.
 
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import { toResponse } from "./fetch-route-harness";
 import { render, screen, act } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { DashboardView } from "../app/(authed)/dashboard/DashboardView";
@@ -64,12 +65,12 @@ function installFetchMock(initialStatus: unknown): {
   const fn = jest.fn<typeof fetch>().mockImplementation((input) => {
     const key = endpointKeyFor(String(input));
     if (key === "now") {
-      return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) } as Response);
+      return Promise.resolve(toResponse({ status: 503, body: {} }));
     }
     if (key === "history") {
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) } as Response);
+      return Promise.resolve(toResponse({ status: 200, body: [] }));
     }
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(state.status) } as Response);
+    return Promise.resolve(toResponse({ status: 200, body: state.status }));
   });
   global.fetch = fn as unknown as typeof fetch;
   return { fn, state };

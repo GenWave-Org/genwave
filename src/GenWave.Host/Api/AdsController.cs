@@ -303,9 +303,10 @@ public sealed class AdsController(
         if (sponsor.Paused)
             return Conflict(SponsorPausedProblem());
 
+        // No title → the station names it, the same way the worker names a generated spot (gh-#719).
         var title = request.Title?.Trim();
         if (string.IsNullOrEmpty(title))
-            return BadRequest(RequiredFieldProblem("title"));
+            title = AdSpotTitle.For(sponsor.Name);
 
         if (request.SpotSeconds is not { } spotSeconds || !AllowedSpotSeconds.Contains(spotSeconds))
             return BadRequest(SpotSecondsProblem());

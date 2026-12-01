@@ -7,6 +7,7 @@
 // behavior are T127's own browser acceptance (T92 precedent), not this file's job.
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
@@ -72,34 +73,12 @@ const PROFESSOR: PersonaDto = {
 // at least the default route below even when a test never touches the voice field.
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function routeKey(method: string, url: string): string {
-  return `${method.toUpperCase()} ${url}`;
-}
-
 const DEFAULT_ROUTES: Record<string, RouteResponseSpec> = {
   "GET /api/voices": { status: 200, body: [] },
 };
 
-function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec> = {}): jest.MockedFunction<typeof fetch> {
-  const allRoutes = { ...DEFAULT_ROUTES, ...routes };
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-    const spec = allRoutes[routeKey(method, url)] ?? { status: 200, body: {} };
-    return {
-      ok: spec.status >= 200 && spec.status < 300,
-      status: spec.status,
-      json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-      headers: new Headers(),
-    } as unknown as Response;
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
+function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec> = {}): FetchMock {
+  return installRouteMap(routes, { defaults: DEFAULT_ROUTES });
 }
 
 function renderRoster(overrides: Partial<PersonasClientProps> = {}): ReturnType<typeof render> {

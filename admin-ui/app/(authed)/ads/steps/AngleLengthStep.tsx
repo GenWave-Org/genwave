@@ -29,8 +29,8 @@ interface AngleLengthStepProps {
  * The Angle & length step (SPEC F171.6, F174.2; PLAN T448) — an existing brief's premise, or a
  * freshly typed angle, plus the spot's own length; "Next" is this step's own `POST /api/ads`,
  * which is what actually brings the spot into existence (every later step edits that same row).
- * The created spot's title is always `` `${sponsor.name} spot` `` (PLAN T451 ruling, SPEC F171.7)
- * — the same shape `AdSpotWorker.BuildTitle` gives every station-generated spot, so the booth log
+ * The POST sends no title: the API names the spot `"<sponsor name> spot"` (SPEC F171.7,
+ * `AdSpotTitle.For`, gh-#719), the same title every station-generated spot gets, so the booth log
  * names the sponsor no matter who made the spot; the angle itself rides in `brief`, never the
  * title. A typed angle can also be kept as a brief for next time (`saveAngleAsBrief`, default on)
  * — a second, best-effort `POST /api/ad-briefs` right after the spot's own create; a 409 there
@@ -122,7 +122,7 @@ export function AngleLengthStep({
   function createSpot(angleText: string): ReturnType<typeof createAdSpot> {
     return createAdSpot({
       sponsorId: sponsor.id,
-      title: `${sponsor.name} spot`,
+      title: null,
       brief: angleText,
       script: null,
       voicePlan: null,

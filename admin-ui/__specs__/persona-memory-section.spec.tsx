@@ -5,6 +5,7 @@
 // Drives the real PersonasClient with a fetch mock dispatched by "METHOD url".
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
@@ -65,28 +66,13 @@ const SCRIPT_TEXT = memoryRow({ id: 31, kind: "life", source: "extracted", text:
 
 const ALL_ROWS = [LORE_AUTHORED, LORE_PENDING, LORE_FORGOTTEN, EPISODE, LIFE, SCRIPT_TEXT];
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function makeFetchMock(routes: Record<string, RouteResponseSpec>): jest.MockedFunction<typeof fetch> {
-  const all: Record<string, RouteResponseSpec> = {
-    "GET /api/voices": { status: 200, body: [] },
-    "GET /api/personas/1/memory": { status: 200, body: ALL_ROWS },
-    ...routes,
-  };
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const spec = all[`${(init?.method ?? "GET").toUpperCase()} ${String(input)}`] ?? { status: 200, body: {} };
-    return {
-      ok: spec.status >= 200 && spec.status < 300,
-      status: spec.status,
-      json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-      headers: new Headers(),
-    } as unknown as Response;
+function makeFetchMock(routes: Record<string, RouteResponseSpec>): FetchMock {
+  return installRouteMap(routes, {
+    defaults: {
+      "GET /api/voices": { status: 200, body: [] },
+      "GET /api/personas/1/memory": { status: 200, body: ALL_ROWS },
+    },
   });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
 }
 
 function callsTo(mockFetch: jest.MockedFunction<typeof fetch>, method: string, url: string): [RequestInfo | URL, RequestInit?][] {
