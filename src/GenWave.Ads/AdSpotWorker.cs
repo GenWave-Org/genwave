@@ -364,13 +364,14 @@ public sealed class AdSpotWorker(
 
     /// <summary>SPEC F159.3's refresh half — retires every stale, non-owner ready spot
     /// <see cref="IAdSpotStore.ListReadyOlderThanAsync"/> finds (owner exemption already enforced at
-    /// the store, STORY-389 AC5) and flips its media row ineligible (PLAN T402 review block 3).</summary>
+    /// the store, STORY-389 AC5) and flips its media row ineligible (PLAN T402 review block 3) through the
+    /// shared <see cref="AdSpotRetirer"/> (gh-#767).</summary>
     async Task RetireStaleAsync(int refreshDays, CancellationToken ct)
     {
         var stale = await spotStore.ListReadyOlderThanAsync(TimeSpan.FromDays(refreshDays), ct);
         foreach (var spot in stale)
         {
-            var outcome = await spotStore.RetireAsync(spot.Id, spot.Version, ct);
+            var outcome = await new AdSpotRetirer(spotStore, catalogWriter, logger).RetireAsync(spot.Id, spot.Version, ct);
             if (outcome.Result != AdSpotWriteResult.Updated)
             {
                 // A concurrent operator retire/edit already moved this row — never this worker's to
@@ -378,11 +379,7 @@ public sealed class AdSpotWorker(
                 logger.LogInformation(
                     "Ad spot {Id} refresh-retire did not apply (result={Result}); leaving it for a later tick",
                     spot.Id, outcome.Result);
-                continue;
             }
-
-            if (spot.MediaId is { } mediaId)
-                await catalogWriter.SetEligibleAsync(mediaId, eligible: false, ct);
         }
     }
 
