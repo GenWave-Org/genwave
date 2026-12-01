@@ -909,23 +909,31 @@ sealed class AdSpotRepository(
     /// failed; <see cref="AdSpot.JobFailedKind"/> stays null for the whole lifetime of the job this
     /// stamps, only ever set again by a <see cref="ClearJobAsync"/> that fails it.
     /// </summary>
-    public async Task<AdSpotJobStampOutcome> StampJobAsync(long id, string kind, CancellationToken ct)
+    public async Task<AdSpotJobStampOutcome> StampJobAsync(
+        long id, string kind, IReadOnlyCollection<AdState>? allowedStates, CancellationToken ct)
     {
+        // gh-#726: the state check rides in the claim itself — one statement, no guard-then-stamp gap.
+        var states = (allowedStates ?? Enum.GetValues<AdState>()).Select(s => s.ToString().ToLowerInvariant()).ToArray();
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         var row = await conn.QuerySingleOrDefaultAsync<AdSpotRow>(new CommandDefinition(
             $"""
             update station.ad_spot
             set job_kind = @kind, job_started_at = now(), job_error = null, job_failed_kind = null
-            where id = @id and job_kind is null
+            where id = @id and job_kind is null and state::text = any(@states)
             returning {Columns}
             """,
-            new { id, kind }, cancellationToken: ct));
+            new { id, kind, states }, cancellationToken: ct));
         if (row is not null) return new AdSpotJobStampOutcome(AdSpotJobStampResult.Stamped, ToAdSpot(row));
 
-        var exists = await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
-            "select exists(select 1 from station.ad_spot where id = @id)", new { id }, cancellationToken: ct));
-        return new AdSpotJobStampOutcome(
-            exists ? AdSpotJobStampResult.Busy : AdSpotJobStampResult.NotFound, null);
+        var claimed = await conn.QuerySingleOrDefaultAsync<bool?>(new CommandDefinition(
+            "select job_kind is not null from station.ad_spot where id = @id", new { id }, cancellationToken: ct));
+        var result = claimed switch
+        {
+            null => AdSpotJobStampResult.NotFound,
+            true => AdSpotJobStampResult.Busy,
+            false => AdSpotJobStampResult.WrongState,
+        };
+        return new AdSpotJobStampOutcome(result, null);
     }
 
     /// <summary><see cref="IAdSpotStore.ClearJobAsync"/> (SPEC F174, F175; PLAN T432) — total by id,
@@ -944,6 +952,21 @@ sealed class AdSpotRepository(
     /// SAME statement nulls the column on its left.
     /// </para>
     /// </summary>
+    /// <summary><see cref="IAdSpotStore.ReleaseOrphanedJobsAsync"/> (gh-#726) — one statement; the same
+    /// pre-update <c>job_kind</c> read <see cref="ClearJobAsync"/> uses stamps <c>job_failed_kind</c>.</summary>
+    public async Task<int> ReleaseOrphanedJobsAsync(IReadOnlyCollection<long> liveIds, string error, CancellationToken ct)
+    {
+        var live = liveIds.ToArray();
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        return await conn.ExecuteAsync(new CommandDefinition(
+            """
+            update station.ad_spot
+            set job_kind = null, job_started_at = null, job_error = @error, job_failed_kind = job_kind
+            where job_kind is not null and not (id = any(@live))
+            """,
+            new { live, error }, cancellationToken: ct));
+    }
+
     public async Task<bool> ClearJobAsync(long id, string? error, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);

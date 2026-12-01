@@ -280,9 +280,14 @@ public sealed class AdRenderService(
                 ct,
                 stillLiveAsync: (mediaId, checkCt) => spotStore.IsReadyOnMediaAsync(spot.Id, mediaId, checkCt));
 
-            return result.Succeeded
-                ? new AdPromotionOutcome.Landed(result.MediaId)
-                : new AdPromotionOutcome.Failed($"promote: {result.FailureReason} — {result.FailureDetail}", FileMoved: true);
+            if (result.Succeeded)
+                return new AdPromotionOutcome.Landed(result.MediaId);
+
+            // gh-#726: the insert committed but the confirm threw or declined. Unless the spot did land
+            // ready after all (a confirm that committed and then threw), nothing owns the moved file —
+            // delete it so FileMoved: true means what it says. The ineligible row stays inert.
+            await DeleteUnlessLandedAsync(spot.Id, destination);
+            return new AdPromotionOutcome.Failed($"promote: {result.FailureReason} — {result.FailureDetail}", FileMoved: true);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -304,6 +309,29 @@ public sealed class AdRenderService(
 
             return new AdPromotionOutcome.Failed($"promote: unexpected {ex.GetType().Name}", FileMoved: moved);
         }
+    }
+
+    /// <summary>gh-#726 — deletes a promoted file whose confirm failed, unless a fresh read says the spot
+    /// is ready (then the file is its audio). A read that throws keeps the file: a stray file is
+    /// harmless, a ready spot with no audio is not.</summary>
+    async Task DeleteUnlessLandedAsync(long spotId, string path)
+    {
+        try
+        {
+            var fresh = await spotStore.GetByIdAsync(spotId, CancellationToken.None);
+            if (fresh is { State: AdState.Ready })
+            {
+                logger.LogWarning("Ad spot {Id} promotion reported a failed confirm but the spot is ready — keeping its file", spotId);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Ad spot {Id} promotion could not re-read the spot — keeping the moved file", spotId);
+            return;
+        }
+
+        DeleteIfExists(path);
     }
 
     static void DeleteIfExists(string path)

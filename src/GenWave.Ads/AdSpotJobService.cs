@@ -31,12 +31,12 @@ using GenWave.Tts;
 /// </para>
 ///
 /// <para>
-/// <b>A process restart orphans a stamped row (stated limitation, PLAN T441 ruling).</b> This queue
-/// lives in memory only — every <see cref="ConcurrentDictionary{TKey,TValue}"/> entry and every queued
-/// <see cref="Channel{T}"/> item is gone the instant the process exits, but a row's own
-/// <c>job_kind</c>/<c>job_started_at</c> stamp is a database write that survives. This task does not
-/// solve that gap: an operator's own <c>DELETE /api/ads/{id}/job</c> is the recovery path (it clears
-/// the stamp unconditionally, whether or not this process still remembers the job at all).
+/// <b>A process restart orphans a stamped row — released at start (gh-#726).</b> This queue lives in
+/// memory only, but a row's <c>job_kind</c>/<c>job_started_at</c> stamp is a database write that
+/// survives. <see cref="ExecuteAsync"/> first releases every stamp this process holds no token for,
+/// recording <see cref="RestartedError"/> as the job's failure, so the UI shows it failed instead of
+/// running forever. A release that throws is logged and the queue starts anyway;
+/// <c>DELETE /api/ads/{id}/job</c> stays the manual remedy.
 /// </para>
 ///
 /// <para>
@@ -156,13 +156,15 @@ public sealed class AdSpotJobService : BackgroundService
     /// </summary>
     public async Task<AdSpotJobEnqueueResult> TryEnqueueAsync(long spotId, string kind, CancellationToken ct)
     {
-        var stamped = await spotStore.StampJobAsync(spotId, kind, ct);
+        var stamped = await spotStore.StampJobAsync(spotId, kind, AllowedStatesFor(kind), ct);
         switch (stamped.Result)
         {
             case AdSpotJobStampResult.Busy:
                 return AdSpotJobEnqueueResult.Busy;
             case AdSpotJobStampResult.NotFound:
                 return AdSpotJobEnqueueResult.NotFound;
+            case AdSpotJobStampResult.WrongState:
+                return AdSpotJobEnqueueResult.WrongState;
         }
 
         var ownCts = new CancellationTokenSource();
@@ -224,9 +226,40 @@ public sealed class AdSpotJobService : BackgroundService
     /// </summary>
     public bool IsWaitingForStation(long spotId) => Interlocked.Read(ref waitingSpotId) == spotId;
 
+    /// <summary>The <c>job_error</c> a claim left by a previous process is released with (gh-#726).</summary>
+    internal const string RestartedError = "the station restarted before this job finished";
+
+    static readonly AdState[] WriteStates = [AdState.Draft];
+    static readonly AdState[] PreviewStates = [AdState.Draft, AdState.Approved];
+
+    /// <summary>gh-#726 — the states each job kind may be claimed in, checked in the claim's own SQL
+    /// (the controller's earlier check is only the friendly answer; this one closes the race). An
+    /// unknown kind is not filtered here: <see cref="RunOneAsync"/> fails it with its own error.</summary>
+    internal static IReadOnlyCollection<AdState>? AllowedStatesFor(string kind) => kind switch
+    {
+        "write" => WriteStates,
+        "preview" => PreviewStates,
+        _ => null,
+    };
+
+    async Task ReleaseOrphanedJobsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var released = await spotStore.ReleaseOrphanedJobsAsync(jobTokens.Keys.ToArray(), RestartedError, ct);
+            if (released > 0)
+                logger.LogInformation("Ad spot job service released {Count} job(s) left by a previous run", released);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Ad spot job service could not release jobs left by a previous run");
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("Ad spot job service started: queue capacity {Capacity}", jobQueueCapacity);
+        await ReleaseOrphanedJobsAsync(stoppingToken);
 
         try
         {

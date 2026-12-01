@@ -16,4 +16,8 @@ public enum AdSpotJobStampResult
 
     /// <summary>No row exists with the given id.</summary>
     NotFound,
+
+    /// <summary>gh-#726 — the row exists and is unclaimed, but its state is not one the job kind
+    /// allows (e.g. a write on a spot approved a moment ago). Nothing was stamped.</summary>
+    WrongState,
 }

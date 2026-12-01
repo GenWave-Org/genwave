@@ -103,8 +103,8 @@ namespace GenWave.Host.Api;
 /// <para>
 /// <b>The write job (SPEC F174.2, F174.3; STORY-422, STORY-423; PLAN T441).</b>
 /// <c>POST /api/ads/{id}/write</c> requires the row to be <see cref="AdState.Draft"/> — checked HERE,
-/// not by <see cref="AdSpotJobService.TryEnqueueAsync"/> itself, which stamps a job for a row in ANY
-/// state (its own guard is only "no job already claims this row") — an unknown id is 404, a non-draft
+/// and again inside the claim's own SQL (gh-#726), so a racing approve/retire between the two can
+/// never get a write stamped — an unknown id is 404, a non-draft
 /// row is 409 <c>ad_write_not_draft</c>, an already-claimed row is 409 <c>ad_job_busy</c>, and a
 /// station-wide queue already at <see cref="AdsOptions.JobQueueCapacity"/> is 429
 /// <c>ad_job_queue_full</c>. A successful enqueue answers 202 with the row's fresh <c>job</c> object —
@@ -112,7 +112,7 @@ namespace GenWave.Host.Api;
 /// <c>DELETE /api/ads/{id}/job</c> cancels whatever is queued or running for that id and clears the
 /// stamp, idempotently — a row with no active job still answers 204 (<see cref="AdSpotJobService.CancelAsync"/>'s
 /// own contract). <b>A process restart orphans a stamped row</b> (<see cref="AdSpotJobService"/>'s own
-/// remarks state this in full) — this task leaves that gap to an operator's own <c>DELETE …/job</c>.
+/// remarks state this in full) — the job runner releases such stamps at start (gh-#726).
 /// </para>
 ///
 /// <para>
@@ -636,8 +636,7 @@ public sealed class AdsController(
     /// POST /api/ads/{id}/write (SPEC F174.2, F174.3; STORY-422 AC1-AC3/AC7, STORY-423 AC1/AC3; PLAN
     /// T441) — queues an <see cref="AdScriptWriter"/> pass against the row's current
     /// <see cref="AdSpot.Brief"/> and sponsor. Legal only against <see cref="AdState.Draft"/> (409
-    /// <c>ad_write_not_draft</c> otherwise — this controller's own check, see the class remarks: the
-    /// store's own <see cref="AdSpotJobService.TryEnqueueAsync"/> guard is state-agnostic). An unknown
+    /// <c>ad_write_not_draft</c> otherwise — checked here and again in the claim itself, gh-#726). An unknown
     /// id is 404; an already-claimed row is 409 <c>ad_job_busy</c>; a full station-wide queue is 429
     /// <c>ad_job_queue_full</c>. A successful enqueue answers 202 with the row's fresh state (a fresh
     /// read, since <see cref="AdSpotJobService.TryEnqueueAsync"/> already stamped it) — the write itself
@@ -653,7 +652,7 @@ public sealed class AdsController(
             return Conflict(WriteNotDraftProblem());
 
         var enqueueResult = await jobService.TryEnqueueAsync(id, "write", ct);
-        return await MapEnqueueResultAsync(id, enqueueResult, ct);
+        return await MapEnqueueResultAsync(id, enqueueResult, WriteNotDraftProblem, ct);
     }
 
     // -----------------------------------------------------------------------
@@ -705,7 +704,7 @@ public sealed class AdsController(
             return Conflict(PreviewNotEditableProblem());
 
         var enqueueResult = await jobService.TryEnqueueAsync(id, "preview", ct);
-        return await MapEnqueueResultAsync(id, enqueueResult, ct);
+        return await MapEnqueueResultAsync(id, enqueueResult, PreviewNotEditableProblem, ct);
     }
 
     // -----------------------------------------------------------------------
@@ -778,12 +777,17 @@ public sealed class AdsController(
     /// enqueue-outcome mapping, never a second hand-kept copy): <c>Busy</c> → 409
     /// <c>ad_job_busy</c>, <c>QueueFull</c> → 429 <c>ad_job_queue_full</c>, <c>NotFound</c> → 404,
     /// <c>Accepted</c> → 202 with a fresh read of the row (<see cref="AdSpotJobService.TryEnqueueAsync"/>
-    /// already stamped it by the time this reads it back).
+    /// already stamped it by the time this reads it back). <c>WrongState</c> (gh-#726: the row left
+    /// the job's states between the caller's read and the claim) → 409 with
+    /// <paramref name="wrongStateProblem"/>, the same answer the caller's own state check gives.
     /// </summary>
-    async Task<IActionResult> MapEnqueueResultAsync(long id, AdSpotJobEnqueueResult enqueueResult, CancellationToken ct)
+    async Task<IActionResult> MapEnqueueResultAsync(
+        long id, AdSpotJobEnqueueResult enqueueResult, Func<ProblemDetails> wrongStateProblem, CancellationToken ct)
     {
         switch (enqueueResult)
         {
+            case AdSpotJobEnqueueResult.WrongState:
+                return Conflict(wrongStateProblem());
             case AdSpotJobEnqueueResult.Busy:
                 return Conflict(JobBusyProblem());
             case AdSpotJobEnqueueResult.QueueFull:

@@ -62,8 +62,14 @@ public sealed class FakeAdSpotStore : IAdSpotStore
     public Task<AdSpot> CreateAsync(NewAdSpot spot, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdRenderService.");
 
+    /// <summary>gh-#726 — what a promotion's post-failure re-read sees; null by default (not ready).
+    /// <see cref="GetByIdThrows"/> makes the read throw instead.</summary>
+    public AdSpot? SpotOnReRead { get; set; }
+
+    public Exception? GetByIdThrows { get; set; }
+
     public Task<AdSpot?> GetByIdAsync(long id, CancellationToken ct) =>
-        throw new NotSupportedException("Not used by AdRenderService.");
+        GetByIdThrows is { } ex ? Task.FromException<AdSpot?>(ex) : Task.FromResult(SpotOnReRead);
 
     public Task<AdSpotTransitionOutcome> UpdateAsync(long id, AdSpotEdit edit, string expectedVersion, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdRenderService.");
@@ -108,8 +114,12 @@ public sealed class FakeAdSpotStore : IAdSpotStore
         IReadOnlyList<long> recentMediaIds, int window, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdRenderService.");
 
-    public Task<AdSpotJobStampOutcome> StampJobAsync(long id, string kind, CancellationToken ct) =>
+    public Task<AdSpotJobStampOutcome> StampJobAsync(
+        long id, string kind, IReadOnlyCollection<AdState>? allowedStates, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdRenderService.");
+
+    public Task<int> ReleaseOrphanedJobsAsync(IReadOnlyCollection<long> liveIds, string error, CancellationToken ct) =>
+        Task.FromResult(0);
 
     public Task<bool> ClearJobAsync(long id, string? error, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdRenderService.");
