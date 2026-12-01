@@ -16,6 +16,7 @@
 // one never exercises.
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
@@ -72,41 +73,16 @@ const WARM_GRINS_PACK = {
 // Fetch mock — METHOD+URL dispatch, same idiom as personas-card-editor.spec.tsx.
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function makeFetchMock(routes: Record<string, RouteResponseSpec>): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = (init?.method ?? "GET").toUpperCase();
-    const key = `${method} ${String(input)}`;
-    const spec = routes[key];
-    if (spec === undefined) {
-      // VoiceControl's own mount fetch and the avatar-packs picker/toolbar's own mount fetch —
-      // answered generically so a scenario that doesn't care about either doesn't have to declare
-      // it every time (mirrors personas-card-editor.spec.tsx's own GET /api/voices default).
-      if (key === "GET /api/voices") {
-        return jsonResponse(200, ["af_alloy", "af_heart"]);
-      }
-      if (key === "GET /api/avatar-packs") {
-        return jsonResponse(200, []);
-      }
-      throw new Error(`Unexpected fetch in this suite: ${key}`);
-    }
-    return jsonResponse(spec.status, spec.body ?? {});
+// VoiceControl's and the avatar-packs picker's own mount fetches are answered generically, so a
+// scenario that doesn't care about either needn't declare them; anything else unknown throws.
+function makeFetchMock(routes: Record<string, RouteResponseSpec>): FetchMock {
+  return installRouteMap(routes, {
+    defaults: {
+      "GET /api/voices": { status: 200, body: ["af_alloy", "af_heart"] },
+      "GET /api/avatar-packs": { status: 200, body: [] },
+    },
+    fallback: "throw",
   });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
-}
-
-function jsonResponse(status: number, body: unknown): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    json: jest.fn<() => Promise<unknown>>().mockResolvedValue(body),
-    headers: new Headers(),
-  } as unknown as Response;
 }
 
 function callsTo(mockFetch: jest.MockedFunction<typeof fetch>, method: string, urlSubstring: string): unknown[] {

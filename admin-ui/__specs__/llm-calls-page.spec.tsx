@@ -10,6 +10,7 @@
 // client state) — mirrors responsive-a11y.spec.tsx's own CatalogTabs coverage.
 
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import { toResponse } from "./fetch-route-harness";
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { LlmCallsView } from "../app/(authed)/booth-log/LlmCallsView";
@@ -83,11 +84,7 @@ function installFetchMock(initial: MockResult) {
     if (result.kind === "network-error") {
       return Promise.reject(new Error("network error"));
     }
-    return Promise.resolve({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve(result.body),
-    } as Response);
+    return Promise.resolve(toResponse({ status: 200, body: result.body }));
   });
   global.fetch = fn as unknown as typeof fetch;
   return { fn, state };

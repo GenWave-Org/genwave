@@ -19,6 +19,7 @@
 // review findings directly (an unreachable roster, a rejected assignment, a failed follow-up GET).
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, routeKey, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
@@ -110,45 +111,17 @@ const TWO_ROW_MUSIC_RUN_WEEK: ScheduleWeekDto = {
 // shows the identical copy the non-ok branch does (STORY-313 P3).
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
 type RouteOutcome = RouteResponseSpec | { throws: true };
-
-function jsonResponse(spec: RouteResponseSpec): Response {
-  return {
-    ok: spec.status >= 200 && spec.status < 300,
-    status: spec.status,
-    json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-    headers: new Headers(),
-  } as unknown as Response;
-}
-
-function routeKey(method: string, url: string): string {
-  return `${method} ${url}`;
-}
 
 /** Every route this suite needs is a single fixed outcome — nothing here mutates server state
  * between calls, so a plain lookup table (never a queue) is enough; each test wires exactly the
  * routes its own flow reaches. Any OTHER fetch throws loudly rather than silently 404ing — the P1
  * sad-path scenario relies on this to prove a disabled Assign never even reaches the network. */
-function makeRouteFetchMock(routes: Record<string, RouteOutcome>): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-    const outcome = routes[routeKey(method, url)];
-    if (outcome === undefined) {
-      throw new Error(`Unexpected fetch in this suite: ${method} ${url}`);
-    }
-    if ("throws" in outcome) {
-      throw new Error("Simulated network error");
-    }
-    return jsonResponse(outcome);
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
+function makeRouteFetchMock(routes: Record<string, RouteOutcome>): FetchMock {
+  const specs = Object.fromEntries(
+    Object.entries(routes).map(([key, outcome]) => [key, "throws" in outcome ? { status: 0, throws: true as const } : outcome])
+  );
+  return installRouteMap(specs, { fallback: "throw" });
 }
 
 /** The most recent call's own JSON body for a given method+URL — throws if that route was never

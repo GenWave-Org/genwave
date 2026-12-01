@@ -23,6 +23,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import { installFetchMock, type RouteHandler } from "./fetch-route-harness";
 import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import type { useRouter } from "next/navigation";
@@ -142,40 +143,6 @@ const READY_SPOTS_FIXTURE: AdSpotDto[] = [
 // Fetch mock — a small route table (method + pathname predicate → response), mirroring
 // `ads-page.spec.tsx`'s own `installFetchMock`.
 // ---------------------------------------------------------------------------
-
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-interface RouteHandler {
-  method: string;
-  match: (url: URL) => boolean;
-  respond: (url: URL) => RouteResponseSpec;
-}
-
-function toResponse(spec: RouteResponseSpec): Response {
-  return {
-    ok: spec.status >= 200 && spec.status < 300,
-    status: spec.status,
-    json: jest.fn<() => Promise<unknown>>().mockResolvedValue(spec.body ?? {}),
-    headers: new Headers({ "content-type": "application/json" }),
-  } as unknown as Response;
-}
-
-function installFetchMock(handlers: RouteHandler[]): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = new URL(String(input), "http://localhost");
-    const handler = handlers.find((h) => h.method === method && h.match(url));
-    if (handler === undefined) {
-      throw new Error(`unexpected fetch call: ${method} ${url.pathname}${url.search}`);
-    }
-    return toResponse(handler.respond(url));
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
-}
 
 /** `GET /api/sponsors` — the three-sponsor fixture by default; every test needs this route since
  * `page.tsx` fetches it on every render, tab or not. A caller may hand an override body (an empty

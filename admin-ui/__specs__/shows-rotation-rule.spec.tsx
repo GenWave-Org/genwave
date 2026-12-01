@@ -10,6 +10,7 @@
 // Story373_InstallAndTuneDeepCuts.cs's own header.
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { installRouteMap, type FetchMock, type RouteResponseSpec } from "./fetch-route-harness";
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { Toaster } from "@/components/ui/toast";
@@ -23,34 +24,8 @@ import type { ShowRotationRuleEditorProps } from "../app/(authed)/shows/ShowRota
 // undefined-shaped value into an assertion that isn't looking for it.
 // ---------------------------------------------------------------------------
 
-interface RouteResponseSpec {
-  status: number;
-  body?: unknown;
-}
-
-function routeKey(method: string, url: string): string {
-  return `${method.toUpperCase()} ${url}`;
-}
-
-function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec>): jest.MockedFunction<typeof fetch> {
-  const fn = jest.fn<typeof fetch>().mockImplementation(async (input, init) => {
-    const method = init?.method ?? "GET";
-    const url = String(input);
-    const spec = routes[routeKey(method, url)] ?? { status: 200, body: {} };
-    // spec.body === undefined (the property OMITTED) means "no opinion, default to {}"; an
-    // EXPLICIT null (SPEC F152.5's own last-airing "never aired yet" shape) must survive verbatim
-    // — `spec.body ?? {}` would silently coalesce that null to {}, which is exactly the bug this
-    // guard exists to avoid (found the hard way: it masked the "no last airing" scenario below).
-    const body = spec.body === undefined ? {} : spec.body;
-    return {
-      ok: spec.status >= 200 && spec.status < 300,
-      status: spec.status,
-      json: jest.fn<() => Promise<unknown>>().mockResolvedValue(body),
-      headers: new Headers(),
-    } as unknown as Response;
-  });
-  global.fetch = fn as unknown as typeof fetch;
-  return fn;
+function makeDispatchFetchMock(routes: Record<string, RouteResponseSpec>): FetchMock {
+  return installRouteMap(routes);
 }
 
 function findCall(
