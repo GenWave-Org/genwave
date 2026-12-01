@@ -16,11 +16,8 @@ sealed class SpeakerResolution(ISpeakerSnapshotSource source)
     SpeakerSnapshot? station;
     readonly Dictionary<long, SpeakerSnapshot> personas = [];
 
-    public async Task<SpeakerSnapshot> StationAsync(StationIdentity identity, CancellationToken ct)
-    {
-        if (station is null) station = await source.ForStationAsync(identity, ct);
-        return station;
-    }
+    public async Task<SpeakerSnapshot> StationAsync(StationIdentity identity, CancellationToken ct) =>
+        station ??= await source.ForStationAsync(identity, ct);
 
     public async Task<SpeakerSnapshot> PersonaAsync(long personaId, CancellationToken ct)
     {
@@ -30,4 +27,11 @@ sealed class SpeakerResolution(ISpeakerSnapshotSource source)
         personas[personaId] = resolved;
         return resolved;
     }
+
+    /// <summary>
+    /// The one place a snapshot is aligned to the voice its request is stamped with (ruling 9, gh-#819): the
+    /// snapshot follows the voice, never the reverse. Returns the same instance when they already agree.
+    /// </summary>
+    public static SpeakerSnapshot AlignTo(SpeakerSnapshot snapshot, string voice) =>
+        string.Equals(snapshot.Voice, voice, StringComparison.Ordinal) ? snapshot : snapshot with { Voice = voice };
 }

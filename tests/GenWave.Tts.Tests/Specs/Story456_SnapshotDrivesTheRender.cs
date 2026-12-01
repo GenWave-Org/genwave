@@ -45,70 +45,44 @@ public static class FeatureSnapshotDrivesTheRender
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
-    public sealed class ScenarioARequestWithASnapshot : IAsyncLifetime
+    public sealed class ScenarioARequestWithASnapshot : SegmentSourceFixture
     {
         // Given: Speaker pace 1.2 and one pronunciation rule
-        readonly string cacheRoot = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        readonly FakeTtsSynthesizer synth = new();
 
-        public async Task InitializeAsync()
+        public override async Task InitializeAsync()
         {
-            var opts = new TestOptionsMonitor<TtsOptions>(new TtsOptions { CacheRoot = cacheRoot, Format = "wav" });
-            var source = new TtsSegmentSource(
-                new FakeSegmentCopyWriter("Nguyen is coming up next."), synth, new FakeLoudnessAnalyzer(), new FakeCueAnalyzer(),
-                NoCorrections.Provider(), NoCorrections.PersonaCache(), NoCorrections.PronunciationProvider(),
-                NoCorrections.PersonaPronunciationCache(), NoCorrections.PersonaPaceCache(), opts, NullLogger<TtsSegmentSource>.Instance, TestActiveEngine.Named("kokoro"));
+            var source = Source(copyText: "Nguyen is coming up next.");
             var snapshot = Snapshot(voice: "af_heart", pace: 1.2, contentHash: "hash-a");
             var request = StationIdRequest() with { Speaker = snapshot };
 
             await source.RenderAsync(request, CancellationToken.None);
         }
 
-        public Task DisposeAsync()
-        {
-            if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, recursive: true);
-            if (Directory.Exists(synth.OutputDirectory)) Directory.Delete(synth.OutputDirectory, recursive: true);
-            return Task.CompletedTask;
-        }
-
         /// <summary>AC2 — the synthesizer received 1.2</summary>
         [Fact]
-        public void SendsTheSnapshotPace() => Assert.Equal(1.2, synth.LastContext?.Pace);
+        public void SendsTheSnapshotPace() => Assert.Equal(1.2, Synth.LastContext?.Pace);
 
         /// <summary>AC2 — the rule rode on the context</summary>
         [Fact]
-        public void AppliesTheSnapshotRule() => Assert.Contains(synth.LastContext?.Rules ?? [], r => r.Word == "Nguyen");
+        public void AppliesTheSnapshotRule() => Assert.Contains(Synth.LastContext?.Rules ?? [], r => r.Word == "Nguyen");
     }
 
-    public sealed class ScenarioARequestWithASnapshotAndThrowingCaches : IAsyncLifetime
+    public sealed class ScenarioARequestWithASnapshotAndThrowingCaches : SegmentSourceFixture
     {
         // Given: ambient caches throw on refresh
-        readonly string cacheRoot = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        readonly FakeTtsSynthesizer synth = new();
         MediaItem? result;
 
-        public async Task InitializeAsync()
+        public override async Task InitializeAsync()
         {
             var throwingAccessor = new FakeActivePersonaAccessor { ThrowOnResolve = new InvalidOperationException("card store down") };
             var personaCorrections = new ActivePersonaCorrectionsCache(throwingAccessor, TimeProvider.System);
             var personaPronunciations = new ActivePersonaPronunciationRulesCache(throwingAccessor, TimeProvider.System);
             var personaPace = new ActivePersonaPaceCache(throwingAccessor, TimeProvider.System, NullLogger<ActivePersonaPaceCache>.Instance);
-            var opts = new TestOptionsMonitor<TtsOptions>(new TtsOptions { CacheRoot = cacheRoot, Format = "wav" });
-            var source = new TtsSegmentSource(
-                new FakeSegmentCopyWriter("Coming up next."), synth, new FakeLoudnessAnalyzer(), new FakeCueAnalyzer(),
-                NoCorrections.Provider(), personaCorrections, NoCorrections.PronunciationProvider(),
-                personaPronunciations, personaPace, opts, NullLogger<TtsSegmentSource>.Instance, TestActiveEngine.Named("kokoro"));
+            var source = Source(personaCorrections: personaCorrections, personaPronunciations: personaPronunciations, personaPace: personaPace);
             var snapshot = Snapshot(voice: "af_heart", pace: 1.0, contentHash: "hash-a");
             var request = StationIdRequest() with { Speaker = snapshot };
 
             result = await source.RenderAsync(request, CancellationToken.None);
-        }
-
-        public Task DisposeAsync()
-        {
-            if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, recursive: true);
-            if (Directory.Exists(synth.OutputDirectory)) Directory.Delete(synth.OutputDirectory, recursive: true);
-            return Task.CompletedTask;
         }
 
         /// <summary>AC3 — the snapshot bypasses the caches</summary>
@@ -162,19 +136,13 @@ public static class FeatureSnapshotDrivesTheRender
         public void AppliesThePlannedCorrection() => Assert.Equal("now playing, maa-cloud.", inner.LastText);
     }
 
-    public sealed class ScenarioTwoSnapshotsSameText : IAsyncLifetime
+    public sealed class ScenarioTwoSnapshotsSameText : SegmentSourceFixture
     {
         // Given: identical text, ContentHash differs
-        readonly string cacheRoot = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        readonly FakeTtsSynthesizer synth = new();
 
-        public async Task InitializeAsync()
+        public override async Task InitializeAsync()
         {
-            var opts = new TestOptionsMonitor<TtsOptions>(new TtsOptions { CacheRoot = cacheRoot, Format = "wav" });
-            var source = new TtsSegmentSource(
-                new FakeSegmentCopyWriter("Coming up next."), synth, new FakeLoudnessAnalyzer(), new FakeCueAnalyzer(),
-                NoCorrections.Provider(), NoCorrections.PersonaCache(), NoCorrections.PronunciationProvider(),
-                NoCorrections.PersonaPronunciationCache(), NoCorrections.PersonaPaceCache(), opts, NullLogger<TtsSegmentSource>.Instance, TestActiveEngine.Named("kokoro"));
+            var source = Source();
 
             await source.RenderAsync(
                 StationIdRequest() with { Speaker = Snapshot(voice: "af_heart", pace: 1.0, contentHash: "hash-a") }, CancellationToken.None);
@@ -182,74 +150,41 @@ public static class FeatureSnapshotDrivesTheRender
                 StationIdRequest() with { Speaker = Snapshot(voice: "af_heart", pace: 1.0, contentHash: "hash-b") }, CancellationToken.None);
         }
 
-        public Task DisposeAsync()
-        {
-            if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, recursive: true);
-            if (Directory.Exists(synth.OutputDirectory)) Directory.Delete(synth.OutputDirectory, recursive: true);
-            return Task.CompletedTask;
-        }
-
         /// <summary>AC4 — the cache key carries the snapshot</summary>
         [Fact]
-        public void SynthesizesTwice() => Assert.Equal(2, synth.CallCount);
+        public void SynthesizesTwice() => Assert.Equal(2, Synth.CallCount);
     }
 
-    public sealed class ScenarioARequestWithoutASnapshot : IAsyncLifetime
+    public sealed class ScenarioARequestWithoutASnapshot : SegmentSourceFixture
     {
         // Given: Speaker null, ambient caches at pace 0.9
-        readonly string cacheRoot = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        readonly FakeTtsSynthesizer synth = new();
 
-        public async Task InitializeAsync()
+        public override async Task InitializeAsync()
         {
             var accessor = new FakeActivePersonaAccessor { Card = CardWithPace(0.9) };
             var personaPace = new ActivePersonaPaceCache(accessor, TimeProvider.System, NullLogger<ActivePersonaPaceCache>.Instance);
-            var opts = new TestOptionsMonitor<TtsOptions>(new TtsOptions { CacheRoot = cacheRoot, Format = "wav" });
-            var source = new TtsSegmentSource(
-                new FakeSegmentCopyWriter("Coming up next."), synth, new FakeLoudnessAnalyzer(), new FakeCueAnalyzer(),
-                NoCorrections.Provider(), NoCorrections.PersonaCache(), NoCorrections.PronunciationProvider(),
-                NoCorrections.PersonaPronunciationCache(), personaPace, opts, NullLogger<TtsSegmentSource>.Instance, TestActiveEngine.Named("kokoro"));
+            var source = Source(personaPace: personaPace);
 
             await source.RenderAsync(StationIdRequest(), CancellationToken.None);
         }
 
-        public Task DisposeAsync()
-        {
-            if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, recursive: true);
-            if (Directory.Exists(synth.OutputDirectory)) Directory.Delete(synth.OutputDirectory, recursive: true);
-            return Task.CompletedTask;
-        }
-
         /// <summary>AC5 — today's path unchanged</summary>
         [Fact]
-        public void SendsTheAmbientPace() => Assert.Equal(0.9, synth.LastContext?.Pace);
+        public void SendsTheAmbientPace() => Assert.Equal(0.9, Synth.LastContext?.Pace);
     }
 
-    public sealed class ScenarioASnapshotVoiceDisagreesWithTheRequestVoice : IAsyncLifetime
+    public sealed class ScenarioASnapshotVoiceDisagreesWithTheRequestVoice : SegmentSourceFixture
     {
         // Given: a snapshot whose Voice does not match the request's own Voice (a caller bug, not
         // a render failure — see ResolveFromSnapshot's own remarks).
-        readonly string cacheRoot = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        readonly FakeTtsSynthesizer synth = new();
         readonly CapturingLogger<TtsSegmentSource> logger = new();
 
-        public async Task InitializeAsync()
+        public override async Task InitializeAsync()
         {
-            var opts = new TestOptionsMonitor<TtsOptions>(new TtsOptions { CacheRoot = cacheRoot, Format = "wav" });
-            var source = new TtsSegmentSource(
-                new FakeSegmentCopyWriter("Coming up next."), synth, new FakeLoudnessAnalyzer(), new FakeCueAnalyzer(),
-                NoCorrections.Provider(), NoCorrections.PersonaCache(), NoCorrections.PronunciationProvider(),
-                NoCorrections.PersonaPronunciationCache(), NoCorrections.PersonaPaceCache(), opts, logger, TestActiveEngine.Named("kokoro"));
+            var source = Source(logger: logger);
             var snapshot = Snapshot(voice: "bf_emma", pace: 1.0, contentHash: "hash-a");
 
             await source.RenderAsync(StationIdRequest() with { Speaker = snapshot }, CancellationToken.None);
-        }
-
-        public Task DisposeAsync()
-        {
-            if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, recursive: true);
-            if (Directory.Exists(synth.OutputDirectory)) Directory.Delete(synth.OutputDirectory, recursive: true);
-            return Task.CompletedTask;
         }
 
         /// <summary>A mismatch logs exactly one WARN, naming the snapshot's voice.</summary>

@@ -67,7 +67,7 @@ public sealed partial class BreakPlanner
     // ResolveAnnouncementVoiceAsync's installed-voice check): the caller's already-resolved `voice`
     // is authoritative and the snapshot is aligned to it, never the reverse. identity.Voice is itself
     // resolved for the active engine on every read (IVoiceResolver, SPEC F219.8), so a Tts:Engine
-    // switch reaches the next break. Returning `snapshot with { Voice = voice }` creates a new
+    // switch reaches the next break. Aligning (SpeakerResolution.AlignTo) creates a new
     // instance rather than the memoized one, which is fine — the memo's own StationAsync call still
     // only fires once per plan; the aligned copy keeps VoiceMissing (SPEC F219.9), and its stale
     // ContentHash voice term is harmless, since TtsRenderKey.ComputeSnapshotHash folds the request's
@@ -82,7 +82,7 @@ public sealed partial class BreakPlanner
 
         var snapshot = await speakers.StationAsync(identity, ct);
 
-        var aligned = string.Equals(snapshot.Voice, voice, StringComparison.Ordinal) ? snapshot : snapshot with { Voice = voice };
+        var aligned = SpeakerResolution.AlignTo(snapshot, voice);
 
         // A caller voice that is not the station fallback (an installed announcement voice) is a voice this
         // talk HAS: only the station's own missing voice drops it.
@@ -114,7 +114,7 @@ public sealed partial class BreakPlanner
 
         var snapshot = await speakers.PersonaAsync(id, ct);
         var voice = snapshot is { VoiceMissing: false, VoiceOverridesRow: true } && snapshot.PersonaId == id ? snapshot.Voice : rowVoice;
-        return (string.Equals(snapshot.Voice, voice, StringComparison.Ordinal) ? snapshot : snapshot with { Voice = voice }, voice);
+        return (SpeakerResolution.AlignTo(snapshot, voice), voice);
     }
 
     // Verbatim copy of Orchestrator.ClaimAnnouncementsAsync (SPEC F144.1): a claim fault degrades to

@@ -10,7 +10,7 @@
 // The cache-hit/rename-rekeys facts below pin what THIS layer is responsible for: producing
 // IDENTICAL text-determining SegmentRequest fields (ShowName/StationName/Voice) across repeat drains
 // for the same show, and DIFFERENT ones after a rename — the actual hash/forever-cache mechanics
-// (TtsSegmentSource.ComputeHash) are a GenWave.Tts concern this project has no ProjectReference to and
+// (TtsRenderKey.ComputeAmbientHash) are a GenWave.Tts concern this project has no ProjectReference to and
 // so cannot assert on directly; "same fields ⇒ same hash ⇒ cache hit" holds by construction.
 
 namespace GenWave.Orchestration.Tests.Specs;
@@ -144,7 +144,7 @@ public static class FeatureShowIdentDrain
             var second = chain.Tts.Requests.Last(r => r.Kind == SegmentKind.StationId);
 
             // Then the render is a forever-cache hit keyed on the rendered text (F110.3's own
-            // precedent, TtsSegmentSource.ComputeHash): the Orchestrator's own responsibility is
+            // precedent, TtsRenderKey.ComputeAmbientHash): the Orchestrator's own responsibility is
             // producing IDENTICAL text-determining fields on both drains, which is what makes that
             // hash — and so the cache hit — identical by construction.
             Assert.Equal(first.ShowName, second.ShowName);
