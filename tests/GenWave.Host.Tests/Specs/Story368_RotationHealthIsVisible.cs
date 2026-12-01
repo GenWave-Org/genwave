@@ -221,7 +221,7 @@ public sealed class RotationHealthArc : IAsyncLifetime
 
         await using var factory = new Story368WebFactory(db);
         var client = factory.CreateClient();
-        await LoginAsync(client, Story368WebFactory.Password);
+        await AdminLogin.LoginAsync(client, Story368WebFactory.Password);
 
         var statusResponse = await client.GetAsync("/api/status");
         Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
@@ -261,13 +261,6 @@ public sealed class RotationHealthArc : IAsyncLifetime
         return doc.RootElement.EnumerateArray()
             .Select(row => long.Parse(row.GetProperty("mediaId").GetString()!, CultureInfo.InvariantCulture))
             .ToList();
-    }
-
-    static async Task LoginAsync(HttpClient client, string password)
-    {
-        var response = await client.PostAsJsonAsync("/api/auth/login", new { password });
-        if (response.StatusCode != HttpStatusCode.NoContent)
-            throw new InvalidOperationException($"login unexpectedly returned {response.StatusCode}");
     }
 
     static DateTimeOffset Truncate(DateTimeOffset value) =>

@@ -260,12 +260,6 @@ public static class FeatureLlmCauseTaxonomy
 
     public static class ScenarioTheSurfaceServesTheTaxonomy
     {
-        static async Task LoginAsync(HttpClient client, string password)
-        {
-            var login = await client.PostAsJsonAsync("/api/auth/login", new { password });
-            Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-        }
-
         static object DraftPreviewBody() => new
         {
             kind = "LeadIn",
@@ -284,7 +278,7 @@ public static class FeatureLlmCauseTaxonomy
             await using var stub = await LlmCompletionsStub.StartAsync();
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             var preview = await client.PostAsJsonAsync("/api/personas/preview", DraftPreviewBody());
             Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
@@ -307,7 +301,7 @@ public static class FeatureLlmCauseTaxonomy
             await using var stub = await LlmCompletionsStub.StartAsync();
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             var preview = await client.PostAsJsonAsync("/api/personas/preview", DraftPreviewBody());
             Assert.Equal(HttpStatusCode.OK, preview.StatusCode);

@@ -97,7 +97,7 @@ public sealed class Story433Arc : IAsyncLifetime
         // ── Default interval (10) ──
         await using (var factory = new Story433WebFactory(database, workerIntervalMinutes: 10))
         {
-            var client = await LoginAsync(factory);
+            var client = await AdminLogin.LoginAsync(factory, Story433Password);
             var sponsorId = await AdSpotJobTestHelpers.CreateSponsorAsync(client, "Marlow's Garden Supply");
 
             var (approvedId, etag) = await AdSpotJobTestHelpers.CreateDraftSpotWithScriptAsync(
@@ -123,7 +123,7 @@ public sealed class Story433Arc : IAsyncLifetime
         // ── Short interval (3) — same database, a second host reading a different Ads:WorkerIntervalMinutes. ──
         await using (var factory = new Story433WebFactory(database, workerIntervalMinutes: 3))
         {
-            var client = await LoginAsync(factory);
+            var client = await AdminLogin.LoginAsync(factory, Story433Password);
             var sponsorId = await AdSpotJobTestHelpers.CreateSponsorAsync(client, "Quick Fox Couriers");
             var (approvedId, etag) = await AdSpotJobTestHelpers.CreateDraftSpotWithScriptAsync(
                 client, sponsorId, "Short window spot",
@@ -136,15 +136,6 @@ public sealed class Story433Arc : IAsyncLifetime
 
             ShortIntervalRenderWithinMinutes = ReadWindow(await AdSpotJobTestHelpers.GetSpotAsync(client, approvedId));
         }
-    }
-
-    static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> factory)
-    {
-        var client = factory.CreateClient();
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { password = Story433Password });
-        if (login.StatusCode != HttpStatusCode.NoContent)
-            throw new InvalidOperationException($"login unexpectedly returned {login.StatusCode}");
-        return client;
     }
 
     static JsonValueKind WindowKind(JsonElement body) =>

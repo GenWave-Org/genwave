@@ -15,7 +15,8 @@ namespace GenWave.Host.Api;
 /// <param name="SponsorId">The sponsor this spot advertises — required on POST (400
 /// <c>sponsor_required</c> when missing/null); optional on PATCH, where <see langword="null"/> means
 /// "leave unchanged".</param>
-/// <param name="Title">A short operator-facing label — never read aloud.</param>
+/// <param name="Title">A short operator-facing label — never read aloud. Optional on create: blank
+/// means <c>"&lt;sponsor name&gt; spot"</c> (<c>AdSpotTitle.For</c>).</param>
 /// <param name="Brief">The premise/tone/structure hint this spot's script should be written from —
 /// DESCRIPTIVE ONLY (T403 review RULING): never validated, never airable, never itself a substitute
 /// for <paramref name="Script"/>. A brief-only draft can be created and edited, but neither

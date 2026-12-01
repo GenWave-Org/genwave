@@ -8,21 +8,13 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using GenWave.Host.Tests.Support;
+
 namespace GenWave.Host.Tests.Specs;
 
 public static class FeatureDashboardsAreCode
 {
-    static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "GenWave.sln")))
-            dir = dir.Parent;
-
-        if (dir is null) throw new InvalidOperationException("repo root (GenWave.sln) not found");
-        return dir.FullName;
-    }
-
-    static string GrafanaDir => Path.Combine(RepoRoot(), "observability", "grafana");
+    static string GrafanaDir => Path.Combine(RepoRootLocator.Find(AppContext.BaseDirectory), "observability", "grafana");
 
     static string[] DashboardFiles() =>
         Directory.GetFiles(Path.Combine(GrafanaDir, "dashboards"), "*.json", SearchOption.AllDirectories);

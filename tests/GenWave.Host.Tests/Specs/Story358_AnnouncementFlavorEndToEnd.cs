@@ -32,15 +32,6 @@ public static class FeatureAnnouncementFlavorEndToEnd
     const string PoisonedCopy = "Great tunes all night long, stick around!";
     const string CleanCopy = $"Quick note from the station: {Message}";
 
-    static async Task LoginAsync(HttpClient client, string password)
-    {
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { password });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-    }
-
-    static SegmentRequest AnnouncementRequest() =>
-        new(SegmentKind.Announcement, "af_heart", "GenWave", Track: null, DateTimeOffset.UtcNow, "test-station");
-
     public static class ScenarioAPoisonedThenCleanReply
     {
         [Fact]
@@ -52,12 +43,12 @@ public static class FeatureAnnouncementFlavorEndToEnd
             stub.QueueReplies(PoisonedCopy, CleanCopy);
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             var writer = factory.Services.GetRequiredService<IAnnouncementCopyWriter>();
 
             // When it renders through the REAL production writer...
-            var result = await writer.WriteAnnouncementAsync(AnnouncementRequest(), Message, CancellationToken.None);
+            var result = await writer.WriteAnnouncementAsync(AnnouncementWireSupport.AnnouncementRequest(factory.Services), Message, CancellationToken.None);
 
             // Then the gate re-asked exactly once, and the recovered copy — containing the
             // case-folded message core — is what this seam hands back.
@@ -96,12 +87,12 @@ public static class FeatureAnnouncementFlavorEndToEnd
             stub.ReplyContent = PoisonedCopy;
             await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
             var client = factory.CreateClient();
-            await LoginAsync(client, LlmCompletionsWebFactory.Password);
+            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
 
             var writer = factory.Services.GetRequiredService<IAnnouncementCopyWriter>();
 
             // When the render exhausts its one re-ask...
-            var result = await writer.WriteAnnouncementAsync(AnnouncementRequest(), Message, CancellationToken.None);
+            var result = await writer.WriteAnnouncementAsync(AnnouncementWireSupport.AnnouncementRequest(factory.Services), Message, CancellationToken.None);
 
             // Then this seam hands back null — THE FALLBACK LAW's own signal — never the
             // still-violating LLM text; exactly one re-ask, never a retry storm.

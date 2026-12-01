@@ -75,8 +75,8 @@ public sealed record MediaItem(string MediaId, string Locator, string Title, Lou
     /// <see cref="SegmentKind"/> already are.
     ///
     /// <para>
-    /// <b>Declared as a defaulted body property, not a 17th primary-constructor parameter (round-2
-    /// review F1 — the exact T285-round-3 defect, <see cref="ShowSummary.Slug"/>'s own precedent).</b>
+    /// <b>Declared as a defaulted body property, not a 17th primary-constructor parameter
+    /// (<see cref="ShowSummary.Slug"/>'s own precedent).</b>
     /// This record already shipped inside the Abstractions 5.0.0 NuGet with a 16-arg <c>ctor</c> and
     /// 16-arity <c>Deconstruct</c>; adding a further positional parameter would silently delete both
     /// from the published binary surface, breaking every compiled caller regardless of the new

@@ -260,7 +260,7 @@ public abstract class GateRuleAnnouncementArc : IAsyncLifetime
         llm.QueueReplies([.. StubReplies]);
         await using var factory = new GateRulesWebFactory(db, llm.BaseUri.ToString(), StationName);
         var client = factory.CreateClient();
-        await AnnouncementWireSupport.LoginAsync(client, GateRulesWebFactory.Password);
+        await AdminLogin.LoginAsync(client, GateRulesWebFactory.Password);
 
         var postResponse = await client.PostAsJsonAsync("/api/announcements", new { message = Message, verbatim = false });
         PostStatus = postResponse.StatusCode;
@@ -363,7 +363,7 @@ public sealed class TheLeadInPreviewArc : IAsyncLifetime
         llm.ReplyContent = "Great tune coming up — you're right now on GWAV 108.8.";
         await using var factory = new LeadInPreviewWebFactory(llm.BaseUri.ToString());
         var client = factory.CreateClient();
-        await AnnouncementWireSupport.LoginAsync(client, LeadInPreviewWebFactory.Password);
+        await AdminLogin.LoginAsync(client, LeadInPreviewWebFactory.Password);
 
         var response = await client.PostAsJsonAsync("/api/personas/preview", new { kind = "LeadIn" });
         PreviewStatus = response.StatusCode;
