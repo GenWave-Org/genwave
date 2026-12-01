@@ -14,8 +14,6 @@
 // UseSetting("Station:Name", ...) is no longer inert: change that setting and every SegmentRequest
 // this helper builds for that factory changes with it (see Story364's own TheDriftedStationNameArc).
 
-using System.Net;
-using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using GenWave.Core.Abstractions;
@@ -25,9 +23,8 @@ using GenWave.Host.Options;
 namespace GenWave.Host.Tests.Support;
 
 /// <summary>
-/// The two smallest pieces of test plumbing every announcement-lane wire proof in this project needs
-/// — a session login and the minimal <see cref="SegmentRequest"/> shape the announcement copy writer
-/// takes. <see cref="AnnouncementRequest"/> is deliberately NOT a set of literal parameters: it reads
+/// The minimal <see cref="SegmentRequest"/> shape the announcement copy writer takes, for every
+/// announcement-lane wire proof in this project (sign-in lives in <see cref="AdminLogin"/>). <see cref="AnnouncementRequest"/> is deliberately NOT a set of literal parameters: it reads
 /// <see cref="StationOptions"/> off the SAME factory whose services the caller already resolved
 /// everything else from (<c>IAnnouncementSource</c>, <c>IAnnouncementCopyWriter</c>, ...), so a
 /// caller's own <c>Station:Name</c>/<c>Station:Voice</c>/<c>Station:Id</c> override actually reaches
@@ -36,18 +33,9 @@ namespace GenWave.Host.Tests.Support;
 /// </summary>
 internal static class AnnouncementWireSupport
 {
-    public static async Task LoginAsync(HttpClient client, string password)
-    {
-        var response = await client.PostAsJsonAsync("/api/auth/login", new { password });
-        if (response.StatusCode != HttpStatusCode.NoContent)
-            throw new InvalidOperationException($"login unexpectedly returned {response.StatusCode}");
-    }
-
-    /// <summary>The SAME minimal SegmentRequest shape Story358_AnnouncementFlavorEndToEnd.cs's own
-    /// AnnouncementRequest() helper builds — station voice/name/id, no track, "now" — except every
-    /// station value is read live from <paramref name="services"/>'s own <see cref="StationOptions"/>
-    /// (the <c>PersonaController.Preview</c> seam) rather than a literal, so it can never drift from
-    /// whatever the caller's factory actually configured.</summary>
+    /// <summary>Station voice/name/id, no track, "now" — every station value read live from
+    /// <paramref name="services"/>'s own <see cref="StationOptions"/> (the <c>PersonaController.Preview</c>
+    /// seam) rather than a literal, so it can never drift from what the caller's factory configured.</summary>
     public static SegmentRequest AnnouncementRequest(IServiceProvider services)
     {
         var station = services.GetRequiredService<IOptionsMonitor<StationOptions>>().CurrentValue;

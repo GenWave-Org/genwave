@@ -148,7 +148,7 @@ public sealed class HappyPathArc : IAsyncLifetime
         // session and the freshly revealed plaintext are both still in hand.
         await using var adminOnFactory = new SensorGateWebFactory(db, adminEnabled: true);
         var loggedInClient = adminOnFactory.CreateClient();
-        await SensorGateSupport.LoginAsync(loggedInClient, SensorGateWebFactory.Password);
+        await AdminLogin.LoginAsync(loggedInClient, SensorGateWebFactory.Password);
 
         var generate = await loggedInClient.PostAsync("/api/announcements/token", content: null);
         var generatedDto = await generate.Content.ReadFromJsonAsync<AnnounceTokenGeneratedDto>()
@@ -225,7 +225,7 @@ public sealed class SadPathArc : IAsyncLifetime
         // refused on the admin-off read.
         await using var adminOnFactory = new SensorGateWebFactory(db, adminEnabled: true);
         var loggedInClient = adminOnFactory.CreateClient();
-        await SensorGateSupport.LoginAsync(loggedInClient, SensorGateWebFactory.Password);
+        await AdminLogin.LoginAsync(loggedInClient, SensorGateWebFactory.Password);
 
         var generate = await loggedInClient.PostAsync("/api/announcements/token", content: null);
         var generatedDto = await generate.Content.ReadFromJsonAsync<AnnounceTokenGeneratedDto>()
@@ -246,12 +246,6 @@ public sealed class SadPathArc : IAsyncLifetime
 /// <summary>Shared plumbing both Arc fixtures above call.</summary>
 file static class SensorGateSupport
 {
-    public static async Task LoginAsync(HttpClient client, string password)
-    {
-        var response = await client.PostAsJsonAsync("/api/auth/login", new { password });
-        if (response.StatusCode != HttpStatusCode.NoContent)
-            throw new InvalidOperationException($"login unexpectedly returned {response.StatusCode}");
-    }
 }
 
 /// <summary>

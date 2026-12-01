@@ -29,6 +29,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using GenWave.Core.Abstractions;
 using GenWave.Tts;
+using GenWave.Host.Tests.Support;
 
 namespace GenWave.Host.Tests.Specs;
 
@@ -102,13 +103,6 @@ file sealed class VoiceStatusWebFactory : WebApplicationFactory<Program>
 
 public static class FeatureVoiceStatusEndpoint
 {
-    static async Task LoginAsync(HttpClient client)
-    {
-        var login = await client.PostAsJsonAsync(
-            "/api/auth/login", new { password = VoiceStatusWebFactory.Password });
-        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
-    }
-
     // ── HAPPY PATH — engine down is visible, and distinguishable from "nothing to say" ─────────────
     // One shared fixture polls once; four facts assert different properties of that one response.
 
@@ -122,7 +116,7 @@ public static class FeatureVoiceStatusEndpoint
         {
             factory = new VoiceStatusWebFactory();
             var client = factory.CreateClient();
-            await LoginAsync(client);
+            await AdminLogin.LoginAsync(client, VoiceStatusWebFactory.Password);
 
             // Seed an unhealthy verdict for the primary engine directly in the real store — the
             // exact singleton DependencyHealthProber would otherwise write to on a real probe
@@ -173,7 +167,7 @@ public static class FeatureVoiceStatusEndpoint
         {
             factory = new VoiceStatusWebFactory();
             var client = factory.CreateClient();
-            await LoginAsync(client);
+            await AdminLogin.LoginAsync(client, VoiceStatusWebFactory.Password);
 
             var store = factory.Services.GetRequiredService<DependencyHealthStore>();
 
