@@ -44,7 +44,7 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **183 seams across 10 projects.**
+> **185 seams across 10 projects.**
 
 ## GenWave.Ads (5 seams)
 
@@ -69,7 +69,7 @@
 |---|---|---|---|
 | `GenWave.Core.Abstractions.IAppVersion` | `GenWave.Core.AppVersion` | Singleton | — |
 
-## GenWave.Host (41 seams)
+## GenWave.Host (42 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -106,6 +106,7 @@
 | `GenWave.Host.Configuration.ISettingChoiceResolver` | `GenWave.Host.Configuration.SettingChoiceResolver` | Singleton | — |
 | `GenWave.Host.Configuration.IStationSettingsStore` | `GenWave.Host.Configuration.StationSettingsStore` | Singleton | — |
 | `GenWave.Host.Engine.IEngineTuningReader` | `GenWave.Host.Engine.LiquidsoapTuningReader` | Singleton | — |
+| `GenWave.Host.Engine.IEngineUptimeReader` | `GenWave.Host.Engine.LiquidsoapUptimeReader` | Singleton | — |
 | `GenWave.Host.Images.IImageProcessRunner` | `GenWave.Host.Images.FfmpegImageProcessRunner` | Singleton | — |
 | `GenWave.Host.Playout.IAiringTokenResolver` | `GenWave.Host.Playout.AiringTokenRing` | Singleton | — |
 | `GenWave.Host.Pronunciations.IRespellOracle` | `GenWave.Host.Pronunciations.EspeakRespellOracle` | Singleton | — |
@@ -125,7 +126,7 @@
 | `GenWave.Core.Abstractions.IEnergyAnalyzer` | `GenWave.Loudness.FfmpegEnergyAnalyzer` | Singleton | — |
 | `GenWave.Core.Abstractions.ILoudnessAnalyzer` | `GenWave.Loudness.FfmpegLoudnessAnalyzer` | Singleton | — |
 
-## GenWave.MediaLibrary (76 seams)
+## GenWave.MediaLibrary (77 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -182,6 +183,7 @@
 | `GenWave.Core.Abstractions.IPersonaTasteStore` | `GenWave.MediaLibrary.Station.PersonaTasteRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IQuirkSpendLedger` | `GenWave.MediaLibrary.Station.PersonaMemoryRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IRepeatNumbersReader` | `GenWave.MediaLibrary.Station.RepeatNumbersRepository` | Singleton | — |
+| `GenWave.Core.Abstractions.IRepeatStockLineReader` | `GenWave.MediaLibrary.Station.RepeatStockLineRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IRequestCatalogProbe` | `GenWave.MediaLibrary.Catalog.RequestCatalogProbeRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IRequestStore` | `GenWave.MediaLibrary.Station.RequestRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IRotFindingStore` | `GenWave.MediaLibrary.Garden.RotFindingRepository` | Singleton | — |

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
+using GenWave.Host.Engine;
 using GenWave.Host.Options;
 
 namespace GenWave.Host.Api;
@@ -24,7 +25,8 @@ public sealed class AboutController(
     ProcessStartTime startTime,
     TimeProvider timeProvider,
     AttributionProjector attributionProjector,
-    IAppVersion appVersion) : ControllerBase
+    IAppVersion appVersion,
+    IEngineUptimeReader engineUptime) : ControllerBase
 {
     /// <summary>
     /// GET /api/about. <c>version</c>/<c>stationName</c>/<c>tagline</c> read exactly as
@@ -65,8 +67,10 @@ public sealed class AboutController(
         var libraryCount = await adminQuery.GetReadyMusicCountAsync(ct);
         var attributions = await attributionProjector.BuildAsync(ct);
         var uptimeSeconds = (long)(timeProvider.GetUtcNow() - startTime.Value).TotalSeconds;
+        var engineUp = await engineUptime.ReadAsync(ct);
 
         return Ok(new AboutResponse(
-            appVersion.Display, options.Name, options.Tagline, libraryCount, uptimeSeconds, attributions));
+            appVersion.Display, options.Name, options.Tagline, libraryCount, uptimeSeconds, attributions,
+            engineUp is { } up ? (long)up.TotalSeconds : null));
     }
 }

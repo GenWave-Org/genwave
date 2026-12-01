@@ -34,6 +34,47 @@ function isRecentRestart(startedAt: string | null): boolean {
   return Date.now() - date.getTime() < RECENT_RESTART_WINDOW_MS;
 }
 
+/** gh-#317 card colour thresholds, as a fraction of the container's memory or cpu cap. */
+const CARD_CAUTION_FRACTION = 0.75;
+const CARD_DANGER_FRACTION = 0.9;
+
+export type CardVerdict = "ok" | "caution" | "danger";
+
+/**
+ * One colour per card (gh-#317). Red: unhealthy, not running, or memory/cpu at 90%+ of its cap.
+ * Yellow: unstable or unknown — healthcheck still starting, a restart in the last 24h, any
+ * measurement missing, or memory/cpu at 75%+. Green: running and none of the above. An unknown
+ * reads yellow, never green: "we can't tell" isn't "fine".
+ */
+export function cardVerdict(container: ContainerStat): CardVerdict {
+  if (container.health === "unhealthy" || container.state !== "running") return "danger";
+
+  const fractions: (number | null)[] = [
+    container.memoryUsedBytes !== null && container.memoryLimitBytes !== null && container.memoryLimitBytes > 0
+      ? container.memoryUsedBytes / container.memoryLimitBytes
+      : null,
+    container.cpuPercent !== null && typeof container.cpuLimitPercent === "number" && container.cpuLimitPercent > 0
+      ? container.cpuPercent / container.cpuLimitPercent
+      : null,
+  ];
+  if (fractions.some((f) => f !== null && f >= CARD_DANGER_FRACTION)) return "danger";
+
+  if (
+    container.health === "starting" ||
+    ((container.restartCount ?? 0) > 0 && isRecentRestart(container.startedAt)) ||
+    fractions.some((f) => f === null || f >= CARD_CAUTION_FRACTION)
+  )
+    return "caution";
+
+  return "ok";
+}
+
+const CARD_CLASSES: Record<CardVerdict, string> = {
+  ok: "border-success bg-success/5",
+  caution: "border-caution bg-caution/10",
+  danger: "border-danger bg-danger/10",
+};
+
 type ChipVariant = "ok" | "warning" | "muted";
 
 /**
@@ -105,8 +146,14 @@ function MemoryBar({ usedBytes, limitBytes }: { usedBytes: number; limitBytes: n
 }
 
 function ContainerCard({ container }: { container: ContainerStat }): ReactNode {
+  const verdict = cardVerdict(container);
   return (
-    <div role="group" aria-label={container.name} className="rounded-[6px] border border-line bg-surface p-4">
+    <div
+      role="group"
+      aria-label={container.name}
+      data-verdict={verdict}
+      className={cn("rounded-[6px] border bg-surface p-4", CARD_CLASSES[verdict])}
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[0.95rem] font-semibold text-ink">{container.name}</p>
         <StateChip container={container} />

@@ -13,7 +13,7 @@ import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals
 import { toResponse } from "./fetch-route-harness";
 import { render, screen, within, act } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
-import { HealthView, stateChip, formatBytes } from "../app/(authed)/health/HealthView";
+import { HealthView, stateChip, formatBytes, cardVerdict } from "../app/(authed)/health/HealthView";
 import type { ContainerStat, ContainerStatsReport } from "@/lib/container-stats-api";
 
 // ---------------------------------------------------------------------------
@@ -34,6 +34,7 @@ function makeContainer(overrides: Partial<ContainerStat> = {}): ContainerStat {
     memoryLimitBytes: 3 * 1024 * 1024 * 1024,
     restartCount: 0,
     startedAt: null,
+    cpuLimitPercent: 400,
     ...overrides,
   };
 }
@@ -279,5 +280,75 @@ describe("Feature: chip and byte-formatting helpers (gh-#148)", () => {
     expect(formatBytes(400 * 1024 * 1024)).toBe("400 MiB");
     expect(formatBytes(3 * 1024 * 1024 * 1024)).toBe("3.0 GiB");
     expect(formatBytes(512 * 1024)).toBe("512 KiB");
+  });
+});
+
+describe("Feature: each card is coloured by how the container is doing (gh-#317)", () => {
+  const GiB = 1024 * 1024 * 1024;
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+  describe("Scenario: green — running and healthy", () => {
+    it("a running container well under its caps is green", () => {
+      expect(cardVerdict(makeContainer())).toBe("ok");
+    });
+
+    it("a fresh start with no restarts stays green (every deploy restarts the stack)", () => {
+      expect(cardVerdict(makeContainer({ startedAt: ago(60_000), restartCount: 0 }))).toBe("ok");
+    });
+  });
+
+  describe("Scenario: yellow — unstable or unknown", () => {
+    it("memory at 75% of the cap", () => {
+      expect(cardVerdict(makeContainer({ memoryUsedBytes: 0.75 * 4 * GiB, memoryLimitBytes: 4 * GiB }))).toBe("caution");
+    });
+
+    it("cpu at 75% of its cap (cpus: 2 = 200)", () => {
+      expect(cardVerdict(makeContainer({ cpuPercent: 150, cpuLimitPercent: 200 }))).toBe("caution");
+    });
+
+    it("a healthcheck still starting", () => {
+      expect(cardVerdict(makeContainer({ health: "starting" }))).toBe("caution");
+    });
+
+    it("a restart in the last 24h", () => {
+      expect(cardVerdict(makeContainer({ restartCount: 2, startedAt: ago(60 * 60 * 1000) }))).toBe("caution");
+    });
+
+    it("an unknown measurement is never green", () => {
+      expect(cardVerdict(makeContainer({ cpuPercent: null }))).toBe("caution");
+      expect(cardVerdict(makeContainer({ memoryUsedBytes: null }))).toBe("caution");
+      expect(cardVerdict(makeContainer({ cpuLimitPercent: null }))).toBe("caution");
+      expect(cardVerdict(makeContainer({ cpuLimitPercent: undefined }))).toBe("caution");
+    });
+  });
+
+  describe("Scenario: red — unhealthy or not running", () => {
+    it("unhealthy, restarting, dead, or exited", () => {
+      expect(cardVerdict(makeContainer({ health: "unhealthy" }))).toBe("danger");
+      for (const state of ["restarting", "dead", "exited"]) {
+        expect(cardVerdict(makeContainer({ state, health: null, cpuPercent: null }))).toBe("danger");
+      }
+    });
+
+    it("memory or cpu at 90% of the cap", () => {
+      expect(cardVerdict(makeContainer({ memoryUsedBytes: 0.9 * 4 * GiB, memoryLimitBytes: 4 * GiB }))).toBe("danger");
+      expect(cardVerdict(makeContainer({ cpuPercent: 360, cpuLimitPercent: 400 }))).toBe("danger");
+    });
+
+    it("an old restart storm alone never turns a card red or yellow", () => {
+      expect(cardVerdict(makeContainer({ restartCount: 10, startedAt: ago(4 * 24 * 60 * 60 * 1000) }))).toBe("ok");
+    });
+  });
+
+  it("the card carries its colour", async () => {
+    installFetchMock(
+      ok(makeReport([makeContainer({ name: "api" }), makeContainer({ name: "engine", health: "unhealthy" })]))
+    );
+    render(<HealthView />);
+    await flush();
+    expect(screen.getByRole("group", { name: "api" })).toHaveAttribute("data-verdict", "ok");
+    expect(screen.getByRole("group", { name: "api" }).className).toContain("border-success");
+    expect(screen.getByRole("group", { name: "engine" })).toHaveAttribute("data-verdict", "danger");
+    expect(screen.getByRole("group", { name: "engine" }).className).toContain("border-danger");
   });
 });

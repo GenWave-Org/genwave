@@ -195,12 +195,16 @@ sealed class BoothLogWriter(
     static string Summarize(DegradationModeChanged d) =>
         $"LLM degradation: {d.Previous} → {d.New} ({d.Cause})";
 
-    static string Summarize(RepeatCaught r) =>
+    /// <summary>The summary ending of a repeat that aired a stock line; <see cref="RepeatStockLineRepository"/>
+    /// counts by it (gh-#982), so the two share this one constant.</summary>
+    internal const string RepeatTemplateSuffix = " — template";
+
+    internal static string Summarize(RepeatCaught r) =>
         $"Repeat caught: \"{r.Phrase}\"" + r.Outcome switch
         {
             RepeatOutcome.Trimmed => " — trimmed",
             RepeatOutcome.ReAsked => " — re-asked",
-            RepeatOutcome.Template => " — template",
+            RepeatOutcome.Template => RepeatTemplateSuffix,
             RepeatOutcome.Dropped => " — dropped",
             _ => "",
         };

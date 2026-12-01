@@ -201,6 +201,7 @@ public static class FeatureRequestsArtworkGate
         /// </summary>
         static readonly string[] PinnedFieldCensus =
         [
+            "SpectatorAbout.EngineStartedAt", // gh-#540
             "SpectatorAbout.License",
             "SpectatorAbout.ProjectUrl",
             "SpectatorAbout.RequestsEnabled",

@@ -265,6 +265,11 @@ export function StatusTiles({ status, error, timeZone }: StatusTilesProps): Reac
               {status.llm.activePersona !== null && (
                 <p className="mt-0.5 text-[0.8rem] text-mute">{status.llm.activePersona}</p>
               )}
+              {typeof status.llm.repeatStockLines1h === "number" && (
+                <p className="mt-0.5 text-[0.8rem] tabular-nums text-mute">
+                  Stock lines from repeats: {status.llm.repeatStockLines1h} (last hour)
+                </p>
+              )}
               {status.llm.memoryOffReason && (
                 <p className="mt-1 text-[0.75rem] font-semibold text-danger">{status.llm.memoryOffReason}</p>
               )}

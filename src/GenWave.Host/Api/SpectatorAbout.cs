@@ -35,4 +35,5 @@ public sealed record SpectatorAbout(
     string ProjectUrl,
     string StreamUrl,
     bool RequestsEnabled,
-    DateTimeOffset StartedAt);
+    DateTimeOffset StartedAt,
+    DateTimeOffset? EngineStartedAt = null);

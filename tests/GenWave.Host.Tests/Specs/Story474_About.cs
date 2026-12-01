@@ -40,8 +40,8 @@ public static class FeatureAbout
     [Collection(AboutCollection.Name)]
     public sealed class ScenarioGetAboutWithASession(AboutArc arc)
     {
-        /// <summary>AC1 — version, stationName, tagline, libraryCount, uptimeSeconds, attributions —
-        /// exactly those six root properties, one assertion: the root's own property-name set
+        /// <summary>AC1 — version, stationName, tagline, libraryCount, uptimeSeconds, engineUptimeSeconds (gh-#540), attributions —
+        /// exactly those seven root properties, one assertion: the root's own property-name set
         /// against the expected six-name set, rather than six separate Contains checks that could
         /// never catch an unexpected SEVENTH property.</summary>
         [Fact]
@@ -50,7 +50,7 @@ public static class FeatureAbout
             using var doc = JsonDocument.Parse(arc.AboutBodyJson);
 
             Assert.Equal(
-                new HashSet<string> { "version", "stationName", "tagline", "libraryCount", "uptimeSeconds", "attributions" },
+                new HashSet<string> { "version", "stationName", "tagline", "libraryCount", "uptimeSeconds", "engineUptimeSeconds", "attributions" },
                 doc.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet());
         }
 
