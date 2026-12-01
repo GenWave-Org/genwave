@@ -20,4 +20,5 @@ public sealed record AboutResponse(
     string Tagline,
     int LibraryCount,
     long UptimeSeconds,
-    AttributionsResponse Attributions);
+    AttributionsResponse Attributions,
+    long? EngineUptimeSeconds = null);

@@ -44,6 +44,9 @@ public static class BoothLogServiceCollectionExtensions
         services.AddSingleton<ITalkDroppedLateReader>(sp => new TalkDroppedLateRepository(
             new Lazy<NpgsqlDataSource>(() => new NpgsqlDataSourceBuilder(connectionString).Build()),
             sp.GetRequiredService<ILogger<TalkDroppedLateRepository>>()));
+        services.AddSingleton<IRepeatStockLineReader>(sp => new RepeatStockLineRepository(
+            new Lazy<NpgsqlDataSource>(() => new NpgsqlDataSourceBuilder(connectionString).Build()),
+            sp.GetRequiredService<ILogger<RepeatStockLineRepository>>()));
 
         // Bounded so a DB outage/backlog can never grow memory unbounded — hobby-scale event rate
         // (at most one row per track start/patter/mode change, never a hot inner loop) means 512 is

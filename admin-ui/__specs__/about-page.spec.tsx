@@ -29,7 +29,7 @@ import type { ReactNode } from "react";
 import type { redirect, usePathname } from "next/navigation";
 import type { cookies } from "next/headers";
 import { AboutView } from "../app/(authed)/about/AboutView";
-import type { AboutResponseDto } from "../lib/about-api";
+import { isAboutResponseDto, type AboutResponseDto } from "../lib/about-api";
 
 const mockedNextNavigation = jest.requireMock<{
   usePathname: typeof usePathname;
@@ -110,7 +110,26 @@ describe("Feature: About page", () => {
 
     it("AC4 — shows the uptime", () => {
       render(<AboutView about={ABOUT_FIXTURE} />);
-      expect(screen.getByText(/1 day, 1 hour/)).toBeInTheDocument();
+      expect(screen.getByText(/App up for 1 day, 1 hour/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: the engine's own uptime sits beside the app's (gh-#540)", () => {
+    it("shows both, so a gap between them is visible", () => {
+      render(<AboutView about={{ ...ABOUT_FIXTURE, engineUptimeSeconds: 7_200 }} />);
+      expect(screen.getByText(/App up for 1 day, 1 hour/)).toBeInTheDocument();
+      expect(screen.getByText(/Engine up for 2 hours/)).toBeInTheDocument();
+    });
+
+    it("an engine that can't be read shows unknown, never a made-up time", () => {
+      render(<AboutView about={{ ...ABOUT_FIXTURE, engineUptimeSeconds: null }} />);
+      expect(screen.getByText(/Engine up for unknown/)).toBeInTheDocument();
+    });
+
+    it("an older api body with no engine field still parses", () => {
+      expect(isAboutResponseDto(ABOUT_FIXTURE)).toBe(true);
+      expect(isAboutResponseDto({ ...ABOUT_FIXTURE, engineUptimeSeconds: 60 })).toBe(true);
+      expect(isAboutResponseDto({ ...ABOUT_FIXTURE, engineUptimeSeconds: "60" })).toBe(false);
     });
 
     // One assertion: the rendered pack-name elements' own text, collected in document order,

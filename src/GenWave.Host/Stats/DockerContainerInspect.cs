@@ -18,4 +18,7 @@ public sealed record DockerContainerInspect
     /// <summary>Container config; only its labels are read (gh-#629 self-inspect).</summary>
     [JsonPropertyName("Config")]
     public DockerInspectConfig? Config { get; init; }
+
+    [JsonPropertyName("HostConfig")]
+    public DockerInspectHostConfig? HostConfig { get; init; }
 }
