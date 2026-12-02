@@ -157,6 +157,17 @@ export interface StatusResponse {
    * limit. `null` means unknown (a database read failed); absent on an api that predates it.
    */
   talkDroppedLate7d?: number | null;
+  /**
+   * SPEC F213.5–F213.6, gh-#884 — whether the engine runs the saved engine settings. `differs` lists the setting
+   * keys whose saved value the engine has not picked up yet (keys only, never values); empty unless
+   * `restartNeeded`. Absent on an api that predates it.
+   */
+  engine?: EngineSettingsStatus;
+}
+
+export interface EngineSettingsStatus {
+  settings: "inSync" | "restartNeeded" | "unknown";
+  differs: string[];
 }
 
 export interface CallbacksStatus {
@@ -400,6 +411,22 @@ export async function fetchStatus(): Promise<StatusResponse> {
     throw new Error(`GET /api/status failed: ${response.status}`);
   }
   return (await response.json()) as StatusResponse;
+}
+
+/**
+ * gh-#884 — each setting's plain label off `GET /api/settings`, keyed by setting key, so the dashboard names a setting the
+ * way the Settings page does instead of by its key. Throws on a failed read; the caller falls back to the key.
+ */
+export async function fetchSettingLabels(): Promise<Record<string, string>> {
+  const response = await fetch("/api/settings", {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error(`GET /api/settings failed: ${response.status}`);
+  }
+  const rows = (await response.json()) as { key: string; label?: string }[];
+  return Object.fromEntries(rows.filter((row) => row.label).map((row) => [row.key, row.label as string]));
 }
 
 /** GET /api/play-history — the ring's contents, newest first (F16.4); empty array when nothing has aired. */

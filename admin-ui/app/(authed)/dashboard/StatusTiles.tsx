@@ -1,11 +1,17 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateStamp, formatUpSince } from "@/lib/format-clock";
 import { cn } from "@/lib/utils";
-import type { PluginStatusEntry, RepeatsStatus, StatusResponse } from "@/lib/broadcast-api";
+import {
+  fetchSettingLabels,
+  type EngineSettingsStatus,
+  type PluginStatusEntry,
+  type RepeatsStatus,
+  type StatusResponse,
+} from "@/lib/broadcast-api";
 import {
   GARDENER_KIND_ORDER,
   GARDENER_OPEN_COUNT_KEY,
@@ -314,6 +320,14 @@ export function StatusTiles({ status, error, timeZone }: StatusTilesProps): Reac
           )}
         </Tile>
 
+        {/* gh-#884, SPEC F213.5–F213.6 — whether the engine runs the saved engine settings. Absent on an older api:
+            reads as unavailable. A restart that is due is a caution, not a fault: the station keeps playing. */}
+        <Tile label="Engine settings" variant={engineSettingsVariant(status?.engine)}>
+          {loading && <TileSkeleton />}
+          {(neverLoaded || (status !== null && status.engine === undefined)) && <TileUnavailable />}
+          {status !== null && status.engine !== undefined && <EngineSettingsTileBody engine={status.engine} />}
+        </Tile>
+
         <Tile
           label="Rotation health"
           variant={status !== null && status.rotation !== undefined ? rotationTileVariant(status.rotation) : "neutral"}
@@ -422,6 +436,57 @@ export function StatusTiles({ status, error, timeZone }: StatusTilesProps): Reac
         <p className="mt-2 text-[0.75rem] text-mute">Status unavailable — retrying…</p>
       )}
     </section>
+  );
+}
+
+function engineSettingsVariant(engine: EngineSettingsStatus | undefined): "neutral" | "ok" | "caution" {
+  if (engine?.settings === "inSync") return "ok";
+  if (engine?.settings === "restartNeeded") return "caution";
+  return "neutral";
+}
+
+/** The restart line, ready to copy (gh-#884): the admin UI has no restart button. */
+export const ENGINE_RESTART_COMMAND = "docker compose restart engine";
+
+/**
+ * gh-#884 — the Engine settings tile. On `restartNeeded` it names each waiting setting by the Settings page's own label
+ * (read once from `GET /api/settings`), falling back to the key while that read is pending or if it fails.
+ */
+function EngineSettingsTileBody({ engine }: { engine: EngineSettingsStatus }): ReactNode {
+  const restartNeeded = engine.settings === "restartNeeded";
+  const [labels, setLabels] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!restartNeeded) return;
+    let cancelled = false;
+    fetchSettingLabels()
+      .then((read) => {
+        if (!cancelled) setLabels(read);
+      })
+      .catch(() => {
+        // Keys stand in for labels; the tile still says what to do.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [restartNeeded]);
+
+  if (engine.settings === "inSync") return <p className="mt-1 text-[0.9rem] text-ink">In sync</p>;
+  if (!restartNeeded)
+    return <p className="mt-1 text-[0.9rem] text-mute">Unknown — the engine did not answer</p>;
+
+  return (
+    <>
+      <p className="mt-1 text-[0.9rem] font-semibold text-ink">Restart the engine to apply</p>
+      <ul className="mt-1 list-disc pl-4 text-[0.8rem] text-mute">
+        {engine.differs.map((key) => (
+          <li key={key}>{labels[key] ?? key}</li>
+        ))}
+      </ul>
+      <p className="mt-1 text-[0.72rem] text-mute">
+        Run <code className="font-mono">{ENGINE_RESTART_COMMAND}</code> on the station.
+      </p>
+    </>
   );
 }
 
