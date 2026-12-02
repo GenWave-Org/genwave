@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { AD_STATE_EMPTY_LABELS, AD_STATE_LABELS, type AdSpotDto, type AdState } from "@/lib/ads-api";
@@ -8,6 +9,7 @@ import type { SponsorRefDto } from "@/lib/sponsors-api";
 import { AdSpotEditor } from "./AdSpotEditor";
 import { AdSpotRow } from "./AdSpotRow";
 import { SpotWizard } from "./SpotWizard";
+import { buildAdsHref, DEFAULT_ADS_PAGE_SIZE } from "./ads-paging";
 
 interface AdsSectionProps {
   tab: AdState;
@@ -64,6 +66,16 @@ export function AdsSection({ tab, items, total, sponsorId, sponsors }: AdsSectio
       </div>
 
       {items.length === 0 && <p className="mt-3 text-[0.85rem] text-mute">{AD_STATE_EMPTY_LABELS[tab]}</p>}
+
+      {items.length === 0 && tab === "draft" && (
+        <p className="mt-1 text-[0.85rem] text-mute">
+          The station writes spots from your briefs.{" "}
+          <Link href={buildAdsHref("briefs", DEFAULT_ADS_PAGE_SIZE, sponsorId)} className="text-accent hover:underline">
+            Go to Briefs
+          </Link>{" "}
+          and click &quot;Write a spot&quot;.
+        </p>
+      )}
 
       {items.length > 0 && (
         <div className="mt-3 divide-y divide-line">

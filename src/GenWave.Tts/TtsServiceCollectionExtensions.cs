@@ -188,6 +188,7 @@ public static class TtsServiceCollectionExtensions
         // immediately above. No caller resolves it yet — T402's AdSpotWorker (GenWave.Ads) is the
         // first (a LATER task, the CrosstalkAssembler precedent below).
         services.AddSingleton<AdScriptWriter>();
+        services.AddSingleton<AdBriefSuggester>(); // gh-#691
 
         // Injected clock for DegradationController's cooldown math (no DateTime.Now anywhere in
         // this feature) — TryAdd so a host or test that already registers its own TimeProvider wins.

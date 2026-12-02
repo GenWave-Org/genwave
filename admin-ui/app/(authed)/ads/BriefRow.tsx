@@ -5,7 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { toast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { deleteAdBrief, setAdBriefEnabled, updateAdBrief, type AdBriefDto, type AdBriefEditBody } from "@/lib/ads-api";
+import {
+  deleteAdBrief,
+  setAdBriefEnabled,
+  updateAdBrief,
+  writeSpotFromBrief,
+  type AdBriefDto,
+  type AdBriefEditBody,
+} from "@/lib/ads-api";
 import { FieldRow, FIELD_INPUT_CLASSES, FIELD_LABEL_CLASSES } from "./FieldRow";
 
 interface BriefRowProps {
@@ -36,6 +43,7 @@ export function BriefRow({ brief, onChanged, onDuplicate }: BriefRowProps): Reac
   const [status, setStatus] = useState<EditStatus>({ kind: "idle" });
   const [togglePending, setTogglePending] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
+  const [writePending, setWritePending] = useState(false);
 
   const isPending = status.kind === "pending";
 
@@ -48,6 +56,18 @@ export function BriefRow({ brief, onChanged, onDuplicate }: BriefRowProps): Reac
       return;
     }
     onChanged();
+  }
+
+  /** gh-#690: a new draft from this brief; the station writes its script in the background. */
+  async function handleWriteSpot(): Promise<void> {
+    setWritePending(true);
+    const outcome = await writeSpotFromBrief(brief.id);
+    setWritePending(false);
+    if (!outcome.ok) {
+      toast.error(outcome.detail);
+      return;
+    }
+    toast.success(`Writing a spot for ${brief.sponsor.name}. It shows up in the Draft tab when it's done.`);
   }
 
   function startEdit(): void {
@@ -113,6 +133,17 @@ export function BriefRow({ brief, onChanged, onDuplicate }: BriefRowProps): Reac
         </div>
 
         <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            aria-label={`Write a spot: ${brief.sponsor.name}`}
+            disabled={writePending}
+            onClick={() => {
+              void handleWriteSpot();
+            }}
+          >
+            {writePending ? "Writing…" : "Write a spot"}
+          </Button>
           <Button
             type="button"
             variant="secondary"

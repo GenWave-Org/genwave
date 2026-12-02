@@ -438,6 +438,30 @@ async function readAdBriefOutcome(response: Response): Promise<AdBriefMutationOu
   return { ok: false, status: response.status, detail, field };
 }
 
+export type AdBriefSuggestOutcome = { ok: true; premise: string; tone: string | null } | { ok: false; detail: string };
+
+/** `POST /api/ad-briefs/suggest` (gh-#691) — the station drafts a premise + tone for a sponsor. Nothing is saved; the
+ * caller fills its add form. 503 when no language model is set up, 502 when the reply was unusable; the server's
+ * message is shown as-is. */
+export async function suggestAdBrief(sponsorId: number): Promise<AdBriefSuggestOutcome> {
+  let response: Response;
+  try {
+    response = await fetch("/api/ad-briefs/suggest", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sponsorId }),
+    });
+  } catch {
+    return { ok: false, detail: networkBriefFailure().detail };
+  }
+  if (response.ok) {
+    const body = (await response.json()) as { premise: string; tone: string | null };
+    return { ok: true, premise: body.premise, tone: body.tone };
+  }
+  return { ok: false, detail: (await readProblemDetails(response)).detail };
+}
+
 export interface AdBriefCreateBody {
   sponsorId: number;
   premise: string | null;
@@ -636,4 +660,23 @@ export async function createSponsor(name: string): Promise<SponsorMutationOutcom
   }
   const { detail, type } = await readProblemDetails(response);
   return { ok: false, status: response.status, detail, type };
+}
+
+export type AdBriefWriteSpotOutcome = { ok: true; spotId: number } | { ok: false; detail: string };
+
+/** `POST /api/ad-briefs/{id}/write-spot` (gh-#690) — a new draft from the brief, with its script written by the
+ * station in the background. 429 when the station's job queue is full (the draft is kept); the server's message is
+ * shown as-is. */
+export async function writeSpotFromBrief(briefId: number): Promise<AdBriefWriteSpotOutcome> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/ad-briefs/${briefId}/write-spot`, { method: "POST", credentials: "include" });
+  } catch {
+    return { ok: false, detail: networkBriefFailure().detail };
+  }
+  if (response.ok) {
+    const body = (await response.json()) as { spotId: number };
+    return { ok: true, spotId: body.spotId };
+  }
+  return { ok: false, detail: (await readProblemDetails(response)).detail };
 }

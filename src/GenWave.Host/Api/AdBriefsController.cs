@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
+using GenWave.Ads;
 using GenWave.Core.Logging;
+using GenWave.Tts;
 
 namespace GenWave.Host.Api;
 
@@ -75,7 +77,9 @@ namespace GenWave.Host.Api;
 [AdminSurface]
 [Authorize(Policy = AuthorizationPolicies.Curation)]
 public sealed class AdBriefsController(
-    IAdBriefStore briefStore, ISponsorStore sponsorStore, ILogger<AdBriefsController> logger) : ControllerBase
+    IAdBriefStore briefStore, ISponsorStore sponsorStore, AdBriefSuggester suggester,
+    IAdSpotStore spotStore, AdSpotJobService jobService,
+    ILogger<AdBriefsController> logger) : ControllerBase
 {
     // ProblemDetails.Type tokens (the SponsorsController/JinglePackController precedent) — one per
     // distinct failure SHAPE a client might branch on.
@@ -83,6 +87,9 @@ public sealed class AdBriefsController(
     const string SponsorNotFoundType = "sponsor_not_found";
     const string DuplicateBriefType = "duplicate_brief";
     const string PackBriefReadOnlyType = "pack_brief_read_only";
+    const string NoLanguageModelType = "no_language_model";
+    const string SuggestionFailedType = "suggestion_failed";
+    const string JobQueueFullType = "ad_job_queue_full";
 
     // -----------------------------------------------------------------------
     // GET /api/ad-briefs — the full, unpaged list (see the class remarks)
@@ -168,6 +175,56 @@ public sealed class AdBriefsController(
             created.Id, created.SponsorId, LogSanitize.Strip(sponsor.Name));
 
         return StatusCode(StatusCodes.Status201Created, ToDto(created, SponsorRefDto.From(sponsor)));
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/ad-briefs/suggest — one suggested premise + tone for a sponsor (gh-#691)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Asks the language model for one brief for <c>sponsorId</c>, steering away from the sponsor's existing premises.
+    /// Saves nothing: the admin page fills its add form and the owner decides. 400 <c>sponsor_required</c>, 404
+    /// <c>sponsor_not_found</c>, 503 <c>no_language_model</c> when none is set up, 502 <c>suggestion_failed</c> when
+    /// the call fails or the reply is unusable.
+    /// </summary>
+    [HttpPost("suggest")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> Suggest([FromBody] AdBriefSuggestRequestBody request, CancellationToken ct)
+    {
+        if (request.SponsorId is not { } sponsorId)
+            return BadRequest(RequiredFieldProblem("sponsorId", SponsorRequiredType));
+
+        var sponsor = await sponsorStore.GetAsync(sponsorId, ct);
+        if (sponsor is null)
+            return NotFound(SponsorNotFoundProblem(sponsorId));
+
+        var used = (await briefStore.ListAllAsync(ct))
+            .Where(brief => brief.SponsorId == sponsorId && brief.Premise is not null)
+            .Select(brief => brief.Premise ?? "")
+            .ToList();
+
+        var result = await suggester.SuggestAsync(
+            new AdBriefSuggestRequest(sponsor.Name, sponsor.About, sponsor.Tagline, sponsor.Tone, used), ct);
+
+        return result switch
+        {
+            AdBriefSuggestResult.Suggested suggested => Ok(new AdBriefSuggestionDto(suggested.Premise, suggested.Tone)),
+            AdBriefSuggestResult.Failed { NoModel: true } failed => StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status503ServiceUnavailable, Title = "Service unavailable.",
+                    Type = NoLanguageModelType, Detail = failed.Reason,
+                }),
+            AdBriefSuggestResult.Failed failed => StatusCode(
+                StatusCodes.Status502BadGateway,
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status502BadGateway, Title = "Bad gateway.",
+                    Type = SuggestionFailedType, Detail = failed.Reason,
+                }),
+            _ => throw new System.Diagnostics.UnreachableException($"Unhandled {nameof(AdBriefSuggestResult)} case."),
+        };
     }
 
     // -----------------------------------------------------------------------
@@ -275,6 +332,46 @@ public sealed class AdBriefsController(
         }
         logger.LogInformation("Ad brief deleted id={Id}", id);
         return NoContent();
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/ad-briefs/{id}/write-spot — a new draft, written by the station (gh-#690)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// POST /api/ad-briefs/{id}/write-spot (gh-#690) — creates an empty draft from the brief and queues the
+    /// same write job as the spot editor's "Write it for me" (one at a time, station-wide). 202 with the
+    /// draft's id; the script lands when the job finishes (or the draft shows the job's error). 404 unknown
+    /// brief. 429 <c>ad_job_queue_full</c> when the job queue is full — the draft stays, so the owner can
+    /// write it from the Draft tab later. Never renders and never approves: the owner reviews it first.
+    /// </summary>
+    [HttpPost("{id:long}/write-spot")]
+    public async Task<IActionResult> WriteSpot(long id, CancellationToken ct)
+    {
+        var brief = (await briefStore.ListAllAsync(ct)).FirstOrDefault(row => row.Id == id);
+        if (brief is null)
+            return NotFound();
+
+        var sponsor = await sponsorStore.GetAsync(brief.SponsorId, ct);
+        if (sponsor is null)
+            return NotFound(SponsorNotFoundProblem(brief.SponsorId));
+
+        var spot = await spotStore.CreateAsync(AdBriefSpot.EmptyDraft(brief, sponsor.Name), ct);
+        var enqueued = await jobService.TryEnqueueAsync(spot.Id, "write", ct);
+        logger.LogInformation(
+            "Ad brief {BriefId} → draft spot {SpotId}, write job {Result}", id, spot.Id, enqueued);
+
+        if (enqueued == AdSpotJobEnqueueResult.QueueFull)
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+            {
+                Status = StatusCodes.Status429TooManyRequests,
+                Title  = "Too many requests.",
+                Type   = JobQueueFullType,
+                Detail = "The station is busy writing other spots. The draft is saved — use \"Write it for me\" on it in the Draft tab later.",
+                Extensions = { ["spotId"] = spot.Id },
+            });
+
+        return Accepted(new AdBriefWriteSpotDto(spot.Id));
     }
 
     static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
