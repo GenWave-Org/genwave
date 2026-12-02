@@ -41,7 +41,7 @@ sealed class AdSpotRepository(
     Lazy<NpgsqlDataSource> dataSource,
     IAdminMediaLookup adminLookup,
     IAuthoredCatalogWriter catalogWriter,
-    ILogger<AdSpotRepository> logger) : IAdSpotStore, IStaleAdSpotCounter, IAdAudioReferences
+    ILogger<AdSpotRepository> logger) : IAdSpotStore, IStaleAdSpotCounter, IAdAudioReferences, IAdSpotStateCounter
 {
     /// <summary>
     /// The full column list, shared verbatim by every <c>SELECT</c> (via <see cref="SelectColumns"/>)
@@ -398,6 +398,37 @@ sealed class AdSpotRepository(
           and pending_retire_media_id is null
           and pending_confirm_media_id is null
         """;
+
+    /// <summary><see cref="IAdSpotStateCounter.CountByStateAsync"/> (gh-#695) — one grouped count; null when the station
+    /// database cannot be read, so the dashboard shows "unavailable" rather than a false zero.</summary>
+    public async Task<AdSpotStateCounts?> CountByStateAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+            var rows = await conn.QueryAsync<(string State, long Count)>(new CommandDefinition(
+                "select state::text, count(*) from station.ad_spot where state <> 'retired'::station.ad_state group by state",
+                cancellationToken: ct));
+            var counts = new Dictionary<AdState, int>();
+            foreach (var (state, count) in rows)
+            {
+                if (AdStateTokens.TryParse(state, out var parsed))
+                    counts[parsed] = (int)count;
+            }
+            return new AdSpotStateCounts(
+                counts.GetValueOrDefault(AdState.Draft),
+                counts.GetValueOrDefault(AdState.Approved),
+                counts.GetValueOrDefault(AdState.Rendering),
+                counts.GetValueOrDefault(AdState.Ready),
+                counts.GetValueOrDefault(AdState.Failed));
+        }
+        // ArgumentException: no station connection string is configured, so the lazy data source cannot be built.
+        catch (Exception ex) when (ex is NpgsqlException or ArgumentException)
+        {
+            logger.LogWarning(ex, "Ad spot counts unavailable: the station database could not be reached");
+            return null;
+        }
+    }
 
     /// <summary><see cref="IStaleAdSpotCounter.CountStaleReadyAsync"/> (SPEC F219.23) — the spots <see cref="StaleReadyPredicate"/>
     /// picks, minus those the worker would skip as operator intent: media gone, switched off or never_play

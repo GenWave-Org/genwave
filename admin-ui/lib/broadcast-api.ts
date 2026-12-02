@@ -136,6 +136,11 @@ export interface StatusResponse {
    */
   plugins?: PluginStatusEntry[];
   /**
+   * gh-#695 — ad spots per working state (retired left out), backing the dashboard's Ads tile. `null` when
+   * the api could not read the station database; absent on an older api. Both read as unavailable.
+   */
+  ads?: AdSpotStateCounts | null;
+  /**
    * SPEC F218.29, STORY-542, PLAN T708 — the Repeats panel's numbers for the last 7 days. `null` when the
    * api could not read the station database; absent on an api that predates it (the same "one deploy of
    * backward tolerance" convention as `rotation`/`gardener`/`plugins` above).
@@ -439,4 +444,13 @@ export async function fetchPlayHistory(): Promise<PlayHistoryEntry[]> {
     throw new Error(`GET /api/play-history failed: ${response.status}`);
   }
   return (await response.json()) as PlayHistoryEntry[];
+}
+
+/** `GET /api/status`'s `ads` block (gh-#695). */
+export interface AdSpotStateCounts {
+  draft: number;
+  approved: number;
+  rendering: number;
+  ready: number;
+  failed: number;
 }

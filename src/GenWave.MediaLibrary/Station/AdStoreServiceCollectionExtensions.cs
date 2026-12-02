@@ -51,6 +51,8 @@ public static class AdStoreServiceCollectionExtensions
             sp.GetRequiredService<ILogger<AdSpotRepository>>()));
         services.AddSingleton<IAdSpotStore>(sp => sp.GetRequiredService<AdSpotRepository>());
         services.AddSingleton<IStaleAdSpotCounter>(sp => sp.GetRequiredService<AdSpotRepository>());
+        // gh-#695: the dashboard's Ads tile counts.
+        services.AddSingleton<IAdSpotStateCounter>(sp => sp.GetRequiredService<AdSpotRepository>());
         // Retired ad audio sweep, station half (gh-#3): the SAME repository instance.
         services.AddSingleton<IAdAudioReferences>(sp => sp.GetRequiredService<AdSpotRepository>());
         return services;
