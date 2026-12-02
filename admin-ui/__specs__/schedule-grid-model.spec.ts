@@ -9,6 +9,7 @@
 import { describe, it, expect } from "@jest/globals";
 import {
   createEmptyCells,
+  copyDay,
   deriveGridFromWeek,
   pruneOverrides,
   runKey,
@@ -299,5 +300,89 @@ describe("Feature: pruneOverrides reconciles the overrides map against the live 
       // Nothing else was absorbed — `first`'s override survives the extension untouched.
       expect(next.get(runKey(0, 0, 1))).toEqual({ end: 10, overrides: GENRES_A });
     });
+  });
+});
+
+describe("Feature: copyDay (gh-#262)", () => {
+  it("copies the row and re-keys its overrides, replacing the target's own", () => {
+    const { cells, overrides } = deriveGridFromWeek({
+      segments: [
+        {
+          id: 1,
+          day: 1,
+          startMinute: 0,
+          endMinute: 60,
+          personaId: 7,
+          genres: ["jazz"],
+          energyMin: 1,
+          energyMax: 3,
+          showId: 9,
+        },
+        {
+          id: 2,
+          day: 2,
+          startMinute: 120,
+          endMinute: 180,
+          personaId: null,
+          genres: ["rock"],
+          energyMin: null,
+          energyMax: null,
+          showId: null,
+        },
+      ],
+    });
+
+    const copied = copyDay(cells, overrides, 1, [1, 2]);
+
+    expect(copied.cells[2]).toEqual(cells[1]);
+    expect(copied.cells[1]).toEqual(cells[1]);
+    expect(copied.overrides.get(runKey(2, 0, 7))?.overrides).toEqual({
+      genres: ["jazz"],
+      energyMin: 1,
+      energyMax: 3,
+      showId: 9,
+    });
+    expect(copied.overrides.has(runKey(2, 4, "music"))).toBe(false);
+    expect(copied.overrides.get(runKey(1, 0, 7))).toBeDefined();
+    expect(
+      serializeWeek(copied.cells, copied.overrides).segments.filter(
+        (s) => s.day === 2,
+      ),
+    ).toEqual([
+      {
+        id: null,
+        day: 2,
+        startMinute: 0,
+        endMinute: 60,
+        personaId: 7,
+        genres: ["jazz"],
+        energyMin: 1,
+        energyMax: 3,
+        showId: 9,
+      },
+    ]);
+  });
+
+  it("leaves the input untouched", () => {
+    const { cells, overrides } = deriveGridFromWeek({
+      segments: [
+        {
+          id: 1,
+          day: 1,
+          startMinute: 0,
+          endMinute: 60,
+          personaId: 7,
+          genres: null,
+          energyMin: null,
+          energyMax: null,
+          showId: null,
+        },
+      ],
+    });
+    const before = JSON.stringify(cells);
+
+    copyDay(cells, overrides, 1, [0]);
+
+    expect(JSON.stringify(cells)).toBe(before);
   });
 });
