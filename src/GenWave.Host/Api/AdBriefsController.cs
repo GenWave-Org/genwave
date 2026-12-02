@@ -82,6 +82,7 @@ public sealed class AdBriefsController(
     const string SponsorRequiredType = "sponsor_required";
     const string SponsorNotFoundType = "sponsor_not_found";
     const string DuplicateBriefType = "duplicate_brief";
+    const string PackBriefReadOnlyType = "pack_brief_read_only";
 
     // -----------------------------------------------------------------------
     // GET /api/ad-briefs — the full, unpaged list (see the class remarks)
@@ -199,6 +200,78 @@ public sealed class AdBriefsController(
 
         return Ok(ToDto(updated, sponsorDto));
     }
+
+    // -----------------------------------------------------------------------
+    // PUT / DELETE /api/ad-briefs/{id} — owner briefs only (gh-#704)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// PUT /api/ad-briefs/{id} (gh-#704) — replaces an owner brief's premise, tone and structure; blank
+    /// is stored empty. 200 with the row; 404 unknown id; 409 <c>pack_brief_read_only</c> on a pack
+    /// brief (a reinstall refreshes it in place, so an edit would not last — duplicate it instead);
+    /// 409 <c>duplicate_brief</c> when the premise repeats another brief of the same sponsor.
+    /// </summary>
+    [HttpPut("{id:long}")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> Update(long id, [FromBody] AdBriefUpdateRequest request, CancellationToken ct)
+    {
+        var write = await briefStore.UpdateOwnerAsync(
+            id, Blank(request.Premise), Blank(request.Tone), Blank(request.Structure), ct);
+        switch (write.Outcome)
+        {
+            case AdBriefOwnerWriteOutcome.NotFound:
+                return NotFound();
+            case AdBriefOwnerWriteOutcome.PackOwned:
+                return Conflict(PackBriefReadOnlyProblem(
+                    "Briefs from an ad pack can't be edited — reinstalling the pack would undo it. Duplicate it to make your own copy."));
+            case AdBriefOwnerWriteOutcome.DuplicatePremise:
+                return Conflict(await DuplicateBriefProblemForAsync(id, ct));
+        }
+        if (write.Brief is not { } updated)
+            return NotFound();
+
+        var sponsor = await sponsorStore.GetAsync(updated.SponsorId, ct);
+        logger.LogInformation("Ad brief edited id={Id} sponsorId={SponsorId}", updated.Id, updated.SponsorId);
+        return Ok(ToDto(updated, sponsor is not null ? SponsorRefDto.From(sponsor) : FallbackSponsorDto(updated.SponsorId)));
+    }
+
+    /// <summary>
+    /// DELETE /api/ad-briefs/{id} (gh-#704) — removes an owner brief. 204; 404 unknown id; 409
+    /// <c>pack_brief_read_only</c> on a pack brief (uninstall the pack, or turn the brief off). Spots
+    /// drafted from it keep their own copy of the brief text.
+    /// </summary>
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id, CancellationToken ct)
+    {
+        var outcome = await briefStore.DeleteOwnerAsync(id, ct);
+        switch (outcome)
+        {
+            case AdBriefOwnerWriteOutcome.NotFound:
+                return NotFound();
+            case AdBriefOwnerWriteOutcome.PackOwned:
+                return Conflict(PackBriefReadOnlyProblem(
+                    "Briefs from an ad pack can't be deleted — turn it off, or uninstall the pack."));
+        }
+        logger.LogInformation("Ad brief deleted id={Id}", id);
+        return NoContent();
+    }
+
+    static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    async Task<ProblemDetails> DuplicateBriefProblemForAsync(long briefId, CancellationToken ct)
+    {
+        var brief = (await briefStore.ListAllAsync(ct)).FirstOrDefault(row => row.Id == briefId);
+        var sponsor = brief is null ? null : await sponsorStore.GetAsync(brief.SponsorId, ct);
+        return DuplicateBriefProblem(sponsor?.Name ?? "this sponsor");
+    }
+
+    static ProblemDetails PackBriefReadOnlyProblem(string detail) => new()
+    {
+        Status = StatusCodes.Status409Conflict,
+        Title  = "Conflict.",
+        Type   = PackBriefReadOnlyType,
+        Detail = detail,
+    };
 
     // -----------------------------------------------------------------------
     // Shared helpers

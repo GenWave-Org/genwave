@@ -26,6 +26,10 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
     /// race backstop.</summary>
     const string ForeignKeyViolation = "23503";
 
+    // Postgres SQLSTATE for unique_violation — an owner edit whose premise repeats another brief of
+    // the same sponsor trips the (sponsor_id, premise_key) key (gh-#704).
+    const string UniqueViolation = "23505";
+
     /// <summary>Defensive ceiling on <see cref="ListAllAsync"/>'s otherwise-unpaged read — the SAME
     /// <c>AdSpotRepository.MaxUnpagedRows</c> value, one table over: the Briefs tab is an
     /// operator-curated catalog, never expected to approach this, but the read stays bounded rather
@@ -178,6 +182,66 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
     /// table over, without the xmin guard — see the interface's own remarks for why a brief toggle
     /// carries no If-Match ceremony). <see langword="null"/> back means the <c>WHERE id = @id</c>
     /// matched nothing — an unknown id, the caller's own 404 signal.</summary>
+    /// <inheritdoc/>
+    public async Task<AdBriefOwnerWrite> UpdateOwnerAsync(
+        long id, string? premise, string? tone, string? structure, CancellationToken ct)
+    {
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var refusal = await OwnerRowRefusalAsync(conn, tx, id, ct);
+        if (refusal is { } refused)
+            return new AdBriefOwnerWrite(refused);
+
+        try
+        {
+            var updated = await conn.QuerySingleAsync<AdBrief>(new CommandDefinition(
+                $"""
+                update station.ad_brief
+                set premise = @premise, tone = @tone, structure = @structure
+                where id = @id
+                returning {Columns}
+                """,
+                new { id, premise, tone, structure }, transaction: tx, cancellationToken: ct));
+            await tx.CommitAsync(ct);
+            return new AdBriefOwnerWrite(AdBriefOwnerWriteOutcome.Done, updated);
+        }
+        catch (PostgresException ex) when (ex.SqlState == UniqueViolation)
+        {
+            return new AdBriefOwnerWrite(AdBriefOwnerWriteOutcome.DuplicatePremise);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<AdBriefOwnerWriteOutcome> DeleteOwnerAsync(long id, CancellationToken ct)
+    {
+        await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var refusal = await OwnerRowRefusalAsync(conn, tx, id, ct);
+        if (refusal is { } refused)
+            return refused;
+
+        await conn.ExecuteAsync(new CommandDefinition(
+            "delete from station.ad_brief where id = @id", new { id }, transaction: tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        return AdBriefOwnerWriteOutcome.Done;
+    }
+
+    /// <summary>Locks the row and says why an owner-only write must stop: no such row, or a pack row.
+    /// <see langword="null"/> when the row is an owner brief the write may proceed on.</summary>
+    static async Task<AdBriefOwnerWriteOutcome?> OwnerRowRefusalAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, long id, CancellationToken ct)
+    {
+        var isPack = await conn.QuerySingleOrDefaultAsync<bool?>(new CommandDefinition(
+            "select pack_slug is not null from station.ad_brief where id = @id for update",
+            new { id }, transaction: tx, cancellationToken: ct));
+        return isPack switch
+        {
+            null => AdBriefOwnerWriteOutcome.NotFound,
+            true => AdBriefOwnerWriteOutcome.PackOwned,
+            false => null,
+        };
+    }
+
     public async Task<AdBrief?> SetEnabledAsync(long id, bool enabled, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);

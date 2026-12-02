@@ -482,6 +482,43 @@ export async function setAdBriefEnabled(id: number, enabled: boolean): Promise<A
   return readAdBriefOutcome(response);
 }
 
+export interface AdBriefUpdateBody {
+  premise: string | null;
+  tone: string | null;
+  structure: string | null;
+}
+
+/** `PUT /api/ad-briefs/{id}` (gh-#704) — replaces an owner brief's three hints (null = empty). 409
+ * `pack_brief_read_only` on a pack brief; 409 `duplicate_brief` when the premise repeats another of
+ * the sponsor's briefs. The server's message is shown as-is. */
+export async function updateAdBrief(id: number, body: AdBriefUpdateBody): Promise<AdBriefMutationOutcome> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/ad-briefs/${id}`, {
+      method: "PUT",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return networkBriefFailure();
+  }
+  return readAdBriefOutcome(response);
+}
+
+/** `DELETE /api/ad-briefs/{id}` (gh-#704) — owner briefs only; 204 on success. */
+export async function deleteAdBrief(id: number): Promise<{ ok: true } | AdBriefMutationFailure> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/ad-briefs/${id}`, { method: "DELETE", credentials: "include" });
+  } catch {
+    return networkBriefFailure();
+  }
+  if (response.ok) return { ok: true };
+  const { detail } = await readProblemDetails(response);
+  return { ok: false, status: response.status, detail };
+}
+
 // ── Background music (T446; PLAN T448) ──────────────────────────────────────────────────────────
 
 /** One installed background-music choice for the SpotWizard's Hear step (SPEC F174.7). `pack` is
