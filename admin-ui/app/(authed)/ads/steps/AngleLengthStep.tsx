@@ -61,7 +61,7 @@ export function AngleLengthStep({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const outcome = await listAdBriefs();
+      const outcome = await listAdBriefs(sponsor.id);
       if (cancelled) return;
       if (!outcome.ok) {
         onError(outcome.detail);

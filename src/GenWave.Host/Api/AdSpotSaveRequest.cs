@@ -33,6 +33,8 @@ namespace GenWave.Host.Api;
 /// <param name="BedMediaId">An optional background bed track's <c>library.media</c> id — resolved to a
 /// real row before it is ever stored, never trusted as a raw id (the
 /// <c>SafeSegmentsController.ResolveBedAsync</c> precedent).</param>
+/// <param name="Clear">PATCH only (gh-#670, <see cref="PatchClear"/>): wire names of fields to empty —
+/// <c>brief</c>, <c>script</c>, <c>voicePlan</c>, <c>bedMediaId</c>. A create refuses it.</param>
 public sealed record AdSpotSaveRequest(
     long? SponsorId,
     string? Title,
@@ -40,4 +42,5 @@ public sealed record AdSpotSaveRequest(
     string? Script,
     IReadOnlyList<AdVoicePlanEntry>? VoicePlan,
     int? SpotSeconds,
-    long? BedMediaId);
+    long? BedMediaId,
+    IReadOnlyList<string>? Clear = null);

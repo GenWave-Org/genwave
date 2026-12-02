@@ -205,6 +205,12 @@ sealed class AdSpotRepository(
         if (edit.SpotSeconds is not null) setClauses.Add("spot_seconds = @spotSeconds");
         if (edit.BedMediaId is not null) setClauses.Add("bed_media_id = @bedMediaId");
 
+        // gh-#670 — explicit clears. The HTTP door refuses a column that is both written and cleared.
+        if (edit.Clears.HasFlag(AdSpotClears.Brief)) setClauses.Add("brief = null");
+        if (edit.Clears.HasFlag(AdSpotClears.Script)) setClauses.Add("script = null");
+        if (edit.Clears.HasFlag(AdSpotClears.VoicePlan)) setClauses.Add("voice_plan = null");
+        if (edit.Clears.HasFlag(AdSpotClears.BedMediaId)) setClauses.Add("bed_media_id = null");
+
         // AdsController enforces "at least one field present" at the HTTP door (400) — this store
         // stays honest either way rather than trusting the caller: an empty edit still runs the
         // SAME guarded existence/state/version check via a plain SELECT, never a 0-column UPDATE

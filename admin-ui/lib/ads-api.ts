@@ -187,7 +187,7 @@ export interface AdBriefDto {
 }
 
 /** `GET /api/ad-briefs` — a bare, unpaged array (T403b's own YAGNI call: briefs are dozens, not
- * thousands — see `AdBriefsController`'s own remarks). No query string, unlike `/api/ads`. */
+ * thousands — see `AdBriefsController`'s own remarks). Optional `?sponsorId=` filter (gh-#725). */
 export const AD_BRIEFS_PATH = "/api/ad-briefs";
 
 /** The shared shape of a failed fetch below `{ok:false, status, detail}` — every outcome union in
@@ -207,10 +207,11 @@ export type AdBriefListOutcome = { ok: true; briefs: AdBriefDto[] } | ApiFailure
  * one sponsor's enabled briefs by the caller. `page.tsx`'s Briefs tab reads the same path
  * server-side via `apiGet` instead (T447's own precedent) — this is the client-fetch twin, needed
  * here because the SpotWizard opens as a modal with no server-rendered props to carry the list. */
-export async function listAdBriefs(): Promise<AdBriefListOutcome> {
+export async function listAdBriefs(sponsorId?: number): Promise<AdBriefListOutcome> {
   let response: Response;
+  const path = sponsorId === undefined ? AD_BRIEFS_PATH : `${AD_BRIEFS_PATH}?sponsorId=${sponsorId}`;
   try {
-    response = await fetch(AD_BRIEFS_PATH, { credentials: "include" });
+    response = await fetch(path, { credentials: "include" });
   } catch {
     return networkFailure();
   }
@@ -273,7 +274,13 @@ export interface AdSpotSaveBody {
   voicePlan: AdVoicePlanEntry[] | null;
   spotSeconds: number | null;
   bedMediaId: number | null;
+  /** gh-#670 — edit only: fields to empty, since `null` above means "unchanged". Never also set a
+   * named field in the same body (400). Omitted on create (POST refuses it). */
+  clear?: AdSpotClearField[];
 }
+
+/** The `PATCH /api/ads/{id}` fields a `clear` list may name (`AdsController.ClearableFields`). */
+export type AdSpotClearField = "brief" | "script" | "voicePlan" | "bedMediaId";
 
 async function readAdSpotOutcome(response: Response): Promise<AdMutationOutcome> {
   if (response.ok) {

@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
 import { useRestoreFocus } from "@/lib/use-restore-focus";
-import { updateAdSpot, type AdSpotDto, type AdSpotSaveBody, type AdVoicePlanEntry } from "@/lib/ads-api";
+import { updateAdSpot, type AdSpotDto, type AdSpotClearField, type AdSpotSaveBody, type AdVoicePlanEntry } from "@/lib/ads-api";
 import { parseScriptTags } from "@/lib/ad-script-tags";
 import type { SponsorRefDto } from "@/lib/sponsors-api";
 import { BedPicker, type BedCandidate } from "../safe-content/BedPicker";
@@ -60,30 +60,10 @@ type SaveStatus =
  * a second call site, `PersonasClient` — so this is the established reuse posture, not a fresh
  * page-scoped copy).
  *
- * <b>PLAN T404 review F1 — the sparse-PATCH "can't clear" gap, made honest, not fixed.</b>
- * `AdsController.Update`/`AdSpotEdit` treat a `null` field as "leave unchanged" (the
- * `MediaPatch` sparse-update precedent) — this is correct and by design for the API (a recorded
- * carry-forward the orchestrator files separately; this task does not widen that surface), but it
- * means a naive "empty the field, submit" gesture in THIS editor would silently do nothing while
- * looking like it cleared the value. Three fields carry that risk, and each is closed a different
- * way, chosen by what the control itself can express:
- * <list type="bullet">
- * <item><b>Bed</b> — `BedPicker`'s `allowClear` prop is `false` whenever editing a row that already
- * has a committed bed ({@link canClearBed}): the Clear affordance is HIDDEN rather than present-
- * but-inert, so the control itself never offers a gesture the api would silently ignore. Replacing
- * with a DIFFERENT bed still works (a non-null `bedMediaId` always overwrites honestly); only the
- * null-out-a-committed-bed gesture is unavailable here.</item>
- * <item><b>Voice cast</b> — a tag that already had an explicit cast when the dialog opened is
- * PINNED ({@link pinnedTags}): reverting its `VoiceControl` back to "Station default" is refused by
- * {@link handleVoiceChange} (the select snaps back to its pinned value), with an inline note saying
- * why, rather than silently accepting a choice that would drop out of the submitted `voicePlan`
- * array as "no explicit cast" and read as "unchanged" server-side.</item>
- * <item><b>Brief/script</b> — emptying a field that started non-null is refused AT SUBMIT
- * ({@link handleSubmit}) with an inline message naming the limitation, rather than accepted and
- * silently dropped. Unlike bed/voice, there is no single control gesture to hide here (any keypress
- * can empty a textarea), so this is the one guard that fires at the submit boundary instead of at
- * the control.</item>
- * </list>
+ * <b>Clearing (gh-#670).</b> `PATCH /api/ads/{id}` reads a `null` field as "leave unchanged", so
+ * emptying the brief or script, removing the bed, or putting every voice back to "Station default"
+ * names that field in the body's `clear` list instead ({@link clearedFields}). Only a field that
+ * was set when the dialog opened is ever named.
  */
 export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEditorProps): ReactNode {
   const restoreFocus = useRestoreFocus("on-mount");
@@ -102,17 +82,7 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
   const tags = useMemo(() => parseScriptTags(script), [script]);
   const isPending = status.kind === "pending";
 
-  // F1 — every tag that already had an explicit cast when this dialog opened; see the class
-  // remarks' "Voice cast" bullet. Fixed for the component's lifetime (computed from `initial`
-  // alone, never `voicesByTag`) — a tag stays pinned even if its own value is mid-edit.
-  const pinnedTags = useMemo(() => new Set(initial.voicePlan?.map((entry) => entry.tag) ?? []), [initial]);
-
-  // F1 — a bed clear is only ever honest when there is nothing already committed to silently fail
-  // to clear. See the class remarks' "Bed" bullet.
-  const canClearBed = initial.bedMediaId === null;
-
   function handleVoiceChange(tag: string, voiceId: string): void {
-    if (voiceId === "" && pinnedTags.has(tag)) return; // F1 — pinned; the select snaps back.
     setVoicesByTag((prev) => {
       const next = { ...prev };
       if (voiceId === "") delete next[tag];
@@ -138,26 +108,6 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
       return;
     }
 
-    // F1 — refuse to submit a silent no-op clear: PATCH reads a null brief/script as "leave
-    // unchanged" (AdSpotEdit's sparse contract), so emptying a field that started non-null and
-    // submitting would leave the operator believing it cleared when nothing changed server-side.
-    if (initial.brief !== null && brief.trim() === "") {
-      setStatus({
-        kind: "error",
-        detail: "The brief can't be cleared once set — leave the existing text, or replace it with new text.",
-        field: "brief",
-      });
-      return;
-    }
-    if (initial.script !== null && script.trim() === "") {
-      setStatus({
-        kind: "error",
-        detail: "The script can't be cleared once set — leave the existing text, or replace it with new text.",
-        field: "script",
-      });
-      return;
-    }
-
     setStatus({ kind: "pending" });
 
     // Only a tag the operator picked an EXPLICIT voice for rides the plan — a tag left at "Station
@@ -180,6 +130,8 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
       spotSeconds,
       bedMediaId: bed?.mediaId ?? null,
     };
+    const clear = clearedFields(initial, body);
+    if (clear.length > 0) body.clear = clear;
 
     const outcome = await updateAdSpot(initial.id, initial.version, body);
 
@@ -273,12 +225,6 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
                       onChange={(voiceId) => handleVoiceChange(tag, voiceId)}
                       disabled={isPending}
                     />
-                    {pinnedTags.has(tag) && (
-                      <p className="text-[0.72rem] text-mute">
-                        Already cast — pick a different voice; it can&apos;t be reset to Station default
-                        while editing.
-                      </p>
-                    )}
                   </div>
                 ))}
               </div>
@@ -305,7 +251,6 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
               onSelect={setBed}
               onClear={() => setBed(null)}
               disabled={isPending}
-              allowClear={canClearBed}
             />
 
             <div className="mt-2 flex justify-end gap-2">
@@ -321,4 +266,15 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/** gh-#670 — every field that was set when the dialog opened and is empty in `body` now. A null in
+ * `body` alone would read as "unchanged" server-side, so these ride the `clear` list. */
+function clearedFields(initial: AdSpotDto, body: AdSpotSaveBody): AdSpotClearField[] {
+  const clear: AdSpotClearField[] = [];
+  if (initial.brief !== null && body.brief === null) clear.push("brief");
+  if (initial.script !== null && body.script === null) clear.push("script");
+  if ((initial.voicePlan?.length ?? 0) > 0 && body.voicePlan === null) clear.push("voicePlan");
+  if (initial.bedMediaId !== null && body.bedMediaId === null) clear.push("bedMediaId");
+  return clear;
 }
