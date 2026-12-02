@@ -28,7 +28,7 @@ export interface PersonaCardReviewImportResult {
 /** The confirm button's presentation-only verb (SPEC F94.4, gh-#169, PLAN T130) — never threaded
  * into the wire request itself; see `PersonaCardReviewModalProps.verb` and `handleConfirm` below,
  * whose POST target is exactly the same `.../import` endpoint regardless of which verb is showing. */
-export type PersonaCardReviewVerb = "import" | "hire";
+export type PersonaCardReviewVerb = "import" | "hire" | "update";
 
 export interface PersonaCardReviewModalProps {
   /** Raw card JSON text — exactly as fetched from the catalog or read from an uploaded file (SPEC
@@ -72,6 +72,8 @@ const LIST_ITEM_CLASSES = "rounded-[6px] border border-line bg-surface-2 px-3 py
 const CONFIRM_LABEL: Record<PersonaCardReviewVerb, { idle: string; busy: string }> = {
   import: { idle: "Confirm import", busy: "Importing…" },
   hire: { idle: "Confirm hire", busy: "Hiring…" },
+  // gh-#264: re-hiring someone already on staff updates their card in place (same persona row).
+  update: { idle: "Confirm update", busy: "Updating…" },
 };
 
 function TextSection({ label, value }: { label: string; value: string }): ReactNode {
