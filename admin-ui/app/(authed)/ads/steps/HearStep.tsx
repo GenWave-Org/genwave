@@ -24,10 +24,8 @@ interface HearStepProps {
  * The Hear step (SPEC F174.4, F174.7; STORY-427 AC3/AC4; PLAN T442, T446, T448) — render a preview
  * (the wizard's poll effect carries the job to completion), listen to it in-dialog, and optionally
  * pick installed background music. `spot.bedMediaId` is the control's own source of truth (never a
- * separate local id). Once a title is committed (`spot.bedMediaId !== null`), "Let the station
- * pick" renders as a disabled option rather than a present-but-inert one (PLAN T448 ruling) — the
- * operator can still replace a committed title with a different one, but never clear it back to the
- * station's own pick, and the plain sentence under the select says so. No numeric input anywhere
+ * separate local id). "Let the station pick" clears a committed title through the PATCH body's
+ * `clear` list (gh-#670), since a `null` `bedMediaId` alone reads as "unchanged". No numeric input anywhere
  * (STORY-427 AC4) — every choice is a `<select>` option, never a typed id.
  */
 export function HearStep({ spot, onSpotUpdated, onError, onNext, onPreview, onCancelJob, onBack, onCancel }: HearStepProps): ReactNode {
@@ -43,9 +41,7 @@ export function HearStep({ spot, onSpotUpdated, onError, onNext, onPreview, onCa
 
   const job = spot.job;
   const jobActive = inFlightJob(job) !== null;
-  const bedCommitted = spot.bedMediaId !== null;
-
-  async function handleBedChange(mediaId: number): Promise<void> {
+  async function handleBedChange(mediaId: number | null): Promise<void> {
     setPending(true);
     const outcome = await updateAdSpot(spot.id, spot.version, {
       sponsorId: null,
@@ -55,6 +51,7 @@ export function HearStep({ spot, onSpotUpdated, onError, onNext, onPreview, onCa
       voicePlan: null,
       spotSeconds: null,
       bedMediaId: mediaId,
+      ...(mediaId === null ? { clear: ["bedMediaId" as const] } : {}),
     });
     setPending(false);
     if (!outcome.ok) {
@@ -104,11 +101,12 @@ export function HearStep({ spot, onSpotUpdated, onError, onNext, onPreview, onCa
           onChange={(e) => {
             const raw = e.currentTarget.value;
             if (raw !== "") void handleBedChange(Number(raw));
+            else if (spot.bedMediaId !== null) void handleBedChange(null);
           }}
           disabled={pending}
           className={FIELD_INPUT_CLASSES}
         >
-          <option value="" disabled={bedCommitted}>
+          <option value="">
             Let the station pick
           </option>
           {musicOptions?.map((option) => (
@@ -117,11 +115,6 @@ export function HearStep({ spot, onSpotUpdated, onError, onNext, onPreview, onCa
             </option>
           ))}
         </select>
-        {bedCommitted && (
-          <p className="text-[0.78rem] text-mute">
-            Once you pick a title, the music can only be changed to another title.
-          </p>
-        )}
       </div>
 
       <StepActions onCancel={onCancel} onBack={onBack} disabled={jobActive || pending}>

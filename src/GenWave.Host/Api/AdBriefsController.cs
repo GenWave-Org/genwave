@@ -90,11 +90,14 @@ public sealed class AdBriefsController(
     /// <summary>GET /api/ad-briefs (SPEC F162.1) — every brief, pack and owner alike, newest-created
     /// first. 200 with a bare <c>AdBriefDto[]</c> — see the class remarks for why this list is
     /// deliberately unpaged. Each row carries its own <c>sponsor {id,name,paused}</c> (SPEC
-    /// F171.6).</summary>
+    /// F171.6). <c>?sponsorId=</c> (gh-#725) narrows the list to that sponsor's briefs; the filter runs over
+    /// the same unpaged read, so it trims the response, not the query.</summary>
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct)
+    public async Task<IActionResult> List([FromQuery] long? sponsorId, CancellationToken ct)
     {
-        var briefs = await briefStore.ListAllAsync(ct);
+        IEnumerable<AdBrief> briefs = await briefStore.ListAllAsync(ct);
+        if (sponsorId is { } onlySponsor)
+            briefs = briefs.Where(brief => brief.SponsorId == onlySponsor);
 
         // TWO extra round trips (ISponsorStore.ListAsync's own two queries), not one per row —
         // SponsorRepository.ListAsync's own remarks: "TWO round trips, not N+1 ... the first reads

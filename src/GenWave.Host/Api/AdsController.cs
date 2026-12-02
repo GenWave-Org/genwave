@@ -293,6 +293,8 @@ public sealed class AdsController(
     {
         if (request.SponsorId is not { } sponsorId)
             return BadRequest(RequiredFieldProblem("sponsorId", SponsorRequiredType));
+        if (request.Clear is { Count: > 0 })
+            return BadRequest(PatchClear.NotOnCreateProblem());
 
         // Resolved BEFORE any insert (STORY-412 AC5), the AdBriefsController.Create precedent one
         // controller over — an unknown id must never reach spotStore.CreateAsync's own INSERT and
@@ -412,11 +414,23 @@ public sealed class AdsController(
         // present-but-empty voicePlan counts as ABSENT here, not as "a field to change".
         var hasVoicePlan = request.VoicePlan is { Count: > 0 };
 
+        // gh-#670 — explicit clears; a field both written and cleared is refused.
+        var (clears, clearError) = PatchClear.Resolve(request.Clear, ClearableFields, name => name switch
+        {
+            "brief" => brief is not null,
+            "script" => script is not null,
+            "voicePlan" => hasVoicePlan,
+            "bedMediaId" => request.BedMediaId is not null,
+            _ => false,
+        });
+        if (clearError is not null)
+            return BadRequest(clearError);
+
         // request.SponsorId is null (not sponsor is null) is the actual fact this gate needs — the
         // REQUEST carried no sponsorId at all, not "the sponsor resolved to something null" (had
         // request.SponsorId been present but unknown, the 404 above would already have returned).
         if (request.SponsorId is null && title is null && brief is null && script is null &&
-            spotSeconds is null && !hasVoicePlan && request.BedMediaId is null)
+            spotSeconds is null && !hasVoicePlan && request.BedMediaId is null && clears == AdSpotClears.None)
         {
             return BadRequest(NoFieldsProblem());
         }
@@ -450,7 +464,7 @@ public sealed class AdsController(
 
         var edit = new AdSpotEdit(
             sponsor?.Id, title, brief, script, SerializeVoicePlan(request.VoicePlan), spotSeconds,
-            request.BedMediaId);
+            request.BedMediaId, clears);
 
         var outcome = await spotStore.UpdateAsync(id, edit, expectedVersion, ct);
         return await MapTransition(outcome, ct);
@@ -1195,6 +1209,16 @@ public sealed class AdsController(
         Status = StatusCodes.Status400BadRequest,
         Title  = "Validation error.",
         Detail = "At least one of brief or script is required.",
+    };
+
+    /// <summary>gh-#670 — the PATCH body's <c>clear</c> names this endpoint accepts: every nullable content
+    /// column. Title, sponsor and length are required and never clearable.</summary>
+    static readonly IReadOnlyDictionary<string, AdSpotClears> ClearableFields = new Dictionary<string, AdSpotClears>
+    {
+        ["brief"] = AdSpotClears.Brief,
+        ["script"] = AdSpotClears.Script,
+        ["voicePlan"] = AdSpotClears.VoicePlan,
+        ["bedMediaId"] = AdSpotClears.BedMediaId,
     };
 
     static ProblemDetails NoFieldsProblem() => new()

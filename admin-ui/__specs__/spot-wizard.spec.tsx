@@ -465,8 +465,9 @@ describe("Feature: New spot is a five-step wizard", () => {
     });
   });
 
-  describe("Scenario: a committed background-music title can't be cleared back to the default", () => {
-    it("choosing the disabled default option while a title is committed fires no request", async () => {
+  describe("Scenario: a committed background-music title can be cleared back to the default (gh-#670)", () => {
+    it("choosing 'Let the station pick' while a title is committed PATCHes a clear", async () => {
+      const cleared = adSpot({ bedMediaId: null });
       const onSpotUpdated = jest.fn<(spot: AdSpotDto) => void>();
       const mockFetch = installFetchMock([
         { method: "GET", match: (u) => u.pathname === "/api/jingle-packs", respond: () => ({ status: 200, body: [] }) },
@@ -475,6 +476,7 @@ describe("Feature: New spot is a five-step wizard", () => {
           match: (u) => u.pathname === "/api/media",
           respond: () => ({ status: 200, body: [{ mediaId: "9", title: "Morning Chime", pack: null }] }),
         },
+        { method: "PATCH", match: (u) => u.pathname.startsWith("/api/ads/"), respond: () => ({ status: 200, body: cleared }) },
       ]);
 
       await act(async () => {
@@ -491,39 +493,18 @@ describe("Feature: New spot is a five-step wizard", () => {
       });
 
       const select = screen.getByLabelText("Background music") as HTMLSelectElement;
-      fireEvent.change(select, { target: { value: "" } });
-
-      expect(onSpotUpdated).not.toHaveBeenCalled();
-      const patchCalls = mockFetch.mock.calls.filter((call) => (call[1] as RequestInit | undefined)?.method === "PATCH");
-      expect(patchCalls).toHaveLength(0);
-    });
-
-    it("the default option is disabled once a title is committed", async () => {
-      installFetchMock([
-        { method: "GET", match: (u) => u.pathname === "/api/jingle-packs", respond: () => ({ status: 200, body: [] }) },
-        { method: "GET", match: (u) => u.pathname === "/api/jingle-packs", respond: () => ({ status: 200, body: [] }) },
-        { method: "GET", match: (u) => u.pathname === "/api/media", respond: () => ({ status: 200, body: [] }) },
-      ]);
-
+      expect((within(select).getByRole("option", { name: "Let the station pick" }) as HTMLOptionElement).disabled).toBe(false);
       await act(async () => {
-        render(
-          <HearStep
-            spot={adSpot({ bedMediaId: 9 })}
-            onSpotUpdated={jest.fn()}
-            onError={jest.fn()}
-            onNext={jest.fn()}
-            onPreview={jest.fn()}
-            onCancelJob={jest.fn()} onCancel={jest.fn()} onBack={jest.fn()} />
-        );
+        fireEvent.change(select, { target: { value: "" } });
         await Promise.resolve();
       });
 
-      const select = screen.getByLabelText("Background music") as HTMLSelectElement;
-      const defaultOption = within(select).getByRole("option", { name: "Let the station pick" }) as HTMLOptionElement;
-      expect(defaultOption.disabled).toBe(true);
+      const patchIndex = mockFetch.mock.calls.findIndex((call) => (call[1] as RequestInit | undefined)?.method === "PATCH");
+      expect(requestBody(mockFetch, patchIndex)).toMatchObject({ bedMediaId: null, clear: ["bedMediaId"] });
+      await waitFor(() => expect(onSpotUpdated).toHaveBeenCalledWith(cleared));
     });
 
-    it("reads the committed title back into the select and states the one-way rule verbatim", async () => {
+    it("reads the committed title back into the select", async () => {
       installFetchMock([
         { method: "GET", match: (u) => u.pathname === "/api/jingle-packs", respond: () => ({ status: 200, body: [] }) },
         {
@@ -547,9 +528,6 @@ describe("Feature: New spot is a five-step wizard", () => {
       });
 
       expect(screen.getByLabelText("Background music")).toHaveValue("77");
-      expect(
-        screen.getByText("Once you pick a title, the music can only be changed to another title.")
-      ).toBeInTheDocument();
     });
   });
 

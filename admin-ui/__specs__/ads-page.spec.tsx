@@ -601,78 +601,73 @@ describe("Feature: The Ads page", () => {
     });
   });
 
-  describe("Scenario: honest clears on edit (F1 — the sparse-PATCH can't-clear gap)", () => {
-    it("hides the bed's Clear affordance while editing a spot that already has one", () => {
-      const initialSpot = adSpot({ id: 11, state: "draft", bedMediaId: 42 });
+  describe("Scenario: emptying a set field on edit sends a clear (gh-#670)", () => {
+    async function saveAndReadPatch(mockFetch: jest.MockedFunction<typeof fetch>): Promise<unknown> {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+      await waitFor(() =>
+        expect(mockFetch.mock.calls.some((call) => (call[1] as RequestInit | undefined)?.method === "PATCH")).toBe(true)
+      );
+      const index = mockFetch.mock.calls.findIndex((call) => (call[1] as RequestInit | undefined)?.method === "PATCH");
+      return requestBody(mockFetch, index);
+    }
 
+    it("offers Clear on a committed bed and sends bedMediaId in the clear list", async () => {
+      const initialSpot = adSpot({ id: 11, state: "draft", bedMediaId: 42 });
+      const mockFetch = installFetchMock([
+        { method: "PATCH", match: (u) => u.pathname === "/api/ads/11", respond: () => ({ status: 200, body: { ...initialSpot, bedMediaId: null } }) },
+      ]);
       render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={jest.fn()} onCancel={jest.fn()} />);
 
-      expect(screen.getByText("#42")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+      expect(await saveAndReadPatch(mockFetch)).toMatchObject({ bedMediaId: null, clear: ["bedMediaId"] });
     });
 
-    // Fresh-bed-during-create has no subject since PLAN T448 removed the editor's create path; the wizard commits a pick by PATCH at once (HearStep).
-
-    it("refuses to submit a previously-set script emptied to blank, naming the limitation", async () => {
-      // No route ever expected — the client-side guard must block the request entirely.
-      installFetchMock([]);
-
-      const initialSpot = adSpot({ id: 12, state: "draft", script: "ANNOUNCER: Keep this." });
-      const onSaved = jest.fn<(spot: AdSpotDto) => void>();
-      render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={onSaved} onCancel={jest.fn()} />);
-
-      fireEvent.change(screen.getByLabelText("Script"), { target: { value: "   " } });
-
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
-        await Promise.resolve();
-      });
-
-      expect(await screen.findByText(/can't be cleared once set/)).toBeInTheDocument();
-      expect(onSaved).not.toHaveBeenCalled();
-    });
-
-    it("refuses to submit a previously-set brief emptied to blank, naming the limitation", async () => {
-      installFetchMock([]);
-
-      const initialSpot = adSpot({ id: 14, state: "draft", brief: "Keep this brief." });
-      const onSaved = jest.fn<(spot: AdSpotDto) => void>();
-      render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={onSaved} onCancel={jest.fn()} />);
+    it("sends brief and script in the clear list when both are emptied", async () => {
+      const initialSpot = adSpot({ id: 12, state: "draft", brief: "Old brief.", script: "ANNOUNCER: Old line." });
+      const mockFetch = installFetchMock([
+        { method: "PATCH", match: (u) => u.pathname === "/api/ads/12", respond: () => ({ status: 200, body: { ...initialSpot, brief: null, script: null } }) },
+      ]);
+      render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={jest.fn()} onCancel={jest.fn()} />);
 
       fireEvent.change(screen.getByLabelText("Brief"), { target: { value: "" } });
+      fireEvent.change(screen.getByLabelText("Script"), { target: { value: "   " } });
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
-        await Promise.resolve();
-      });
-
-      expect(await screen.findByText(/can't be cleared once set/)).toBeInTheDocument();
-      expect(onSaved).not.toHaveBeenCalled();
+      expect(await saveAndReadPatch(mockFetch)).toMatchObject({ brief: null, script: null, clear: ["brief", "script"] });
     });
 
-    // "refuses to submit with no sponsor chosen..." moved to spot-wizard.spec.tsx's SponsorStep coverage — an editor session always starts from an already-sponsored row (PLAN T448 ruling), so "no sponsor chosen" is the wizard's own fact now, not the editor's.
-
-    it("pins an already-cast tag's voice — reverting to Station default doesn't stick", async () => {
-      installFetchMock([
-        { method: "GET", match: (u) => u.pathname === "/api/voices", respond: () => ({ status: 200, body: ["voice-a", "voice-b"] }) },
-      ]);
-
+    it("sends voicePlan in the clear list when every voice goes back to Station default", async () => {
       const initialSpot = adSpot({
         id: 13,
         state: "draft",
         script: "ANNOUNCER: Keep casting.",
         voicePlan: [{ tag: "ANNOUNCER", voiceId: "voice-a", pace: 1.0 }],
       });
-
+      const mockFetch = installFetchMock([
+        { method: "GET", match: (u) => u.pathname === "/api/voices", respond: () => ({ status: 200, body: ["voice-a", "voice-b"] }) },
+        { method: "PATCH", match: (u) => u.pathname === "/api/ads/13", respond: () => ({ status: 200, body: { ...initialSpot, voicePlan: null } }) },
+      ]);
       render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={jest.fn()} onCancel={jest.fn()} />);
 
       const voiceSelect = (await screen.findByLabelText("Voice")) as HTMLSelectElement;
       await waitFor(() => expect(voiceSelect.value).toBe("voice-a"));
-
       fireEvent.change(voiceSelect, { target: { value: "" } });
+      expect(voiceSelect.value).toBe("");
 
-      expect(voiceSelect.value).toBe("voice-a");
-      expect(screen.getByText(/Already cast/)).toBeInTheDocument();
+      expect(await saveAndReadPatch(mockFetch)).toMatchObject({ voicePlan: null, clear: ["voicePlan"] });
+    });
+
+    it("sends no clear list when nothing set was emptied", async () => {
+      const initialSpot = adSpot({ id: 14, state: "draft", brief: null, bedMediaId: null });
+      const mockFetch = installFetchMock([
+        { method: "PATCH", match: (u) => u.pathname === "/api/ads/14", respond: () => ({ status: 200, body: initialSpot }) },
+      ]);
+      render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={jest.fn()} onCancel={jest.fn()} />);
+
+      expect(await saveAndReadPatch(mockFetch)).not.toHaveProperty("clear");
     });
   });
 

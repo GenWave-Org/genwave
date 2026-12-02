@@ -10,9 +10,8 @@ namespace GenWave.Core.Domain;
 /// <b>Sparse: <see langword="null"/> means "leave this column unchanged," never "clear it"</b> — the
 /// <c>MediaPatch</c> precedent (<c>MediaController.Patch</c>'s own doc: "Only non-null fields in the
 /// body are written; absent fields are left unchanged"). Accepted trade-off, same as that precedent:
-/// there is no way to explicitly null out <see cref="Brief"/>/<see cref="Script"/>/<see cref="VoicePlan"/>/
-/// <see cref="BedMediaId"/> back to empty through this shape alone — an operator clearing a field
-/// types a replacement instead. At least one field must be non-null for a caller to have anything to
+/// a <see langword="null"/> field never empties a column — <see cref="Clears"/> is how a caller empties
+/// <see cref="Brief"/>/<see cref="Script"/>/<see cref="VoicePlan"/>/<see cref="BedMediaId"/> (gh-#670). At least one field must be non-null for a caller to have anything to
 /// write; <c>AdsController</c> enforces that at the HTTP door (400), not this record.
 /// </para>
 /// </summary>
@@ -30,6 +29,8 @@ namespace GenWave.Core.Domain;
 /// <see langword="null"/> to leave unchanged.</param>
 /// <param name="BedMediaId">An optional background bed track's <c>library.media</c> id, or
 /// <see langword="null"/> to leave unchanged.</param>
+/// <param name="Clears">Columns to set back to empty (gh-#670) — the explicit clear a <see langword="null"/>
+/// field cannot express. A column is never both written and cleared in one edit; the HTTP door refuses that.</param>
 public sealed record AdSpotEdit(
     long? SponsorId,
     string? Title,
@@ -37,4 +38,5 @@ public sealed record AdSpotEdit(
     string? Script,
     string? VoicePlan,
     int? SpotSeconds,
-    long? BedMediaId);
+    long? BedMediaId,
+    AdSpotClears Clears = AdSpotClears.None);
