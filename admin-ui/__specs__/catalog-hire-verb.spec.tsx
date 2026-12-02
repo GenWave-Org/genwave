@@ -249,4 +249,63 @@ describe("Feature: Hire, not import", () => {
       expect(url).toBe("/api/personas/late-night-lena/import?catalogSlug=late-night-lena");
     });
   });
+
+  // gh-#264: hiring someone already on staff warns and speaks "update", since the import route
+  // replaces the existing persona's card rather than adding a second one.
+  describe("Scenario: the persona is already hired", () => {
+    function renderHiredLena(): void {
+      global.fetch = jest
+        .fn<typeof fetch>()
+        .mockResolvedValue(makeJsonResponse(200, LENA_DETAIL)) as unknown as typeof fetch;
+      render(
+        <>
+          <PersonaCatalogClient
+            initialIndex={{ entries: [LENA_ENTRY], fetchedAt: "2026-07-27T00:00:00Z", unreachable: false }}
+            hiredPersonaSlugs={["late-night-lena"]}
+          />
+          <Toaster />
+        </>
+      );
+    }
+
+    it("the shelf card says Hired", () => {
+      renderHiredLena();
+      expect(within(cardFor("Late Night Lena")).getByText("Hired")).toBeInTheDocument();
+    });
+
+    it("the detail panel warns and offers Update hire instead of Hire", async () => {
+      renderHiredLena();
+      fireEvent.click(cardFor("Late Night Lena"));
+
+      expect(await screen.findByRole("button", { name: "Update hire" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Hire" })).not.toBeInTheDocument();
+      expect(screen.getByRole("note")).toHaveTextContent("Late Night Lena is already on your staff.");
+    });
+
+    it("the review modal confirm says Confirm update", async () => {
+      renderHiredLena();
+      fireEvent.click(cardFor("Late Night Lena"));
+      fireEvent.click(await screen.findByRole("button", { name: "Update hire" }));
+
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.getByRole("button", { name: "Confirm update" })).toBeInTheDocument();
+    });
+
+    it("a persona not yet hired shows no Hired chip and no warning", async () => {
+      global.fetch = jest
+        .fn<typeof fetch>()
+        .mockResolvedValue(makeJsonResponse(200, LENA_DETAIL)) as unknown as typeof fetch;
+      render(
+        <PersonaCatalogClient
+          initialIndex={{ entries: [LENA_ENTRY], fetchedAt: "2026-07-27T00:00:00Z", unreachable: false }}
+          hiredPersonaSlugs={["someone-else"]}
+        />
+      );
+      fireEvent.click(cardFor("Late Night Lena"));
+
+      await screen.findByRole("button", { name: "Hire" });
+      expect(within(cardFor("Late Night Lena")).queryByText("Hired")).not.toBeInTheDocument();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
+  });
 });

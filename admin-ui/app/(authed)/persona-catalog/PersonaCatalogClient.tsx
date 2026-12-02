@@ -615,6 +615,7 @@ export function PersonaCatalogClient({
           <ShelfCard
             key={entry.slug}
             entry={entry}
+            hired={hiredPersonaSlugSet.has(entry.slug)}
             selected={entry.slug === selectedSlug}
             onSelect={() => handleCardClick(entry.slug)}
           />
@@ -729,6 +730,7 @@ export function PersonaCatalogClient({
           <DetailPanel
             slug={loaded.slug}
             detail={loaded.detail}
+            hired={hiredPersonaSlugSet.has(loaded.slug)}
             onImportClick={() => setReviewingPersonaSlug(loaded.slug)}
           />
         );
@@ -849,7 +851,7 @@ export function PersonaCatalogClient({
           catalogSlug={detail.slug}
           avatarFile={detail.detail.personaAvatarFile}
           samples={detail.detail.samplePatter ?? []}
-          verb="hire"
+          verb={hiredPersonaSlugSet.has(detail.slug) ? "update" : "hire"}
           onCancel={() => setReviewingPersonaSlug(null)}
           onImported={handleImported}
         />
@@ -1104,10 +1106,13 @@ function ThemeDetailPanel({
 
 function ShelfCard({
   entry,
+  hired,
   selected,
   onSelect,
 }: {
   entry: CatalogShelfEntryDto;
+  /** gh-#264: this persona is already on the station's staff. */
+  hired: boolean;
   selected: boolean;
   onSelect: () => void;
 }): ReactNode {
@@ -1124,7 +1129,10 @@ function ShelfCard({
       >
         <div className="flex w-full items-center justify-between gap-2">
           <span className="font-display text-[1.05rem] text-ink">{prettifySlug(entry.slug)}</span>
-          {entry.audience === "mature" && <MatureBadge />}
+          <div className="flex items-center gap-2">
+            {hired && <Chip>Hired</Chip>}
+            {entry.audience === "mature" && <MatureBadge />}
+          </div>
         </div>
         <BestForChips items={entry.bestFor} />
       </button>
@@ -1387,10 +1395,13 @@ function ShowShelfCard({
 function DetailPanel({
   slug,
   detail,
+  hired,
   onImportClick,
 }: {
   slug: string;
   detail: CatalogEntryDetailDto;
+  /** gh-#264: already on staff, so the button updates the existing hire instead of hiring. */
+  hired: boolean;
   onImportClick: () => void;
 }): ReactNode {
   const samplePatter = detail.samplePatter ?? [];
@@ -1408,9 +1419,18 @@ function DetailPanel({
             the modal reads the card text this panel already has in hand from the entry fetch
             above, and its own confirm button speaks the same verb via `verb="hire"` below. */}
         <Button type="button" variant="primary" onClick={onImportClick}>
-          Hire
+          {hired ? "Update hire" : "Hire"}
         </Button>
       </div>
+
+      {/* gh-#264: the import route updates the same persona row by slug, so a second hire never makes a
+          duplicate. It does replace the card, which loses any edits made on this station. */}
+      {hired && (
+        <p role="note" className="rounded-[6px] border border-caution bg-surface-2 px-3 py-2 text-[0.85rem] text-ink">
+          {prettifySlug(slug)} is already on your staff. Updating replaces their card with this one, so any
+          changes you made to them here are lost. Their schedule and memories stay.
+        </p>
+      )}
 
       <BestForChips items={detail.bestFor ?? []} />
 
