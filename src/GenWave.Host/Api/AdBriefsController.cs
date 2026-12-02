@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
+using GenWave.Ads;
 using GenWave.Core.Logging;
 
 namespace GenWave.Host.Api;
@@ -75,7 +76,8 @@ namespace GenWave.Host.Api;
 [AdminSurface]
 [Authorize(Policy = AuthorizationPolicies.Curation)]
 public sealed class AdBriefsController(
-    IAdBriefStore briefStore, ISponsorStore sponsorStore, ILogger<AdBriefsController> logger) : ControllerBase
+    IAdBriefStore briefStore, ISponsorStore sponsorStore, IAdSpotStore spotStore, AdSpotJobService jobService,
+    ILogger<AdBriefsController> logger) : ControllerBase
 {
     // ProblemDetails.Type tokens (the SponsorsController/JinglePackController precedent) — one per
     // distinct failure SHAPE a client might branch on.
@@ -83,6 +85,7 @@ public sealed class AdBriefsController(
     const string SponsorNotFoundType = "sponsor_not_found";
     const string DuplicateBriefType = "duplicate_brief";
     const string PackBriefReadOnlyType = "pack_brief_read_only";
+    const string JobQueueFullType = "ad_job_queue_full";
 
     // -----------------------------------------------------------------------
     // GET /api/ad-briefs — the full, unpaged list (see the class remarks)
@@ -275,6 +278,46 @@ public sealed class AdBriefsController(
         }
         logger.LogInformation("Ad brief deleted id={Id}", id);
         return NoContent();
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/ad-briefs/{id}/write-spot — a new draft, written by the station (gh-#690)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// POST /api/ad-briefs/{id}/write-spot (gh-#690) — creates an empty draft from the brief and queues the
+    /// same write job as the spot editor's "Write it for me" (one at a time, station-wide). 202 with the
+    /// draft's id; the script lands when the job finishes (or the draft shows the job's error). 404 unknown
+    /// brief. 429 <c>ad_job_queue_full</c> when the job queue is full — the draft stays, so the owner can
+    /// write it from the Draft tab later. Never renders and never approves: the owner reviews it first.
+    /// </summary>
+    [HttpPost("{id:long}/write-spot")]
+    public async Task<IActionResult> WriteSpot(long id, CancellationToken ct)
+    {
+        var brief = (await briefStore.ListAllAsync(ct)).FirstOrDefault(row => row.Id == id);
+        if (brief is null)
+            return NotFound();
+
+        var sponsor = await sponsorStore.GetAsync(brief.SponsorId, ct);
+        if (sponsor is null)
+            return NotFound(SponsorNotFoundProblem(brief.SponsorId));
+
+        var spot = await spotStore.CreateAsync(AdBriefSpot.EmptyDraft(brief, sponsor.Name), ct);
+        var enqueued = await jobService.TryEnqueueAsync(spot.Id, "write", ct);
+        logger.LogInformation(
+            "Ad brief {BriefId} → draft spot {SpotId}, write job {Result}", id, spot.Id, enqueued);
+
+        if (enqueued == AdSpotJobEnqueueResult.QueueFull)
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+            {
+                Status = StatusCodes.Status429TooManyRequests,
+                Title  = "Too many requests.",
+                Type   = JobQueueFullType,
+                Detail = "The station is busy writing other spots. The draft is saved — use \"Write it for me\" on it in the Draft tab later.",
+                Extensions = { ["spotId"] = spot.Id },
+            });
+
+        return Accepted(new AdBriefWriteSpotDto(spot.Id));
     }
 
     static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

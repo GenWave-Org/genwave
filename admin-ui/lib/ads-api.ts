@@ -438,6 +438,25 @@ async function readAdBriefOutcome(response: Response): Promise<AdBriefMutationOu
   return { ok: false, status: response.status, detail, field };
 }
 
+export type AdBriefWriteSpotOutcome = { ok: true; spotId: number } | { ok: false; detail: string };
+
+/** `POST /api/ad-briefs/{id}/write-spot` (gh-#690) — a new draft from the brief, with its script written by the
+ * station in the background. 429 when the station's job queue is full (the draft is kept); the server's message is
+ * shown as-is. */
+export async function writeSpotFromBrief(briefId: number): Promise<AdBriefWriteSpotOutcome> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/ad-briefs/${briefId}/write-spot`, { method: "POST", credentials: "include" });
+  } catch {
+    return { ok: false, detail: networkBriefFailure().detail };
+  }
+  if (response.ok) {
+    const body = (await response.json()) as { spotId: number };
+    return { ok: true, spotId: body.spotId };
+  }
+  return { ok: false, detail: (await readProblemDetails(response)).detail };
+}
+
 export interface AdBriefCreateBody {
   sponsorId: number;
   premise: string | null;

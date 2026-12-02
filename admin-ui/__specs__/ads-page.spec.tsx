@@ -919,6 +919,79 @@ describe("Feature: The Ads page", () => {
     });
   });
 
+  describe("Scenario: the station writes a spot from a brief (gh-#690)", () => {
+    const brief = adBrief({ id: 30, sponsor: SPONSOR_ACME_RADIO, packSlug: null, premise: "Breakfast all day" });
+
+    function renderBrief(): void {
+      render(
+        <ConfirmDialogProvider>
+          <BriefsSection briefs={[brief]} sponsorId={null} sponsors={SPONSOR_REFS} />
+          <Toaster />
+        </ConfirmDialogProvider>
+      );
+    }
+
+    it("queues a spot and says where it will show up", async () => {
+      const mockFetch = installFetchMock([
+        {
+          method: "POST",
+          match: (u) => u.pathname === "/api/ad-briefs/30/write-spot",
+          respond: () => ({ status: 202, body: { spotId: 77 } }),
+        },
+      ]);
+      renderBrief();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: `Write a spot: ${SPONSOR_ACME_RADIO.name}` }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(screen.getByText(/shows up in the Draft tab when it's done/)).toBeInTheDocument());
+      expect(findCallIndex(mockFetch, "POST", (u) => u === "/api/ad-briefs/30/write-spot")).toBeGreaterThan(-1);
+    });
+
+    it("shows the server's message when the station is busy", async () => {
+      installFetchMock([
+        {
+          method: "POST",
+          match: (u) => u.pathname === "/api/ad-briefs/30/write-spot",
+          respond: () => ({
+            status: 429,
+            body: { status: 429, type: "ad_job_queue_full", detail: "The station is busy writing other spots." },
+          }),
+        },
+      ]);
+      renderBrief();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: `Write a spot: ${SPONSOR_ACME_RADIO.name}` }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(screen.getByText("The station is busy writing other spots.")).toBeInTheDocument());
+    });
+
+    it("points an empty Draft tab at the Briefs tab", () => {
+      render(
+        <ConfirmDialogProvider>
+          <AdsSection tab="draft" items={[]} total={0} sponsorId={2} sponsors={SPONSOR_REFS} />
+        </ConfirmDialogProvider>
+      );
+
+      expect(screen.getByRole("link", { name: "Go to Briefs" })).toHaveAttribute("href", buildAdsHref("briefs", DEFAULT_ADS_PAGE_SIZE, 2));
+    });
+
+    it("keeps the Briefs pointer off every other empty tab", () => {
+      render(
+        <ConfirmDialogProvider>
+          <AdsSection tab="ready" items={[]} total={0} sponsorId={null} sponsors={SPONSOR_REFS} />
+        </ConfirmDialogProvider>
+      );
+
+      expect(screen.queryByRole("link", { name: "Go to Briefs" })).not.toBeInTheDocument();
+    });
+  });
+
   describe("Scenario: viewing, editing, deleting and duplicating a brief (gh-#704)", () => {
     const owner = adBrief({ id: 31, sponsor: SPONSOR_ACME, packSlug: null, premise: "Old angle", tone: "Warm", structure: null });
     const pack = adBrief({
