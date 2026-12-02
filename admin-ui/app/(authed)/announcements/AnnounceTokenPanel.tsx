@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/toast";
 import { formatUpSince } from "@/lib/format-clock";
+import { useHydrated } from "@/lib/use-hydrated";
 import {
   generateAnnounceToken,
   revokeAnnounceToken,
@@ -33,6 +34,8 @@ export interface AnnounceTokenPanelProps {
  */
 export function AnnounceTokenPanel({ status, onStatusChanged, timeZone }: AnnounceTokenPanelProps): ReactNode {
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
+  // The last-used time is formatted in the browser's zone, so only after hydration (the server renders UTC).
+  const hydrated = useHydrated();
   const [isPending, setIsPending] = useState(false);
   const confirm = useConfirm();
 
@@ -115,7 +118,7 @@ export function AnnounceTokenPanel({ status, onStatusChanged, timeZone }: Announ
         <div className="flex items-center gap-2">
           <dt className="text-mute">Last used</dt>
           <dd className="text-ink">
-            {status.lastUsedAt !== null ? formatUpSince(status.lastUsedAt, { timeZone }) : "Never"}
+            {status.lastUsedAt === null ? "Never" : hydrated ? formatUpSince(status.lastUsedAt, { timeZone }) : ""}
           </dd>
         </div>
       </dl>
