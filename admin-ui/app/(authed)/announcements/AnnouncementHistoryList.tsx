@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatUpSince } from "@/lib/format-clock";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 import type { AnnouncementHistoryDto, AnnouncementState } from "@/lib/announcements-api";
 
@@ -63,6 +64,9 @@ export interface AnnouncementHistoryListProps {
  * "list of events" content, not just tabular numbers).
  */
 export function AnnouncementHistoryList({ entries, timeZone }: AnnouncementHistoryListProps): ReactNode {
+  // Times are formatted in the browser's zone, so only after hydration (the server renders UTC).
+  const hydrated = useHydrated();
+  const when = (iso: string): string => (hydrated ? formatUpSince(iso, { timeZone }) : "");
   if (entries.length === 0) {
     return (
       <EmptyState
@@ -114,10 +118,10 @@ export function AnnouncementHistoryList({ entries, timeZone }: AnnouncementHisto
                 {entry.collapseCount > 1 ? `×${entry.collapseCount}` : ""}
               </td>
               <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-mute">
-                {formatUpSince(entry.createdAt, { timeZone })}
+                {when(entry.createdAt)}
               </td>
               <td className="py-2 whitespace-nowrap tabular-nums text-mute">
-                {entry.airedAt !== null ? formatUpSince(entry.airedAt, { timeZone }) : "—"}
+                {entry.airedAt !== null ? when(entry.airedAt) : "—"}
               </td>
             </tr>
           ))}
