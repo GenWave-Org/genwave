@@ -4,6 +4,7 @@ import { apiGet } from "@/lib/api";
 import type { LibraryDto } from "@/lib/library";
 import { PronunciationRulesControl } from "./PronunciationRulesControl";
 import { SettingsForm } from "./SettingsForm";
+import { StationImageControl } from "./StationImageControl";
 import type { SettingDto } from "./SettingsForm";
 
 // Settings are mutable (operators write via the API); always re-render from the server.
@@ -18,9 +19,10 @@ export default async function SettingsPage({}: Record<string, never>): Promise<R
   const cookieStore = await cookies();
   const cookieStr = cookieStore.toString();
 
-  const [settingsResp, librariesResp] = await Promise.all([
+  const [settingsResp, librariesResp, stationImageToken] = await Promise.all([
     apiGet("/api/settings", { cookies: cookieStr }),
     apiGet("/api/libraries", { cookies: cookieStr }),
+    fetchStationImageToken(cookieStr),
   ]);
 
   if (settingsResp.status === 403) {
@@ -66,9 +68,30 @@ export default async function SettingsPage({}: Record<string, never>): Promise<R
           settings={settings}
           libraries={libraries}
           // The element crosses from this server page into SettingsForm; React's dev check wants it keyed.
-          trailingContent={<PronunciationRulesControl key="pronunciation-rules" />}
+          trailingContent={[
+            // gh-#552 — the station image writes through its own route, like pronunciation rules.
+            <StationImageControl key="station-image" initialToken={stationImageToken} />,
+            <PronunciationRulesControl key="pronunciation-rules" />,
+          ]}
         />
       </div>
     </main>
   );
+}
+
+/**
+ * gh-#552 — the station image's token off `GET /api/stations` (the layout's own bytes-free read), so the
+ * Settings page knows whether a custom image exists without probing the image route. Null on any failure:
+ * the control then shows the GenWave logo line.
+ */
+async function fetchStationImageToken(cookieHeader: string): Promise<string | null> {
+  try {
+    const response = await apiGet("/api/stations", { cookies: cookieHeader });
+    if (!response.ok) return null;
+    const stations = (await response.json()) as { stationImageToken?: string | null }[];
+    const token = Array.isArray(stations) ? stations[0]?.stationImageToken : null;
+    return typeof token === "string" && token !== "" ? token : null;
+  } catch {
+    return null;
+  }
 }
