@@ -113,4 +113,20 @@ public interface IAdBriefStore
     /// </para>
     /// </summary>
     Task<AdPackUninstallResult> UninstallPackAsync(string packSlug, CancellationToken ct);
+
+    /// <summary>
+    /// Edits an OWNER brief's premise, tone and structure (gh-#704). Sparse: a <see langword="null"/> field in
+    /// <paramref name="edit"/> stays as it is, and only <see cref="AdBriefEdit.Clears"/> empties one. A pack brief is refused with
+    /// <see cref="AdBriefOwnerWriteOutcome.PackOwned"/> (a reinstall would overwrite the edit), and a
+    /// premise that repeats another brief of the same sponsor with
+    /// <see cref="AdBriefOwnerWriteOutcome.DuplicatePremise"/>. Neither refusal writes.
+    /// </summary>
+    Task<AdBriefOwnerWrite> UpdateOwnerAsync(long id, AdBriefEdit edit, CancellationToken ct);
+
+    /// <summary>
+    /// Deletes an OWNER brief (gh-#704). Nothing cascades: an ad spot keeps the brief text it copied
+    /// when it was drafted. A pack brief is refused with <see cref="AdBriefOwnerWriteOutcome.PackOwned"/>;
+    /// uninstalling the pack is how those go.
+    /// </summary>
+    Task<AdBriefOwnerWriteOutcome> DeleteOwnerAsync(long id, CancellationToken ct);
 }

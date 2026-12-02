@@ -82,6 +82,7 @@ public sealed class AdBriefsController(
     const string SponsorRequiredType = "sponsor_required";
     const string SponsorNotFoundType = "sponsor_not_found";
     const string DuplicateBriefType = "duplicate_brief";
+    const string PackBriefReadOnlyType = "pack_brief_read_only";
 
     // -----------------------------------------------------------------------
     // GET /api/ad-briefs — the full, unpaged list (see the class remarks)
@@ -170,24 +171,64 @@ public sealed class AdBriefsController(
     }
 
     // -----------------------------------------------------------------------
-    // PATCH /api/ad-briefs/{id} — the enable/disable toggle
+    // PATCH /api/ad-briefs/{id} — the enable/disable toggle, and owner-brief edits (gh-#704)
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// PATCH /api/ad-briefs/{id} (SPEC F162.1's enable/disable toggle) — flips <c>enabled</c> on any
-    /// brief, pack or owner alike (see the class remarks). Requires <c>enabled</c> in the body (a
-    /// missing value is a 400, never read as "leave unchanged" — see
-    /// <see cref="AdBriefPatchRequest"/>'s own remarks). 200 with the updated row, its
-    /// <c>sponsor {…}</c> included (SPEC F171.6); 404 for an unknown id.
+    /// PATCH /api/ad-briefs/{id} — a sparse edit, following the gh-#670 rule: an absent or null field stays
+    /// as it is, and only <c>clear</c> empties one (<c>tone</c>, <c>structure</c>; the premise is required).
+    /// <list type="bullet">
+    /// <item><c>enabled</c> flips the toggle on any brief, pack or owner alike (SPEC F162.1).</item>
+    /// <item><c>premise</c>, <c>tone</c>, <c>structure</c> and <c>clear</c> edit an OWNER brief (gh-#704). On a
+    /// pack brief they are 409 <c>pack_brief_read_only</c> (a reinstall would undo the edit), and nothing is
+    /// written. A premise repeating another brief of the same sponsor is 409 <c>duplicate_brief</c>.</item>
+    /// </list>
+    /// 200 with the updated row, its <c>sponsor {…}</c> included (SPEC F171.6); 400 when no field is given or a
+    /// clear is invalid; 404 for an unknown id.
     /// </summary>
     [HttpPatch("{id:long}")]
     [Consumes("application/json")]
-    public async Task<IActionResult> SetEnabled(long id, [FromBody] AdBriefPatchRequest request, CancellationToken ct)
+    public async Task<IActionResult> Patch(long id, [FromBody] AdBriefPatchRequest request, CancellationToken ct)
     {
-        if (request.Enabled is not { } enabled)
-            return BadRequest(RequiredFieldProblem("enabled"));
+        var premise = Blank(request.Premise);
+        var tone = Blank(request.Tone);
+        var structure = Blank(request.Structure);
 
-        var updated = await briefStore.SetEnabledAsync(id, enabled, ct);
+        var (clears, clearError) = PatchClear.Resolve(request.Clear, ClearableFields, name => name switch
+        {
+            "tone" => tone is not null,
+            "structure" => structure is not null,
+            _ => false,
+        });
+        if (clearError is not null)
+            return BadRequest(clearError);
+
+        var editsText = premise is not null || tone is not null || structure is not null || clears != AdBriefClears.None;
+        if (!editsText && request.Enabled is null)
+            return BadRequest(NoFieldsProblem());
+
+        AdBrief? updated = null;
+        if (editsText)
+        {
+            var write = await briefStore.UpdateOwnerAsync(id, new AdBriefEdit(premise, tone, structure, clears), ct);
+            switch (write.Outcome)
+            {
+                case AdBriefOwnerWriteOutcome.NotFound:
+                    return NotFound();
+                case AdBriefOwnerWriteOutcome.PackOwned:
+                    return Conflict(PackBriefReadOnlyProblem(
+                        "Briefs from an ad pack can't be edited — reinstalling the pack would undo it. Duplicate it to make your own copy."));
+                case AdBriefOwnerWriteOutcome.DuplicatePremise:
+                    return Conflict(await DuplicateBriefProblemForAsync(id, ct));
+            }
+            updated = write.Brief;
+            if (updated is not null)
+                logger.LogInformation("Ad brief edited id={Id} sponsorId={SponsorId}", updated.Id, updated.SponsorId);
+        }
+
+        if (request.Enabled is { } enabled)
+            updated = await briefStore.SetEnabledAsync(id, enabled, ct);
+
         if (updated is null)
             return NotFound();
 
@@ -195,10 +236,63 @@ public sealed class AdBriefsController(
         // can never outlive its sponsor, so this read cannot legitimately come back null; the fallback
         // is defensive only, never expected to fire.
         var sponsor = await sponsorStore.GetAsync(updated.SponsorId, ct);
-        var sponsorDto = sponsor is not null ? SponsorRefDto.From(sponsor) : FallbackSponsorDto(updated.SponsorId);
-
-        return Ok(ToDto(updated, sponsorDto));
+        return Ok(ToDto(updated, sponsor is not null ? SponsorRefDto.From(sponsor) : FallbackSponsorDto(updated.SponsorId)));
     }
+
+    static readonly IReadOnlyDictionary<string, AdBriefClears> ClearableFields = new Dictionary<string, AdBriefClears>
+    {
+        ["tone"] = AdBriefClears.Tone,
+        ["structure"] = AdBriefClears.Structure,
+    };
+
+    static ProblemDetails NoFieldsProblem() => new()
+    {
+        Status = StatusCodes.Status400BadRequest,
+        Title  = "Validation error.",
+        Detail = "At least one field must be present to edit.",
+    };
+
+    // -----------------------------------------------------------------------
+    // DELETE /api/ad-briefs/{id} — owner briefs only (gh-#704)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// DELETE /api/ad-briefs/{id} (gh-#704) — removes an owner brief. 204; 404 unknown id; 409
+    /// <c>pack_brief_read_only</c> on a pack brief (uninstall the pack, or turn the brief off). Spots
+    /// drafted from it keep their own copy of the brief text.
+    /// </summary>
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id, CancellationToken ct)
+    {
+        var outcome = await briefStore.DeleteOwnerAsync(id, ct);
+        switch (outcome)
+        {
+            case AdBriefOwnerWriteOutcome.NotFound:
+                return NotFound();
+            case AdBriefOwnerWriteOutcome.PackOwned:
+                return Conflict(PackBriefReadOnlyProblem(
+                    "Briefs from an ad pack can't be deleted — turn it off, or uninstall the pack."));
+        }
+        logger.LogInformation("Ad brief deleted id={Id}", id);
+        return NoContent();
+    }
+
+    static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    async Task<ProblemDetails> DuplicateBriefProblemForAsync(long briefId, CancellationToken ct)
+    {
+        var brief = (await briefStore.ListAllAsync(ct)).FirstOrDefault(row => row.Id == briefId);
+        var sponsor = brief is null ? null : await sponsorStore.GetAsync(brief.SponsorId, ct);
+        return DuplicateBriefProblem(sponsor?.Name ?? "this sponsor");
+    }
+
+    static ProblemDetails PackBriefReadOnlyProblem(string detail) => new()
+    {
+        Status = StatusCodes.Status409Conflict,
+        Title  = "Conflict.",
+        Type   = PackBriefReadOnlyType,
+        Detail = detail,
+    };
 
     // -----------------------------------------------------------------------
     // Shared helpers

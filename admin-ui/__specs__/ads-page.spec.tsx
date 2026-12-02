@@ -919,6 +919,161 @@ describe("Feature: The Ads page", () => {
     });
   });
 
+  describe("Scenario: viewing, editing, deleting and duplicating a brief (gh-#704)", () => {
+    const owner = adBrief({ id: 31, sponsor: SPONSOR_ACME, packSlug: null, premise: "Old angle", tone: "Warm", structure: null });
+    const pack = adBrief({
+      id: 32,
+      sponsor: SPONSOR_ACME_RADIO,
+      packSlug: "brand-pack",
+      premise: "Pack angle",
+      tone: "Bright",
+      structure: "Hook, offer",
+    });
+
+    function renderBriefs(): void {
+      render(
+        <ConfirmDialogProvider>
+          <BriefsSection briefs={[owner, pack]} sponsorId={null} sponsors={SPONSOR_REFS} />
+        </ConfirmDialogProvider>
+      );
+    }
+
+    function openRow(index: number): void {
+      const button = screen.getAllByRole("button", { name: "Details" })[index];
+      if (button === undefined) throw new Error(`No Details button at ${index}`);
+      fireEvent.click(button);
+    }
+
+    it("opens a row to show the premise, tone and structure", () => {
+      renderBriefs();
+      openRow(1);
+      expect(screen.getByText("Pack angle")).toBeInTheDocument();
+      expect(screen.getByText("Bright")).toBeInTheDocument();
+      expect(screen.getByText("Hook, offer")).toBeInTheDocument();
+    });
+
+    it("sends only what changed, naming a blanked hint in clear (gh-#670 rule)", async () => {
+      const mockFetch = installFetchMock([
+        {
+          method: "PATCH",
+          match: (u) => u.pathname === "/api/ad-briefs/31",
+          respond: () => ({ status: 200, body: { ...owner, premise: "New angle", tone: null } }),
+        },
+      ]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText("Premise", { selector: "#brief-31-premise" }), { target: { value: "New angle" } });
+      fireEvent.change(screen.getByLabelText("Tone", { selector: "#brief-31-tone" }), { target: { value: "  " } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31")).toBeGreaterThan(-1));
+      const callIndex = findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31");
+      expect(requestBody(mockFetch, callIndex)).toEqual({ premise: "New angle", clear: ["tone"] });
+      await waitFor(() => expect(mockedRefresh).toHaveBeenCalled());
+    });
+
+    it("saving with no change sends nothing", async () => {
+      const mockFetch = installFetchMock([]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+
+      expect(findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31")).toBe(-1);
+      expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    });
+
+    it("an emptied premise is refused in the form, nothing sent", async () => {
+      const mockFetch = installFetchMock([]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText("Premise", { selector: "#brief-31-premise" }), { target: { value: " " } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("The premise can't be empty.")).toBeInTheDocument();
+      expect(findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31")).toBe(-1);
+    });
+
+    it("shows the server's refusal inside the edit form", async () => {
+      installFetchMock([
+        {
+          method: "PATCH",
+          match: (u) => u.pathname === "/api/ad-briefs/31",
+          respond: () => ({ status: 409, body: { title: "Conflict.", detail: "Acme already has a brief with this premise." } }),
+        },
+      ]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText("Premise", { selector: "#brief-31-premise" }), { target: { value: "Taken angle" } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByText("Acme already has a brief with this premise.")).toBeInTheDocument();
+      expect(mockedRefresh).not.toHaveBeenCalled();
+    });
+
+    it("deletes an owner brief only after the confirm", async () => {
+      const mockFetch = installFetchMock([
+        {
+          method: "DELETE",
+          match: (u) => u.pathname === "/api/ad-briefs/31",
+          respond: () => ({ status: 204 }),
+        },
+      ]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(findCallIndex(mockFetch, "DELETE", (u) => u === "/api/ad-briefs/31")).toBe(-1);
+
+      await act(async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Delete brief" }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(findCallIndex(mockFetch, "DELETE", (u) => u === "/api/ad-briefs/31")).toBeGreaterThan(-1));
+      await waitFor(() => expect(mockedRefresh).toHaveBeenCalled());
+    });
+
+    it("offers no edit or delete on a pack brief, only Duplicate", () => {
+      renderBriefs();
+      openRow(1);
+      expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Duplicate" })).toBeInTheDocument();
+    });
+
+    it("duplicates a pack brief into the add form", () => {
+      renderBriefs();
+      openRow(1);
+      fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+
+      expect(screen.getByLabelText("Sponsor")).toHaveValue("2");
+      expect(screen.getByLabelText("Premise", { selector: "#brief-premise" })).toHaveValue("Pack angle");
+      expect(screen.getByLabelText("Tone", { selector: "#brief-tone" })).toHaveValue("Bright");
+      expect(screen.getByLabelText("Structure", { selector: "#brief-structure" })).toHaveValue("Hook, offer");
+      expect(screen.getByLabelText("Premise", { selector: "#brief-premise" })).toHaveFocus();
+      expect(screen.getByText(/Change the premise before adding/)).toBeInTheDocument();
+    });
+  });
+
   describe("Scenario: rejecting invalid input", () => {
     it("surfaces the validator's 400 rule id on the offending field", async () => {
       const draftSpot = adSpot({ id: 23, title: "Acme Spot", script: null });

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { toast } from "@/components/ui/toast";
-import { createAdBrief, setAdBriefEnabled, type AdBriefDto } from "@/lib/ads-api";
+import { createAdBrief, type AdBriefDto } from "@/lib/ads-api";
+import { BriefRow } from "./BriefRow";
 import type { SponsorRefDto } from "@/lib/sponsors-api";
 import { FieldRow, FIELD_INPUT_CLASSES } from "./FieldRow";
 import { SponsorPicker } from "./SponsorPicker";
@@ -39,6 +39,10 @@ type FormStatus = { kind: "idle" } | { kind: "pending" } | { kind: "error"; deta
  * by the form — the rail's selection is URL state, not component state, so `page.tsx` remounts
  * this component with `key={sponsorId ?? "all"}` on a sponsor change (PLAN T447 ruling) rather
  * than this component watching its own `sponsorId` prop for changes after mount.
+ *
+ * gh-#704: each row is a {@link BriefRow} — details, edit and delete for owner briefs; a pack brief
+ * offers Duplicate, which copies it into this add form (its premise must change before it saves —
+ * one sponsor can't have the same premise twice).
  */
 export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProps): ReactNode {
   const router = useRouter();
@@ -49,19 +53,19 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
   const [tone, setTone] = useState("");
   const [structure, setStructure] = useState("");
   const [status, setStatus] = useState<FormStatus>({ kind: "idle" });
-  const [pendingToggleId, setPendingToggleId] = useState<number | null>(null);
+  const [duplicating, setDuplicating] = useState(false);
+  const premiseRef = useRef<HTMLTextAreaElement>(null);
 
   const isPending = status.kind === "pending";
 
-  async function handleToggle(brief: AdBriefDto): Promise<void> {
-    setPendingToggleId(brief.id);
-    const outcome = await setAdBriefEnabled(brief.id, !brief.enabled);
-    setPendingToggleId(null);
-    if (!outcome.ok) {
-      toast.error(outcome.detail);
-      return;
-    }
-    onChanged();
+  function handleDuplicate(brief: AdBriefDto): void {
+    setFormSponsorId(brief.sponsor.id);
+    setPremise(brief.premise ?? "");
+    setTone(brief.tone ?? "");
+    setStructure(brief.structure ?? "");
+    setStatus({ kind: "idle" });
+    setDuplicating(true);
+    premiseRef.current?.focus();
   }
 
   async function handleAdd(e: FormEvent<HTMLFormElement>): Promise<void> {
@@ -92,6 +96,7 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
     setPremise("");
     setTone("");
     setStructure("");
+    setDuplicating(false);
     toast.success("Brief added.");
     onChanged();
   }
@@ -100,6 +105,13 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
     <div className="flex flex-col gap-6">
       <section aria-label="Add a brief" className="rounded-[6px] border border-line bg-surface p-5">
         <h2 className="font-display text-[1.1rem] text-ink">Add a brief</h2>
+
+        {duplicating && (
+          <p className="mt-2 text-[0.82rem] text-mute">
+            Copied from a pack brief. Change the premise before adding — one sponsor can&apos;t have the same
+            premise twice. The pack brief stays on; to replace it, switch it off once yours is added.
+          </p>
+        )}
 
         {status.kind === "error" && (
           <p role="alert" aria-live="assertive" className="mt-3 text-[0.82rem] text-danger">
@@ -124,6 +136,7 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
           <FieldRow label="Premise" htmlFor="brief-premise">
             <textarea
               id="brief-premise"
+              ref={premiseRef}
               rows={2}
               value={premise}
               onChange={(e) => setPremise(e.currentTarget.value)}
@@ -167,30 +180,7 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
         ) : (
           <div className="mt-3 divide-y divide-line">
             {briefs.map((brief) => (
-              <div key={brief.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-[0.9rem] text-ink">{brief.sponsor.name}</p>
-                    <Chip title={brief.packSlug ?? undefined}>
-                      {brief.packSlug !== null ? `Pack: ${brief.packSlug}` : "Owner"}
-                    </Chip>
-                  </div>
-                  {brief.premise !== null && <p className="truncate text-[0.8rem] text-mute">{brief.premise}</p>}
-                </div>
-
-                <label className="flex min-h-10 items-center gap-1.5 text-[0.85rem] text-ink">
-                  <input
-                    type="checkbox"
-                    checked={brief.enabled}
-                    aria-label={`Enabled: ${brief.sponsor.name}`}
-                    disabled={pendingToggleId === brief.id}
-                    onChange={() => {
-                      void handleToggle(brief);
-                    }}
-                  />
-                  Enabled
-                </label>
-              </div>
+              <BriefRow key={brief.id} brief={brief} onChanged={onChanged} onDuplicate={handleDuplicate} />
             ))}
           </div>
         )}
