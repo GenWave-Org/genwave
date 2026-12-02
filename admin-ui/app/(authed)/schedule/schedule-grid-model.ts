@@ -244,6 +244,52 @@ export function pruneOverrides(
   return next;
 }
 
+/**
+ * Copies one day's blocks onto other days (gh-#262) — the grid row and every override stored for that day (genres,
+ * energy, show), re-keyed to each target day. A target day's own blocks and overrides are replaced outright. The
+ * source day itself is never a target. Pure: returns fresh `cells`/`overrides`, the caller marks the edit dirty.
+ */
+export function copyDay(
+  cells: readonly (readonly CellValue[])[],
+  overrides: ReadonlyMap<string, StoredOverride>,
+  fromDay: number,
+  toDays: readonly number[],
+): { cells: CellValue[][]; overrides: OverridesMap } {
+  const targets = new Set(
+    toDays.filter((d) => d !== fromDay && d >= 0 && d < DAY_COUNT),
+  );
+  const source = cells[fromDay] ?? [];
+  const nextCells = cells.map((row, d) =>
+    targets.has(d) ? [...source] : [...row],
+  );
+
+  const next: OverridesMap = new Map();
+  for (const [key, entry] of overrides) {
+    if (!targets.has(parseRunKey(key).day)) next.set(key, entry);
+  }
+  for (const [key, entry] of overrides) {
+    const { day, start, brush } = parseRunKey(key);
+    if (day !== fromDay) continue;
+    for (const target of targets) {
+      const genres =
+        entry.overrides.genres === null ? null : [...entry.overrides.genres];
+      next.set(runKey(target, start, brush), {
+        end: entry.end,
+        overrides: { ...entry.overrides, genres },
+      });
+    }
+  }
+  return { cells: nextCells, overrides: next };
+}
+
+/** True when a day has at least one painted half-hour. */
+export function dayHasBlocks(
+  cells: readonly (readonly CellValue[])[],
+  day: number,
+): boolean {
+  return (cells[day] ?? []).some((value) => value !== null);
+}
+
 export function findRunAt(runs: readonly ScheduleRun[], day: number, halfHour: number): ScheduleRun | null {
   return runs.find((run) => run.day === day && halfHour >= run.start && halfHour < run.end) ?? null;
 }

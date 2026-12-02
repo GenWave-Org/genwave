@@ -6,6 +6,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { toast } from "@/components/ui/toast";
 import { readErrorMessage } from "@/lib/problem-details";
 import { ScheduleEnvelopePanel } from "./ScheduleEnvelopePanel";
+import { ScheduleCopyDay } from "./ScheduleCopyDay";
 import { ScheduleGrid, type NowMarker } from "./ScheduleGrid";
 import { SchedulePalette } from "./SchedulePalette";
 import type { ScheduleShowPickerTarget } from "./ScheduleShowPicker";
@@ -20,6 +21,9 @@ import {
   paintedValueOf,
   personaNameMap,
   pruneOverrides,
+  copyDay,
+  dayHasBlocks,
+  DAY_FULL_NAMES,
   runKey,
   serializeWeek,
   withCellPainted,
@@ -273,6 +277,31 @@ export function ScheduleEditor({ initialWeek, personas, shows }: ScheduleEditorP
     setOpenBlockAnchor(null);
   }
 
+  /** gh-#262: copies a day onto others in the local edit. Asks first when a target day already has blocks. Not
+   * routed through `commitCells`: `copyDay` re-keys the overrides itself, so the prune pass must not run. */
+  async function handleCopyDay(
+    fromDay: number,
+    toDays: number[],
+  ): Promise<boolean> {
+    const overwritten = toDays.filter((d) => dayHasBlocks(cells, d));
+    if (overwritten.length > 0) {
+      const ok = await confirm({
+        title: `Replace ${overwritten.map((d) => DAY_FULL_NAMES[d]).join(", ")}?`,
+        consequence: `Their blocks are replaced with ${DAY_FULL_NAMES[fromDay]}'s. Nothing changes on air until you Save.`,
+        confirmLabel: "Replace",
+        destructive: true,
+      });
+      if (!ok) return false;
+    }
+    const copied = copyDay(cells, overrides, fromDay, toDays);
+    setCells(copied.cells);
+    setOverrides(copied.overrides);
+    setIsDirty(true);
+    setCellErrors([]);
+    setOpenBlockAnchor(null);
+    return true;
+  }
+
   async function handleSave(): Promise<void> {
     setIsSaving(true);
     setSaveProblem(null);
@@ -394,6 +423,8 @@ export function ScheduleEditor({ initialWeek, personas, shows }: ScheduleEditorP
           </Button>
         </div>
       </div>
+
+      <ScheduleCopyDay onCopy={handleCopyDay} />
 
       {saveProblem !== null && (
         <div
