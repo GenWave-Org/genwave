@@ -149,14 +149,12 @@ public static class FeatureAdBriefsApi
         }
 
         [Fact]
-        public void PatchWithNoEnabledFieldIs400()
+        public void PatchWithNoFieldIs400()
         {
-            // The 400 names the field and carries no type: `field` pins "enabled" (never a bare status
-            // a wrong-field bug could still pass), and the absent `type` key confirms
-            // RequiredFieldProblem's PATCH call site leaves ProblemDetails.Type null (the converter
-            // omits it) rather than merely happening to serialize a null value.
+            // gh-#704 made PATCH a sparse edit (enabled, premise, tone, structure, clear), so an empty body
+            // names no single missing field any more. Still a 400, still with no `type` key.
             Assert.Equal(HttpStatusCode.BadRequest, arc.PatchMissingEnabledStatus);
-            Assert.Equal("enabled", arc.PatchMissingEnabledField);
+            Assert.Null(arc.PatchMissingEnabledField);
             Assert.False(arc.PatchMissingEnabledHasType);
         }
 

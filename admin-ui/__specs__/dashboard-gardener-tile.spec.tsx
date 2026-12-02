@@ -33,7 +33,8 @@ function makeStatus(gardener: StatusResponse["gardener"]): StatusResponse {
 }
 
 function gardenerTile(): HTMLElement {
-  return screen.getByRole("link");
+  // gh-#695: the Ads tile is a link too, so pick the Gardener tile by its own label.
+  return screen.getByRole("link", { name: /Gardener/ });
 }
 
 afterEach(() => {

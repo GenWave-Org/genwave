@@ -212,6 +212,7 @@ public static class FeatureLlmStatus
             new FakeStaleVoiceItemsReader(),
             new FakeTalkDroppedLateReader(),
             new FakeRepeatStockLineReader(),
+            new FakeAdSpotStateCounter(),
             TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
