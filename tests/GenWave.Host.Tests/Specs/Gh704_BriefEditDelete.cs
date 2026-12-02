@@ -23,16 +23,42 @@ public static class FeatureBriefEditDelete
     public sealed class ScenarioAnOwnerBriefIsEditable(BriefEditDeleteArc arc)
     {
         [Fact]
-        public void TheEditReplacesEveryHint()
+        public void AnEditNamingOnlyThePremiseLeavesTheHintsAsTheyWere()
         {
             Assert.Equal(HttpStatusCode.OK, arc.EditStatus);
             Assert.Equal("Fresh angle", arc.EditedPremise);
-            Assert.Equal("Dry", arc.EditedTone);
-            Assert.Null(arc.EditedStructure);
+            Assert.Equal("Warm", arc.EditedTone);
+            Assert.Equal("Hook, offer, call", arc.EditedStructure);
+        }
+
+        [Fact]
+        public void ClearIsTheOnlyWayToEmptyAHint()
+        {
+            Assert.Equal(HttpStatusCode.OK, arc.ClearEditStatus);
+            Assert.Equal("Dry", arc.ClearEditedTone);
+            Assert.Null(arc.ClearEditedStructure);
+            Assert.Equal("Fresh angle", arc.ClearEditedPremise);
         }
 
         [Fact]
         public void TheEditReadsBackFromTheList() => Assert.Equal("Fresh angle", arc.ListedPremiseAfterEdit);
+
+        [Fact]
+        public void ThePremiseCannotBeCleared()
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, arc.ClearPremiseStatus);
+            Assert.Equal("premise", arc.ClearPremiseField);
+        }
+
+        [Fact]
+        public void AHintSetAndClearedInOneEditIsRefused()
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, arc.SetAndClearStatus);
+            Assert.Equal("tone", arc.SetAndClearField);
+        }
+
+        [Fact]
+        public void AnEmptyEditIsRefused() => Assert.Equal(HttpStatusCode.BadRequest, arc.EmptyEditStatus);
 
         [Fact]
         public void APremiseRepeatingAnotherBriefOfTheSameSponsorIsRefused()
@@ -80,6 +106,20 @@ public static class FeatureBriefEditDelete
         }
 
         [Fact]
+        public void AnEditWithTheToggleIsRefusedWhole()
+        {
+            Assert.Equal(HttpStatusCode.Conflict, arc.PackMixedEditStatus);
+            Assert.True(arc.PackEnabledAfterMixedEdit);
+        }
+
+        [Fact]
+        public void TheToggleAloneStillWorks()
+        {
+            Assert.Equal(HttpStatusCode.OK, arc.PackToggleStatus);
+            Assert.False(arc.PackEnabledAfterToggle);
+        }
+
+        [Fact]
         public void TheRefusedWritesChangedNothing() => Assert.Equal(BriefEditDeleteArc.PackPremise, arc.PackPremiseAfter);
     }
 }
@@ -104,6 +144,15 @@ public sealed class BriefEditDeleteArc : IAsyncLifetime
     public HttpStatusCode DuplicateEditStatus { get; private set; }
     public string? DuplicateEditType { get; private set; }
     public HttpStatusCode EditUnknownStatus { get; private set; }
+    public HttpStatusCode ClearEditStatus { get; private set; }
+    public string? ClearEditedPremise { get; private set; }
+    public string? ClearEditedTone { get; private set; }
+    public string? ClearEditedStructure { get; private set; }
+    public HttpStatusCode ClearPremiseStatus { get; private set; }
+    public string? ClearPremiseField { get; private set; }
+    public HttpStatusCode SetAndClearStatus { get; private set; }
+    public string? SetAndClearField { get; private set; }
+    public HttpStatusCode EmptyEditStatus { get; private set; }
 
     public HttpStatusCode DeleteStatus { get; private set; }
     public bool DeletedBriefStillListed { get; private set; }
@@ -115,6 +164,10 @@ public sealed class BriefEditDeleteArc : IAsyncLifetime
     public HttpStatusCode PackDeleteStatus { get; private set; }
     public string? PackDeleteType { get; private set; }
     public string? PackPremiseAfter { get; private set; }
+    public HttpStatusCode PackMixedEditStatus { get; private set; }
+    public bool PackEnabledAfterMixedEdit { get; private set; }
+    public HttpStatusCode PackToggleStatus { get; private set; }
+    public bool PackEnabledAfterToggle { get; private set; }
 
     public async Task InitializeAsync()
     {
@@ -130,7 +183,8 @@ public sealed class BriefEditDeleteArc : IAsyncLifetime
         // ── Edit: one owner brief, plus a second whose premise the edit then tries to repeat. ──
         var editId = await CreateBriefAsync(client, sponsorId, "Old angle", "Warm", "Hook, offer, call");
         await CreateBriefAsync(client, sponsorId, "Taken angle", null, null);
-        var edit = await client.PutAsJsonAsync($"/api/ad-briefs/{editId}", new { premise = "Fresh angle", tone = " Dry ", structure = "  " });
+        // Sparse (gh-#670): naming only the premise leaves tone and structure alone; a blank or null is "unchanged".
+        var edit = await client.PatchAsJsonAsync($"/api/ad-briefs/{editId}", new { premise = "Fresh angle", tone = "  ", structure = (string?)null });
         EditStatus = edit.StatusCode;
         var edited = await ReadJsonAsync(edit);
         EditedPremise = edited.GetProperty("premise").GetString();
@@ -138,10 +192,23 @@ public sealed class BriefEditDeleteArc : IAsyncLifetime
         EditedStructure = edited.GetProperty("structure").GetString();
         ListedPremiseAfterEdit = (await ListAsync(client))
             .Single(brief => brief.GetProperty("id").GetInt64() == editId).GetProperty("premise").GetString();
-        var duplicate = await client.PutAsJsonAsync($"/api/ad-briefs/{editId}", new { premise = "taken ANGLE", tone = (string?)null, structure = (string?)null });
+        var clearEdit = await client.PatchAsJsonAsync($"/api/ad-briefs/{editId}", new { tone = " Dry ", clear = new[] { "structure" } });
+        ClearEditStatus = clearEdit.StatusCode;
+        var cleared = await ReadJsonAsync(clearEdit);
+        ClearEditedPremise = cleared.GetProperty("premise").GetString();
+        ClearEditedTone = cleared.GetProperty("tone").GetString();
+        ClearEditedStructure = cleared.GetProperty("structure").GetString();
+        var clearPremise = await client.PatchAsJsonAsync($"/api/ad-briefs/{editId}", new { clear = new[] { "premise" } });
+        ClearPremiseStatus = clearPremise.StatusCode;
+        ClearPremiseField = (await ReadJsonAsync(clearPremise)).GetProperty("field").GetString();
+        var setAndClear = await client.PatchAsJsonAsync($"/api/ad-briefs/{editId}", new { tone = "Loud", clear = new[] { "tone" } });
+        SetAndClearStatus = setAndClear.StatusCode;
+        SetAndClearField = (await ReadJsonAsync(setAndClear)).GetProperty("field").GetString();
+        EmptyEditStatus = (await client.PatchAsJsonAsync($"/api/ad-briefs/{editId}", new { })).StatusCode;
+        var duplicate = await client.PatchAsJsonAsync($"/api/ad-briefs/{editId}", new { premise = "taken ANGLE" });
         DuplicateEditStatus = duplicate.StatusCode;
         DuplicateEditType = (await ReadJsonAsync(duplicate)).GetProperty("type").GetString();
-        EditUnknownStatus = (await client.PutAsJsonAsync("/api/ad-briefs/999999", new { premise = "x" })).StatusCode;
+        EditUnknownStatus = (await client.PatchAsJsonAsync("/api/ad-briefs/999999", new { premise = "x" })).StatusCode;
 
         // ── Delete: a spot drafted with the brief's text keeps that text. ──
         var deleteId = await CreateBriefAsync(client, sponsorId, SpotBrief, null, null);
@@ -163,9 +230,15 @@ public sealed class BriefEditDeleteArc : IAsyncLifetime
             insert.Parameters.AddWithValue("premise", PackPremise);
             packId = (long)(await insert.ExecuteScalarAsync() ?? throw new InvalidOperationException("arrange: pack brief insert returned nothing"));
         }
-        var packEdit = await client.PutAsJsonAsync($"/api/ad-briefs/{packId}", new { premise = "Hijacked" });
+        var packEdit = await client.PatchAsJsonAsync($"/api/ad-briefs/{packId}", new { premise = "Hijacked" });
         PackEditStatus = packEdit.StatusCode;
         PackEditType = (await ReadJsonAsync(packEdit)).GetProperty("type").GetString();
+        PackMixedEditStatus = (await client.PatchAsJsonAsync($"/api/ad-briefs/{packId}", new { enabled = false, tone = "Sly" })).StatusCode;
+        PackEnabledAfterMixedEdit = (await ListAsync(client))
+            .Single(brief => brief.GetProperty("id").GetInt64() == packId).GetProperty("enabled").GetBoolean();
+        var packToggle = await client.PatchAsJsonAsync($"/api/ad-briefs/{packId}", new { enabled = false });
+        PackToggleStatus = packToggle.StatusCode;
+        PackEnabledAfterToggle = (await ReadJsonAsync(packToggle)).GetProperty("enabled").GetBoolean();
         var packDelete = await client.DeleteAsync($"/api/ad-briefs/{packId}");
         PackDeleteStatus = packDelete.StatusCode;
         PackDeleteType = (await ReadJsonAsync(packDelete)).GetProperty("type").GetString();

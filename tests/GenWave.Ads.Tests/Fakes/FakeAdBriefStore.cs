@@ -94,8 +94,7 @@ public sealed class FakeAdBriefStore : IAdBriefStore
     public Task<AdPackUninstallResult> UninstallPackAsync(string packSlug, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdSpotWorker.");
 
-    public Task<AdBriefOwnerWrite> UpdateOwnerAsync(
-        long id, string? premise, string? tone, string? structure, CancellationToken ct) =>
+    public Task<AdBriefOwnerWrite> UpdateOwnerAsync(long id, AdBriefEdit edit, CancellationToken ct) =>
         throw new NotSupportedException("Not used by AdSpotWorker.");
 
     public Task<AdBriefOwnerWriteOutcome> DeleteOwnerAsync(long id, CancellationToken ct) =>

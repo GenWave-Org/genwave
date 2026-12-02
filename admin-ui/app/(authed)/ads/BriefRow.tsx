@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { toast } from "@/components/ui/toast";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { deleteAdBrief, setAdBriefEnabled, updateAdBrief, type AdBriefDto } from "@/lib/ads-api";
+import { deleteAdBrief, setAdBriefEnabled, updateAdBrief, type AdBriefDto, type AdBriefEditBody } from "@/lib/ads-api";
 import { FieldRow, FIELD_INPUT_CLASSES, FIELD_LABEL_CLASSES } from "./FieldRow";
 
 interface BriefRowProps {
@@ -60,12 +60,18 @@ export function BriefRow({ brief, onChanged, onDuplicate }: BriefRowProps): Reac
 
   async function handleSave(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
+    const body = buildBriefEdit(brief, premise, tone, structure);
+    if (body === "premise-blank") {
+      setStatus({ kind: "error", detail: "The premise can't be empty." });
+      return;
+    }
+    if (body === null) {
+      setStatus({ kind: "idle" });
+      setEditing(false);
+      return;
+    }
     setStatus({ kind: "pending" });
-    const outcome = await updateAdBrief(brief.id, {
-      premise: premise.trim() === "" ? null : premise.trim(),
-      tone: tone.trim() === "" ? null : tone.trim(),
-      structure: structure.trim() === "" ? null : structure.trim(),
-    });
+    const outcome = await updateAdBrief(brief.id, body);
     if (!outcome.ok) {
       setStatus({ kind: "error", detail: outcome.detail });
       return;
@@ -235,4 +241,33 @@ function BriefField({ label, value }: { label: string; value: string | null }): 
       <dd className="whitespace-pre-wrap text-ink">{value ?? <span className="text-mute">Not set</span>}</dd>
     </div>
   );
+}
+
+/** gh-#704 — the sparse PATCH body for an edit: only the fields that changed, with a blanked hint named in
+ * `clear` (the gh-#670 rule). `null` when nothing changed; `"premise-blank"` when the premise was emptied. */
+function buildBriefEdit(
+  brief: AdBriefDto,
+  premise: string,
+  tone: string,
+  structure: string
+): AdBriefEditBody | "premise-blank" | null {
+  const body: AdBriefEditBody = {};
+  const clear: ("tone" | "structure")[] = [];
+
+  const newPremise = premise.trim();
+  if (newPremise === "") return "premise-blank";
+  if (newPremise !== (brief.premise ?? "").trim()) body.premise = newPremise;
+
+  for (const [field, value, original] of [
+    ["tone", tone, brief.tone],
+    ["structure", structure, brief.structure],
+  ] as const) {
+    const next = value.trim();
+    if (next === (original ?? "").trim()) continue;
+    if (next === "") clear.push(field);
+    else body[field] = next;
+  }
+
+  if (clear.length > 0) body.clear = clear;
+  return Object.keys(body).length === 0 ? null : body;
 }

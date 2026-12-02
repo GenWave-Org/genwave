@@ -482,20 +482,23 @@ export async function setAdBriefEnabled(id: number, enabled: boolean): Promise<A
   return readAdBriefOutcome(response);
 }
 
-export interface AdBriefUpdateBody {
-  premise: string | null;
-  tone: string | null;
-  structure: string | null;
+/** A sparse owner-brief edit (gh-#704, the gh-#670 rule): an absent field stays as it is; `clear` is the
+ * only way to empty tone or structure. The premise is required and can't be cleared. */
+export interface AdBriefEditBody {
+  premise?: string;
+  tone?: string;
+  structure?: string;
+  clear?: ("tone" | "structure")[];
 }
 
-/** `PUT /api/ad-briefs/{id}` (gh-#704) — replaces an owner brief's three hints (null = empty). 409
- * `pack_brief_read_only` on a pack brief; 409 `duplicate_brief` when the premise repeats another of
- * the sponsor's briefs. The server's message is shown as-is. */
-export async function updateAdBrief(id: number, body: AdBriefUpdateBody): Promise<AdBriefMutationOutcome> {
+/** `PATCH /api/ad-briefs/{id}` (gh-#704) — edits an owner brief. 409 `pack_brief_read_only` on a pack
+ * brief; 409 `duplicate_brief` when the premise repeats another of the sponsor's briefs. The server's
+ * message is shown as-is. */
+export async function updateAdBrief(id: number, body: AdBriefEditBody): Promise<AdBriefMutationOutcome> {
   let response: Response;
   try {
     response = await fetch(`/api/ad-briefs/${id}`, {
-      method: "PUT",
+      method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

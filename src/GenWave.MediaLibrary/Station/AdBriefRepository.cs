@@ -177,14 +177,8 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
             cancellationToken: ct));
     }
 
-    /// <summary><see cref="IAdBriefStore.SetEnabledAsync"/> — a guarded, single-round-trip
-    /// <c>UPDATE ... RETURNING</c> (the <c>AdSpotRepository.RunGuardedTransitionAsync</c> shape one
-    /// table over, without the xmin guard — see the interface's own remarks for why a brief toggle
-    /// carries no If-Match ceremony). <see langword="null"/> back means the <c>WHERE id = @id</c>
-    /// matched nothing — an unknown id, the caller's own 404 signal.</summary>
     /// <inheritdoc/>
-    public async Task<AdBriefOwnerWrite> UpdateOwnerAsync(
-        long id, string? premise, string? tone, string? structure, CancellationToken ct)
+    public async Task<AdBriefOwnerWrite> UpdateOwnerAsync(long id, AdBriefEdit edit, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -197,11 +191,19 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
             var updated = await conn.QuerySingleAsync<AdBrief>(new CommandDefinition(
                 $"""
                 update station.ad_brief
-                set premise = @premise, tone = @tone, structure = @structure
+                set premise = coalesce(@premise, premise),
+                    tone = case when @clearTone then null else coalesce(@tone, tone) end,
+                    structure = case when @clearStructure then null else coalesce(@structure, structure) end
                 where id = @id
                 returning {Columns}
                 """,
-                new { id, premise, tone, structure }, transaction: tx, cancellationToken: ct));
+                new
+                {
+                    id, premise = edit.Premise, tone = edit.Tone, structure = edit.Structure,
+                    clearTone = edit.Clears.HasFlag(AdBriefClears.Tone),
+                    clearStructure = edit.Clears.HasFlag(AdBriefClears.Structure),
+                },
+                transaction: tx, cancellationToken: ct));
             await tx.CommitAsync(ct);
             return new AdBriefOwnerWrite(AdBriefOwnerWriteOutcome.Done, updated);
         }
@@ -242,6 +244,12 @@ sealed class AdBriefRepository(Lazy<NpgsqlDataSource> dataSource) : IAdBriefStor
         };
     }
 
+    /// <summary><see cref="IAdBriefStore.SetEnabledAsync"/> — a guarded, single-round-trip
+    /// <c>UPDATE ... RETURNING</c> (the <c>AdSpotRepository.RunGuardedTransitionAsync</c> shape one
+    /// table over, without the xmin guard — see the interface's own remarks for why a brief toggle
+    /// carries no If-Match ceremony). <see langword="null"/> back means the <c>WHERE id = @id</c>
+    /// matched nothing — an unknown id, the caller's own 404 signal.</summary>
+    /// <inheritdoc/>
     public async Task<AdBrief?> SetEnabledAsync(long id, bool enabled, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);

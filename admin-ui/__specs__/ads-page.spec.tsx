@@ -952,10 +952,10 @@ describe("Feature: The Ads page", () => {
       expect(screen.getByText("Hook, offer")).toBeInTheDocument();
     });
 
-    it("saves an owner brief's edit as a full replace, blank sent as null", async () => {
+    it("sends only what changed, naming a blanked hint in clear (gh-#670 rule)", async () => {
       const mockFetch = installFetchMock([
         {
-          method: "PUT",
+          method: "PATCH",
           match: (u) => u.pathname === "/api/ad-briefs/31",
           respond: () => ({ status: 200, body: { ...owner, premise: "New angle", tone: null } }),
         },
@@ -971,16 +971,47 @@ describe("Feature: The Ads page", () => {
         await Promise.resolve();
       });
 
-      await waitFor(() => expect(findCallIndex(mockFetch, "PUT", (u) => u === "/api/ad-briefs/31")).toBeGreaterThan(-1));
-      const callIndex = findCallIndex(mockFetch, "PUT", (u) => u === "/api/ad-briefs/31");
-      expect(requestBody(mockFetch, callIndex)).toEqual({ premise: "New angle", tone: null, structure: null });
+      await waitFor(() => expect(findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31")).toBeGreaterThan(-1));
+      const callIndex = findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31");
+      expect(requestBody(mockFetch, callIndex)).toEqual({ premise: "New angle", clear: ["tone"] });
       await waitFor(() => expect(mockedRefresh).toHaveBeenCalled());
+    });
+
+    it("saving with no change sends nothing", async () => {
+      const mockFetch = installFetchMock([]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+
+      expect(findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31")).toBe(-1);
+      expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    });
+
+    it("an emptied premise is refused in the form, nothing sent", async () => {
+      const mockFetch = installFetchMock([]);
+      renderBriefs();
+      openRow(0);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText("Premise", { selector: "#brief-31-premise" }), { target: { value: " " } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText("The premise can't be empty.")).toBeInTheDocument();
+      expect(findCallIndex(mockFetch, "PATCH", (u) => u === "/api/ad-briefs/31")).toBe(-1);
     });
 
     it("shows the server's refusal inside the edit form", async () => {
       installFetchMock([
         {
-          method: "PUT",
+          method: "PATCH",
           match: (u) => u.pathname === "/api/ad-briefs/31",
           respond: () => ({ status: 409, body: { title: "Conflict.", detail: "Acme already has a brief with this premise." } }),
         },
@@ -988,6 +1019,7 @@ describe("Feature: The Ads page", () => {
       renderBriefs();
       openRow(0);
       fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      fireEvent.change(screen.getByLabelText("Premise", { selector: "#brief-31-premise" }), { target: { value: "Taken angle" } });
 
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
