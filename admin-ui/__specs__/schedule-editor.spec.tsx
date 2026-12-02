@@ -49,7 +49,7 @@
 // geometrically correct — that guarantee has to come from a real-browser check.
 
 import { describe, it, expect, beforeEach, afterEach, jest } from "@jest/globals";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/toast";
@@ -291,7 +291,7 @@ describe("Feature: Paint the week", () => {
 
       const panel = screen.getByRole("complementary", { name: "Radio Rex block details" });
       expect(panel).toBeInTheDocument();
-      expect(screen.getByText(/Wednesday/)).toBeInTheDocument();
+      expect(within(panel).getByText(/Wednesday/)).toBeInTheDocument();
       expect(screen.getByText(/06:00–10:00/)).toBeInTheDocument();
       expect(screen.getByLabelText(/Genres/)).toHaveValue("rock, pop");
       expect(screen.getByLabelText("Energy min")).toHaveValue(0.2);
@@ -557,5 +557,121 @@ describe("Feature: Paint the week", () => {
       const alerts = screen.getAllByRole("alert").map((el) => el.textContent ?? "");
       expect(alerts.some((text) => text.includes("NOT saved"))).toBe(true);
     });
+  });
+});
+
+describe("Feature: Copy a day (gh-#262)", () => {
+  let originalFetch: typeof fetch;
+  const MON_REX = {
+    id: 10,
+    day: 1,
+    startMinute: 540,
+    endMinute: 660,
+    personaId: 1,
+    genres: ["jazz"],
+    energyMin: 2,
+    energyMax: 4,
+    showId: 5,
+  };
+  const WED_NOVA = {
+    id: 11,
+    day: 3,
+    startMinute: 720,
+    endMinute: 780,
+    personaId: 2,
+    genres: null,
+    energyMin: null,
+    energyMax: null,
+    showId: null,
+  };
+  const WEEK: ScheduleWeekDto = {
+    segments: [MON_REX, WED_NOVA],
+    version: "v1",
+  };
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.clearAllMocks();
+  });
+
+  function tick(day: string): void {
+    fireEvent.click(
+      within(
+        screen.getByRole("group", { name: "Days to copy onto" }),
+      ).getByLabelText(day),
+    );
+  }
+
+  it("copies Monday's blocks and their settings onto an empty day, without asking", async () => {
+    const mockFetch = makePutFetchMock({ status: 200, body: WEEK });
+    renderEditor({ initialWeek: WEEK });
+
+    tick("Tuesday");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Copied Monday onto Tuesday. Click "Save schedule" to keep it.',
+      ),
+    ).toBeInTheDocument();
+    await clickSave();
+    const tuesday = lastPutBody(mockFetch).segments.filter((s) => s.day === 2);
+    expect(tuesday).toEqual([{ ...MON_REX, id: null, day: 2 }]);
+  });
+
+  it("asks before replacing a day that has blocks, then replaces it", async () => {
+    const mockFetch = makePutFetchMock({ status: 200, body: WEEK });
+    renderEditor({ initialWeek: WEEK });
+
+    tick("Wednesday");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    });
+    expect(await screen.findByText("Replace Wednesday?")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    });
+
+    await clickSave();
+    const wednesday = lastPutBody(mockFetch).segments.filter(
+      (s) => s.day === 3,
+    );
+    expect(wednesday).toEqual([{ ...MON_REX, id: null, day: 3 }]);
+  });
+
+  it("changes nothing when the owner backs out", async () => {
+    makePutFetchMock({ status: 200, body: WEEK });
+    renderEditor({ initialWeek: WEEK });
+
+    tick("Wednesday");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Save schedule" }),
+    ).toBeDisabled();
+    expect(screen.queryByText(/^Copied/)).not.toBeInTheDocument();
+  });
+
+  it("never offers the day being copied as a target", () => {
+    renderEditor({ initialWeek: WEEK });
+
+    expect(
+      within(
+        screen.getByRole("group", { name: "Days to copy onto" }),
+      ).getByLabelText("Monday"),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
   });
 });
