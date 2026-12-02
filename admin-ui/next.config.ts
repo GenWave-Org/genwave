@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // gh-#346: CSP, frame-ancestors and friends on every admin path (see lib/security-headers.ts).
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV !== "production") }];
+  },
   // Proxy API requests to the C# backend at runtime
   // The BACKEND_URL env var is set in compose; in dev it falls back to localhost
   async rewrites() {

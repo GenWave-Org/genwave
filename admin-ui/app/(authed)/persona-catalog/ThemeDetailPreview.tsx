@@ -93,12 +93,10 @@ export function ThemeDetailPreview({ slug, manifestText }: ThemeDetailPreviewPro
     >
       {/* The composed preview CSS (SPEC F103.5) — a same-origin <style> element, scoped entirely by
           its own selectors (see ThemePreviewController's own remarks); a plain text child, React's
-          default escaping, never dangerouslySetInnerHTML. admin-ui ships no CSP today (gh-#346
-          tracks adding one) — a future `style-src` without 'unsafe-inline' would need this inline
-          text child replaced with a constructible stylesheet instead
-          (`new CSSStyleSheet().replaceSync(state.css)` adopted via `adoptedStyleSheets`, which CSP
-          never gates), not a nonce, since `state.css` changes every render. Leaving this note at
-          the call site so gh-#346 finds it. */}
+          default escaping, never dangerouslySetInnerHTML. The admin CSP (gh-#346,
+          lib/security-headers.ts) keeps `style-src 'unsafe-inline'`, which this relies on. Dropping it would
+          need a constructible stylesheet instead (`new CSSStyleSheet().replaceSync(state.css)` adopted via
+          `adoptedStyleSheets`, which CSP never gates), not a nonce, since `state.css` changes every render. */}
       <style>{state.css}</style>
       <p className="font-display text-[1.1rem] text-ink">{prettifySlug(slug)}</p>
       <p className="mt-1 font-sans text-[0.85rem] text-mute">A live preview of this theme&apos;s palette and type.</p>
