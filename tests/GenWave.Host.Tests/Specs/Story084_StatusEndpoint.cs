@@ -190,6 +190,7 @@ public static class FeatureStatusEndpoint
             new FakeStaleVoiceItemsReader(),
             new FakeTalkDroppedLateReader(),
             new FakeRepeatStockLineReader(),
+            new FakeAdSpotStateCounter(),
             TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },

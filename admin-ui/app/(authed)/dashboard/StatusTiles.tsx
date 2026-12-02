@@ -7,6 +7,7 @@ import { formatDateStamp, formatUpSince } from "@/lib/format-clock";
 import { cn } from "@/lib/utils";
 import {
   fetchSettingLabels,
+  type AdSpotStateCounts,
   type EngineSettingsStatus,
   type PluginStatusEntry,
   type RepeatsStatus,
@@ -151,6 +152,16 @@ function rotationHeadlineCaption(playable: number): string {
  */
 function rotationSecondaryLine(rotation: NonNullable<StatusResponse["rotation"]>): string {
   return `${rotation.airedOnce} aired once · ${rotation.notAiredDays90} stale (90 d)`;
+}
+
+/** gh-#695 — the Ads tile's headline caption. */
+function adsHeadlineCaption(drafts: number): string {
+  return drafts === 1 ? "draft to approve" : "drafts to approve";
+}
+
+/** gh-#695 — the Ads tile's second line: spots being made (approved or rendering), ready, failed. */
+function adsBreakdownLine(ads: AdSpotStateCounts): string {
+  return `${ads.approved + ads.rendering} being made · ${ads.ready} ready · ${ads.failed} failed`;
 }
 
 /** SPEC F153.9, STORY-374 AC8, PLAN T378 — the Gardener tile's headline caption ("of N open"),
@@ -363,6 +374,19 @@ export function StatusTiles({ status, error, timeZone }: StatusTilesProps): Reac
             <>
               <TileHeadline value={status.gardener.total} caption={gardenerHeadlineCaption(status.gardener.total)} />
               <p className="mt-1 text-[0.8rem] text-mute">{gardenerBreakdownLine(status.gardener.open)}</p>
+            </>
+          )}
+        </Tile>
+
+        {/* gh-#695 — the Ads tile: drafts waiting for approval up front, the rest on one line. Links to the
+            Ads page, which opens on its Draft tab. Amber when a spot failed. */}
+        <Tile label="Ads" href="/ads" variant={status?.ads != null && status.ads.failed > 0 ? "caution" : "neutral"}>
+          {loading && <TileSkeleton />}
+          {(neverLoaded || (status !== null && (status.ads === undefined || status.ads === null))) && <TileUnavailable />}
+          {status !== null && status.ads !== undefined && status.ads !== null && (
+            <>
+              <TileHeadline value={status.ads.draft} caption={adsHeadlineCaption(status.ads.draft)} />
+              <p className="mt-1 text-[0.8rem] text-mute">{adsBreakdownLine(status.ads)}</p>
             </>
           )}
         </Tile>

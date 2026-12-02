@@ -44,6 +44,7 @@ public sealed class StatusController(
     IStaleVoiceItemsReader staleVoiceItemsReader,
     ITalkDroppedLateReader talkDroppedLateReader,
     IRepeatStockLineReader repeatStockLineReader,
+    IAdSpotStateCounter adSpotStateCounter,
     TimeProvider timeProvider) : ControllerBase
 {
     static readonly TimeSpan TalkDroppedLateWindow = TimeSpan.FromDays(7);
@@ -62,7 +63,9 @@ public sealed class StatusController(
     /// version: { app, build, schema: { expected, applied } },
     /// repeats: { djs: [{ personaId, name, catches, trims, fallbacks }],
     ///            overused: [{ personaId, name, phrase, maxPerShift, occurrences, lastSaidAt (ISO-8601 UTC) }] } | null,
-    /// callbacks: { perDjHour: number | null, asks: number, used: number } | null }</c>. <c>callbacks.perDjHour</c> (F218.47) is the
+    /// callbacks: { perDjHour: number | null, asks: number, used: number } | null,
+    /// ads: { draft, approved, rendering, ready, failed } | null }</c>. <c>ads</c> (gh-#695) is the dashboard Ads
+    /// tile's spot count per working state, retired left out; null when the station database could not be read. <c>callbacks.perDjHour</c> (F218.47) is the
     /// station-wide used / DJ-hours over 7 days, null with no offers or no hours; <c>asks</c> and <c>used</c> are the
     /// offers and on-air uses behind it (T743); <c>callbacks</c> itself is
     /// null when the station database could not be read.
@@ -198,6 +201,7 @@ public sealed class StatusController(
         var staleVoiceItems = await staleVoiceItemsReader.CountAsync(ct);
         var talkDroppedLate7d = await talkDroppedLateReader.CountSinceAsync(timeProvider.GetUtcNow() - TalkDroppedLateWindow, ct);
         var repeatStockLines1h = await repeatStockLineReader.CountSinceAsync(timeProvider.GetUtcNow() - RepeatStockLineWindow, ct);
+        var ads = await adSpotStateCounter.CountByStateAsync(ct);
 
         return Ok(new
         {
@@ -310,6 +314,8 @@ public sealed class StatusController(
             staleVoiceItems,
             // SPEC F219.26, STORY-560: talk dropped for a late render, last 7 days. Null when it could not be counted.
             talkDroppedLate7d,
+            // gh-#695: the dashboard's Ads tile. Null when the station database could not be read.
+            ads = ads is null ? null : new { draft = ads.Draft, approved = ads.Approved, rendering = ads.Rendering, ready = ads.Ready, failed = ads.Failed },
         });
     }
 
