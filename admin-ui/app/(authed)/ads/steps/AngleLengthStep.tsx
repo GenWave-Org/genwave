@@ -187,7 +187,7 @@ export function AngleLengthStep({
             value={typedAngle}
             onChange={(e) => setTypedAngle(e.currentTarget.value)}
             disabled={pending}
-            placeholder="Premise, tone, structure — a writing hint, never itself airable."
+            placeholder="What the script is about. &quot;Write it for me&quot; writes from this. Never read on air."
             className={`${FIELD_INPUT_CLASSES} resize-y py-2`}
           />
         </FieldRow>
