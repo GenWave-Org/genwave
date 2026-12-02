@@ -98,7 +98,7 @@ public sealed class AdSpotWorker(
     /// different one). Matches <c>station.ad_spot.spot_seconds</c>'s own DB default (db/42) — the
     /// safest "no stronger signal exists yet" middle ground of the three shipped structures.
     /// </summary>
-    const int GeneratedSpotSeconds = 30;
+    const int GeneratedSpotSeconds = AdBriefSpot.SpotSeconds;
 
     /// <summary>
     /// The render drain's own per-tick ceiling (STORY-432, PLAN T456, gh-#745) — a constant, not a
@@ -462,7 +462,7 @@ public sealed class AdSpotWorker(
         // whether the sampled brief itself carries a pack_slug); every other generated spot is
         // source=llm. Never source=owner — that source is reachable only through T403's own future
         // manual editor, never this worker.
-        var source = brief.PackSlug is not null ? AdSource.Pack : AdSource.Llm;
+        var source = AdBriefSpot.SourceFor(brief);
 
         switch (result)
         {
@@ -512,13 +512,7 @@ public sealed class AdSpotWorker(
                 AdState.Failed, reason),
             ct);
 
-    static string? ComposeBriefSummary(AdBrief brief) => (brief.Premise, brief.Tone) switch
-    {
-        (null, null) => null,
-        ({ } premise, null) => premise,
-        (null, { } tone) => tone,
-        ({ } premise, { } tone) => $"{premise} ({tone})",
-    };
+    static string? ComposeBriefSummary(AdBrief brief) => AdBriefSpot.Summary(brief);
 
     /// <summary>
     /// SPEC F161.1, STORY-391 AC4/AC6; STORY-432, PLAN T456 (gh-#745): drains every
