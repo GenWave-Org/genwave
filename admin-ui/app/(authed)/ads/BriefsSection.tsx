@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { createAdBrief, type AdBriefDto } from "@/lib/ads-api";
+import { createAdBrief, suggestAdBrief, type AdBriefDto } from "@/lib/ads-api";
 import { BriefRow } from "./BriefRow";
 import type { SponsorRefDto } from "@/lib/sponsors-api";
 import { FieldRow, FIELD_INPUT_CLASSES } from "./FieldRow";
@@ -19,7 +19,12 @@ interface BriefsSectionProps {
   sponsors: readonly SponsorRefDto[];
 }
 
-type FormStatus = { kind: "idle" } | { kind: "pending" } | { kind: "error"; detail: string };
+type FormStatus =
+  | { kind: "idle" }
+  | { kind: "pending" }
+  | { kind: "suggesting" }
+  | { kind: "suggested" }
+  | { kind: "error"; detail: string };
 
 /**
  * The Briefs tab (SPEC F162.1, F162.2's own upsert key; STORY-392 AC5; PLAN T404) — every brief,
@@ -43,6 +48,9 @@ type FormStatus = { kind: "idle" } | { kind: "pending" } | { kind: "error"; deta
  * gh-#704: each row is a {@link BriefRow} — details, edit and delete for owner briefs; a pack brief
  * offers Duplicate, which copies it into this add form (its premise must change before it saves —
  * one sponsor can't have the same premise twice).
+ *
+ * gh-#691: "Suggest a brief" asks the station for a premise + tone for the chosen sponsor and fills the form with it.
+ * Nothing saves until the owner clicks "Add brief".
  */
 export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProps): ReactNode {
   const router = useRouter();
@@ -56,7 +64,27 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
   const [duplicating, setDuplicating] = useState(false);
   const premiseRef = useRef<HTMLTextAreaElement>(null);
 
-  const isPending = status.kind === "pending";
+  const isPending = status.kind === "pending" || status.kind === "suggesting";
+
+  async function handleSuggest(): Promise<void> {
+    if (formSponsorId === null) {
+      setStatus({ kind: "error", detail: "Pick a sponsor first." });
+      return;
+    }
+
+    setStatus({ kind: "suggesting" });
+    const outcome = await suggestAdBrief(formSponsorId);
+    if (!outcome.ok) {
+      setStatus({ kind: "error", detail: outcome.detail });
+      return;
+    }
+
+    setPremise(outcome.premise);
+    setTone(outcome.tone ?? "");
+    setDuplicating(false);
+    setStatus({ kind: "suggested" });
+    premiseRef.current?.focus();
+  }
 
   function handleDuplicate(brief: AdBriefDto): void {
     setFormSponsorId(brief.sponsor.id);
@@ -113,6 +141,12 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
           </p>
         )}
 
+        {status.kind === "suggested" && (
+          <p role="status" className="mt-2 text-[0.82rem] text-mute">
+            Suggested by the station. Change anything you like, then add it.
+          </p>
+        )}
+
         {status.kind === "error" && (
           <p role="alert" aria-live="assertive" className="mt-3 text-[0.82rem] text-danger">
             {status.detail}
@@ -166,9 +200,14 @@ export function BriefsSection({ briefs, sponsorId, sponsors }: BriefsSectionProp
             />
           </FieldRow>
 
-          <Button type="submit" disabled={isPending} className="self-start">
-            {isPending ? "Adding…" : "Add brief"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={isPending}>
+              {status.kind === "pending" ? "Adding…" : "Add brief"}
+            </Button>
+            <Button type="button" variant="secondary" disabled={isPending} onClick={() => void handleSuggest()}>
+              {status.kind === "suggesting" ? "Suggesting…" : "Suggest a brief"}
+            </Button>
+          </div>
         </form>
       </section>
 

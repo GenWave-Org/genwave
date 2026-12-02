@@ -109,6 +109,8 @@ internal static class HttpClientSeams
         // PLAN T704 (SPEC F218.17, STORY-537) — the life extractor's own completion call, same shape as AdScriptWriter
         // above: it reuses LlmCopyWriter's named client but asks IHttpClientFactory for it itself.
         "GenWave.Tts.LifeClaimLlm",
+        // gh-#691 — "Suggest a brief": one completion per click, same shape as AdScriptWriter (LlmCopyWriter's named client).
+        "GenWave.Tts.AdBriefSuggester",
         // PLAN T699 (SPEC F218.21, STORY-539) — the context-window probe's IHttpClientFactory egress point
         // (GET {Llm:Endpoint}/api/ps, POST /api/generate to load), (CreateClient per call).
         "GenWave.Tts.OllamaContextClient",

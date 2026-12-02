@@ -183,14 +183,14 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
               />
             </FieldRow>
 
-            <FieldRow label="Brief" htmlFor="ad-brief">
+            <FieldRow label="Angle" htmlFor="ad-brief">
               <textarea
                 id="ad-brief"
                 rows={2}
                 value={brief}
                 onChange={(e) => setBrief(e.currentTarget.value)}
                 disabled={isPending}
-                placeholder="Premise, tone, structure — a writing hint, never itself airable."
+                placeholder="What the script is about. A note for you, never read on air."
                 className={`${FIELD_INPUT_CLASSES} resize-y py-2`}
               />
             </FieldRow>
