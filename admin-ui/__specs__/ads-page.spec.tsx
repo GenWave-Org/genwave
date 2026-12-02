@@ -454,7 +454,7 @@ describe("Feature: The Ads page", () => {
 
       fireEvent.change(screen.getByLabelText("Sponsor"), { target: { value: "2" } });
       fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Acme Radio Spot" } });
-      fireEvent.change(screen.getByLabelText("Brief"), { target: { value: "A warm brief" } });
+      fireEvent.change(screen.getByLabelText("Angle"), { target: { value: "A warm brief" } });
       fireEvent.change(screen.getByLabelText("Script"), { target: { value: "A single line about the sale." } });
       fireEvent.change(screen.getByLabelText("Length"), { target: { value: "60" } });
 
@@ -480,7 +480,7 @@ describe("Feature: The Ads page", () => {
 
       expect(screen.getByLabelText("Sponsor")).toHaveValue("2");
       expect(screen.getByLabelText("Title")).toHaveValue("Acme Radio Spot");
-      expect(screen.getByLabelText("Brief")).toHaveValue("A warm brief");
+      expect(screen.getByLabelText("Angle")).toHaveValue("A warm brief");
       expect(screen.getByLabelText("Script")).toHaveValue("A single line about the sale.");
       expect(screen.getByLabelText("Length")).toHaveValue("60");
       expect(screen.getByText("#777")).toBeInTheDocument();
@@ -633,7 +633,7 @@ describe("Feature: The Ads page", () => {
       ]);
       render(<AdSpotEditor initial={initialSpot} sponsors={SPONSOR_REFS} onSaved={jest.fn()} onCancel={jest.fn()} />);
 
-      fireEvent.change(screen.getByLabelText("Brief"), { target: { value: "" } });
+      fireEvent.change(screen.getByLabelText("Angle"), { target: { value: "" } });
       fireEvent.change(screen.getByLabelText("Script"), { target: { value: "   " } });
 
       expect(await saveAndReadPatch(mockFetch)).toMatchObject({ brief: null, script: null, clear: ["brief", "script"] });
@@ -916,6 +916,77 @@ describe("Feature: The Ads page", () => {
       });
 
       expect(await screen.findByText(/already exists — edit it instead/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Scenario: the station suggests a brief (gh-#691)", () => {
+    function renderEmptyBriefs(): void {
+      render(
+        <ConfirmDialogProvider>
+          <BriefsSection briefs={[]} sponsorId={null} sponsors={SPONSOR_REFS} />
+        </ConfirmDialogProvider>
+      );
+    }
+
+    it("fills the form with the suggestion and saves nothing", async () => {
+      const mockFetch = installFetchMock([
+        {
+          method: "POST",
+          match: (u) => u.pathname === "/api/ad-briefs/suggest",
+          respond: () => ({ status: 200, body: { premise: "The griddle is still hot at 3 a.m.", tone: "Sleepy and warm" } }),
+        },
+      ]);
+      renderEmptyBriefs();
+      fireEvent.change(screen.getByLabelText("Sponsor"), { target: { value: "2" } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Suggest a brief" }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(screen.getByLabelText("Premise")).toHaveValue("The griddle is still hot at 3 a.m."));
+      expect(screen.getByLabelText("Tone")).toHaveValue("Sleepy and warm");
+      expect(screen.getByText("Suggested by the station. Change anything you like, then add it.")).toBeInTheDocument();
+      const callIndex = findCallIndex(mockFetch, "POST", (u) => u === "/api/ad-briefs/suggest");
+      expect(requestBody(mockFetch, callIndex)).toEqual({ sponsorId: 2 });
+      expect(findCallIndex(mockFetch, "POST", (u) => u === "/api/ad-briefs")).toBe(-1);
+      expect(mockedRefresh).not.toHaveBeenCalled();
+    });
+
+    it("shows the server's message when no suggestion comes back", async () => {
+      installFetchMock([
+        {
+          method: "POST",
+          match: (u) => u.pathname === "/api/ad-briefs/suggest",
+          respond: () => ({
+            status: 503,
+            body: { status: 503, type: "no_language_model", detail: "The station has no language model set up." },
+          }),
+        },
+      ]);
+      renderEmptyBriefs();
+      fireEvent.change(screen.getByLabelText("Sponsor"), { target: { value: "2" } });
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Suggest a brief" }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The station has no language model set up."));
+      expect(screen.getByLabelText("Premise")).toHaveValue("");
+    });
+
+    it("asks for a sponsor before suggesting", async () => {
+      const mockFetch = installFetchMock([]);
+      renderEmptyBriefs();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Suggest a brief" }));
+        await Promise.resolve();
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Pick a sponsor first.");
+      expect(findCallIndex(mockFetch, "POST", (u) => u === "/api/ad-briefs/suggest")).toBe(-1);
     });
   });
 

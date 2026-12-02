@@ -31,4 +31,7 @@ public enum LlmCallKind
 
     /// <summary>An ad spot script completion (<see cref="AdScriptWriter"/>, SPEC F160.1, PLAN T400).</summary>
     AdScript,
+
+    /// <summary>A suggested ad brief (<see cref="AdBriefSuggester"/>, gh-#691): one premise + tone for a sponsor.</summary>
+    AdBrief,
 }

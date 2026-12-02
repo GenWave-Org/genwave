@@ -4,6 +4,7 @@ using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Ads;
 using GenWave.Core.Logging;
+using GenWave.Tts;
 
 namespace GenWave.Host.Api;
 
@@ -76,7 +77,8 @@ namespace GenWave.Host.Api;
 [AdminSurface]
 [Authorize(Policy = AuthorizationPolicies.Curation)]
 public sealed class AdBriefsController(
-    IAdBriefStore briefStore, ISponsorStore sponsorStore, IAdSpotStore spotStore, AdSpotJobService jobService,
+    IAdBriefStore briefStore, ISponsorStore sponsorStore, AdBriefSuggester suggester,
+    IAdSpotStore spotStore, AdSpotJobService jobService,
     ILogger<AdBriefsController> logger) : ControllerBase
 {
     // ProblemDetails.Type tokens (the SponsorsController/JinglePackController precedent) — one per
@@ -85,6 +87,8 @@ public sealed class AdBriefsController(
     const string SponsorNotFoundType = "sponsor_not_found";
     const string DuplicateBriefType = "duplicate_brief";
     const string PackBriefReadOnlyType = "pack_brief_read_only";
+    const string NoLanguageModelType = "no_language_model";
+    const string SuggestionFailedType = "suggestion_failed";
     const string JobQueueFullType = "ad_job_queue_full";
 
     // -----------------------------------------------------------------------
@@ -171,6 +175,56 @@ public sealed class AdBriefsController(
             created.Id, created.SponsorId, LogSanitize.Strip(sponsor.Name));
 
         return StatusCode(StatusCodes.Status201Created, ToDto(created, SponsorRefDto.From(sponsor)));
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/ad-briefs/suggest — one suggested premise + tone for a sponsor (gh-#691)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Asks the language model for one brief for <c>sponsorId</c>, steering away from the sponsor's existing premises.
+    /// Saves nothing: the admin page fills its add form and the owner decides. 400 <c>sponsor_required</c>, 404
+    /// <c>sponsor_not_found</c>, 503 <c>no_language_model</c> when none is set up, 502 <c>suggestion_failed</c> when
+    /// the call fails or the reply is unusable.
+    /// </summary>
+    [HttpPost("suggest")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> Suggest([FromBody] AdBriefSuggestRequestBody request, CancellationToken ct)
+    {
+        if (request.SponsorId is not { } sponsorId)
+            return BadRequest(RequiredFieldProblem("sponsorId", SponsorRequiredType));
+
+        var sponsor = await sponsorStore.GetAsync(sponsorId, ct);
+        if (sponsor is null)
+            return NotFound(SponsorNotFoundProblem(sponsorId));
+
+        var used = (await briefStore.ListAllAsync(ct))
+            .Where(brief => brief.SponsorId == sponsorId && brief.Premise is not null)
+            .Select(brief => brief.Premise ?? "")
+            .ToList();
+
+        var result = await suggester.SuggestAsync(
+            new AdBriefSuggestRequest(sponsor.Name, sponsor.About, sponsor.Tagline, sponsor.Tone, used), ct);
+
+        return result switch
+        {
+            AdBriefSuggestResult.Suggested suggested => Ok(new AdBriefSuggestionDto(suggested.Premise, suggested.Tone)),
+            AdBriefSuggestResult.Failed { NoModel: true } failed => StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status503ServiceUnavailable, Title = "Service unavailable.",
+                    Type = NoLanguageModelType, Detail = failed.Reason,
+                }),
+            AdBriefSuggestResult.Failed failed => StatusCode(
+                StatusCodes.Status502BadGateway,
+                new ProblemDetails
+                {
+                    Status = StatusCodes.Status502BadGateway, Title = "Bad gateway.",
+                    Type = SuggestionFailedType, Detail = failed.Reason,
+                }),
+            _ => throw new System.Diagnostics.UnreachableException($"Unhandled {nameof(AdBriefSuggestResult)} case."),
+        };
     }
 
     // -----------------------------------------------------------------------
