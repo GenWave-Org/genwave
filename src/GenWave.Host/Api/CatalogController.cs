@@ -75,7 +75,7 @@ namespace GenWave.Host.Api;
 [AdminSurface]
 [Authorize(Policy = AuthorizationPolicies.Settings)]
 public sealed partial class CatalogController(
-    CatalogProxyService catalogProxyService, CommunityCatalogAccessor catalogAccessor) : ControllerBase
+    CatalogProxyService catalogProxyService, CommunityCatalogAccessor catalogAccessor, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>
     /// GET /api/catalog/index — the shelf listing (SPEC F90.2, F90.4). 404 (bare) when the catalog
@@ -89,11 +89,12 @@ public sealed partial class CatalogController(
             return DisabledSurfaceResult();
 
         var result = await catalogProxyService.GetIndexAsync(ct);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 
         return result switch
         {
             CatalogIndexFetchResult.Ok ok => Ok(new CatalogIndexResponse(
-                ok.Entries.Select(ToShelfEntryDto).ToArray(), ok.FetchedAt, Unreachable: false)),
+                ok.Entries.Select(e => ToShelfEntryDto(e, today)).ToArray(), ok.FetchedAt, Unreachable: false)),
             CatalogIndexFetchResult.Unreachable => Ok(new CatalogIndexResponse(null, null, Unreachable: true)),
             // CatalogIndexFetchResult's constructor is private (closed hierarchy) — this arm can
             // never actually run; kept because Roslyn's pattern-exhaustiveness checker doesn't treat
@@ -229,9 +230,10 @@ public sealed partial class CatalogController(
         _ => "application/octet-stream",
     };
 
-    static CatalogShelfEntryDto ToShelfEntryDto(CatalogEntrySummary summary) =>
+    static CatalogShelfEntryDto ToShelfEntryDto(CatalogEntrySummary summary, DateOnly today) =>
         new(summary.Slug, ToWireKind(summary.Kind), ToWireAudience(summary.Audience), summary.BestFor,
-            ToPreviewDto(summary.Preview), ToFontByteTotal(summary), summary.Family);
+            ToPreviewDto(summary.Preview), ToFontByteTotal(summary), summary.Family,
+            CatalogFreshness.Of(summary.Added, summary.Updated, today));
 
     // SPEC F104.3's shelf-card byte total — zero fetch, straight off the index's own asset refs.
     // summary.Family (STORY-281 AC1 reconciliation, T194 review finding) needs no equivalent helper

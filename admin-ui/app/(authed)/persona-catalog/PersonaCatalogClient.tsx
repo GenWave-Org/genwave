@@ -19,7 +19,7 @@ import { AdPackDetailPanel } from "./AdPackDetailPanel";
 import { AdPackInstallModal, type AdPackInstallResult } from "./AdPackInstallModal";
 import { AvatarDetailPanel } from "./AvatarDetailPanel";
 import { AvatarInstallModal, type AvatarInstallResult } from "./AvatarInstallModal";
-import { BestForChips, MatureBadge } from "./catalog-badges";
+import { BestForChips, FreshnessBadge, MatureBadge } from "./catalog-badges";
 import { FontDetailPanel } from "./FontDetailPanel";
 import { FontInstallModal, type FontInstallResult } from "./FontInstallModal";
 import { formatFontByteTotal } from "./font-format";
@@ -1131,6 +1131,7 @@ function ShelfCard({
           <span className="font-display text-[1.05rem] text-ink">{prettifySlug(entry.slug)}</span>
           <div className="flex items-center gap-2">
             {hired && <Chip>Hired</Chip>}
+            <FreshnessBadge freshness={entry.freshness} />
             {entry.audience === "mature" && <MatureBadge />}
           </div>
         </div>
@@ -1172,7 +1173,10 @@ function ThemeShelfCard({
       >
         <div className="flex w-full items-center justify-between gap-2">
           <span className="font-display text-[1.05rem] text-ink">{prettifySlug(entry.slug)}</span>
-          {entry.audience === "mature" && <MatureBadge />}
+          <div className="flex items-center gap-2">
+            <FreshnessBadge freshness={entry.freshness} />
+            {entry.audience === "mature" && <MatureBadge />}
+          </div>
         </div>
         <ThemeSwatchChips preview={entry.preview} />
       </button>
@@ -1274,7 +1278,10 @@ function FontShelfCard({
       >
         <div className="flex w-full items-center justify-between gap-2">
           <span className="font-display text-[1.05rem] text-ink">{entry.fontFamily ?? prettifySlug(entry.slug)}</span>
-          {entry.audience === "mature" && <MatureBadge />}
+          <div className="flex items-center gap-2">
+            <FreshnessBadge freshness={entry.freshness} />
+            {entry.audience === "mature" && <MatureBadge />}
+          </div>
         </div>
         <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-accent-2">Font pack</p>
         {/* `!= null` (review finding F2), not `!== null`: an omitted wire field arrives as
@@ -1335,7 +1342,10 @@ function KindMarkerShelfCard({
       >
         <div className="flex w-full items-center justify-between gap-2">
           <span className="font-display text-[1.05rem] text-ink">{prettifySlug(entry.slug)}</span>
-          {entry.audience === "mature" && <MatureBadge />}
+          <div className="flex items-center gap-2">
+            <FreshnessBadge freshness={entry.freshness} />
+            {entry.audience === "mature" && <MatureBadge />}
+          </div>
         </div>
         <p className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-accent-2">{marker}</p>
         {installed === true && <Chip>Installed</Chip>}
@@ -1383,6 +1393,7 @@ function ShowShelfCard({
                 shows): an already-imported slug says so right on the shelf, never left to be
                 discovered only after re-opening the review modal. */}
             {imported && <Chip>Imported</Chip>}
+            <FreshnessBadge freshness={entry.freshness} />
             {entry.audience === "mature" && <MatureBadge />}
           </div>
         </div>
