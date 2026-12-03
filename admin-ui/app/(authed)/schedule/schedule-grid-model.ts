@@ -445,32 +445,6 @@ export function serializeWeek(
   return { segments };
 }
 
-/** A small deterministic palette (SPEC F94.3's "judge the palette" call) — see `globals.css`'s
- * `--sched-N` tokens for the actual Wireless-compatible hues. Cycles for a roster bigger than the
- * palette; two personas CAN share a hue on a large roster (the block's own DJ-name label, not the
- * color alone, is what disambiguates — same posture the design-aesthetic skill takes toward
- * accent-color scarcity elsewhere in this app). */
-// Written out as literal strings, NOT built via `` `bg-sched-${n}` `` — Tailwind's content scanner
-// finds utility classes by scanning source text for literal tokens; a template-literal-interpolated
-// class name never appears as a whole token anywhere in the built source; it silently generates NO
-// CSS for any of the 6 (a real bug caught in this task's own browser-facing self-test: the compiled
-// stylesheet had zero `.bg-sched-N` rules until this list existed as plain strings).
-const PERSONA_SWATCH_CLASSES: readonly string[] = [
-  "bg-sched-1",
-  "bg-sched-2",
-  "bg-sched-3",
-  "bg-sched-4",
-  "bg-sched-5",
-  "bg-sched-6",
-];
-
-/** The Tailwind class name for a persona's swatch fill — the only supported way to get one; see
- * this constant's own remarks for why callers must never re-derive `bg-sched-N` themselves. */
-export function personaSwatchClassName(personaId: number): string {
-  const index = Math.abs(Math.trunc(personaId)) % PERSONA_SWATCH_CLASSES.length;
-  return PERSONA_SWATCH_CLASSES[index] ?? "bg-sched-1";
-}
-
 export function formatHalfHourLabel(halfHour: number): string {
   const totalMinutes = halfHour * MINUTES_PER_HALF_HOUR;
   const hh = Math.floor(totalMinutes / 60);
@@ -502,4 +476,12 @@ export function cellErrorMatchesRun(error: ScheduleCellErrorDto, run: ScheduleRu
 /** Builds the id→name lookup the grid/panel use to label a persona-painted block. */
 export function personaNameMap(personas: readonly RosterPersonaDto[]): Map<number, string> {
   return new Map(personas.map((persona) => [persona.id, persona.name] as const));
+}
+
+/** The id→colour-token lookup the grid paints from (gh-#261): the host's resolved `displayColor`, never a
+ * per-id cycle. A DJ without one is simply absent, and `djColorClassName` shows the default for it. */
+export function personaColorMap(personas: readonly RosterPersonaDto[]): Map<number, string> {
+  return new Map(
+    personas.flatMap((persona) => (persona.displayColor === undefined ? [] : [[persona.id, persona.displayColor] as const]))
+  );
 }

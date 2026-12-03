@@ -58,7 +58,8 @@ public sealed partial class PersonaController(
     {
         var personas = await personaStore.GetAllAsync(ct);
         var cards = await personaStore.GetCardsAsync(ct);
-        return Ok(personas.Select(p => ToDto(p, cards.GetValueOrDefault(p.Id))).ToArray());
+        var displayColors = DisplayColors(personas, cards);
+        return Ok(personas.Select(p => ToDto(p, cards.GetValueOrDefault(p.Id), displayColors[p.Id])).ToArray());
     }
 
     /// <summary>
@@ -73,8 +74,12 @@ public sealed partial class PersonaController(
             return BadRequest(BlankNameProblem());
         if (VoicesProblem(request.Voices) is { } voicesProblem)
             return BadRequest(voicesProblem);
+        if (request.Clear is { Count: > 0 })
+            return BadRequest(PatchClear.NotOnCreateProblem());
+        if (ColorProblem(request.Color) is { } colorProblem)
+            return BadRequest(colorProblem);
 
-        var draft = ToDraft(request);
+        var draft = ToDraft(request, PersonaClears.None);
         var result = await personaStore.CreateAsync(draft, ct);
 
         if (result is PersonaWriteResult.Created created)
@@ -85,7 +90,7 @@ public sealed partial class PersonaController(
         return result switch
         {
             PersonaWriteResult.Created c => StatusCode(
-                StatusCodes.Status201Created, ToDto(c.Persona, await personaStore.GetCardByIdAsync(c.Persona.Id, ct))),
+                StatusCodes.Status201Created, await ToDtoAsync(c.Persona, ct)),
             PersonaWriteResult.NameConflict => Conflict(NameConflictProblem(draft.Name)),
             _ => StatusCode(StatusCodes.Status500InternalServerError),
         };
@@ -104,8 +109,18 @@ public sealed partial class PersonaController(
             return BadRequest(BlankNameProblem());
         if (VoicesProblem(request.Voices) is { } voicesProblem)
             return BadRequest(voicesProblem);
+        if (ColorProblem(request.Color) is { } colorProblem)
+            return BadRequest(colorProblem);
 
-        var draft = ToDraft(request);
+        var (clears, clearError) = PatchClear.Resolve(request.Clear, ClearableFields, name => name switch
+        {
+            "color" => request.Color is not null,
+            _ => false,
+        });
+        if (clearError is not null)
+            return BadRequest(clearError);
+
+        var draft = ToDraft(request, clears);
         var result = await personaStore.UpdateAsync(id, draft, ct);
 
         if (result is PersonaWriteResult.Updated updated)
@@ -115,7 +130,7 @@ public sealed partial class PersonaController(
 
         return result switch
         {
-            PersonaWriteResult.Updated u => Ok(ToDto(u.Persona, await personaStore.GetCardByIdAsync(u.Persona.Id, ct))),
+            PersonaWriteResult.Updated u => Ok(await ToDtoAsync(u.Persona, ct)),
             PersonaWriteResult.NotFound => NotFound(NotFoundProblem(id)),
             PersonaWriteResult.NameConflict => Conflict(NameConflictProblem(draft.Name)),
             _ => StatusCode(StatusCodes.Status500InternalServerError),
@@ -436,6 +451,9 @@ public sealed partial class PersonaController(
         if (PersonaCardVoicesValidator.FirstProblem(card) is { } voicesProblem)
             return BadRequest(MalformedCardProblem(voicesProblem));
 
+        if (PersonaCardColorValidator.FirstProblem(card) is { } colorProblem)
+            return BadRequest(MalformedCardProblem(colorProblem));
+
         var (legacyVoice, voiceWarnings) = await ResolveVoiceAsync(card, ct);
         IReadOnlyList<string> warnings = PaceWarning(card.Voice.Pace) is { } paceWarning
             ? [.. voiceWarnings, paceWarning]
@@ -706,13 +724,29 @@ public sealed partial class PersonaController(
     // gh-#256: the card half of the DTO — a catalog-hired persona's narrative lives in the F71.1
     // card (soul with its embedded "Style:" line, quirks, lore), never the legacy columns. A row
     // with no reconciled card (null) serializes the three as ""/empty, never absent keys.
-    static PersonaDto ToDto(Persona persona, PersonaCard? card) =>
+    // gh-#261: DisplayColor is roster-aware, so a single persona's DTO still reads the whole roster.
+    async Task<PersonaDto> ToDtoAsync(Persona persona, CancellationToken ct)
+    {
+        var roster = (await personaStore.GetAllAsync(ct)).Where(p => p.Id != persona.Id).Append(persona).ToArray();
+        var cards = await personaStore.GetCardsAsync(ct);
+        var card = await personaStore.GetCardByIdAsync(persona.Id, ct);
+        return ToDto(persona, card, DisplayColors(roster, cards, persona.Id, card)[persona.Id]);
+    }
+
+    static IReadOnlyDictionary<long, string> DisplayColors(
+        IReadOnlyList<Persona> personas, IReadOnlyDictionary<long, PersonaCard> cards,
+        long? overrideId = null, PersonaCard? overrideCard = null) =>
+        DjColors.Resolve(personas.Select(p => (
+            p.Id, p.Slug, (p.Id == overrideId ? overrideCard : cards.GetValueOrDefault(p.Id))?.Color)));
+
+    static PersonaDto ToDto(Persona persona, PersonaCard? card, string displayColor) =>
         new(
             persona.Id, persona.Name, persona.Backstory, persona.Style, persona.Voice, persona.Slug,
             persona.ImportedFrom, persona.ImportedAt,
             card?.Soul ?? "", card?.Quirks ?? [], card?.Lore ?? [],
             VoicesOf(card),
-            card is null ? VoiceEngineProfiles.KokoroName : PersonaCardEngine.Of(card));
+            card is null ? VoiceEngineProfiles.KokoroName : PersonaCardEngine.Of(card),
+            card?.Color, displayColor);
 
     // The card's voice per engine as the wire reads it; VoiceMap folds the legacy "" engine into kokoro.
     static Dictionary<string, string> VoicesOf(PersonaCard? card)
@@ -753,14 +787,33 @@ public sealed partial class PersonaController(
     // default sentinel for all three optional fields, not just voice. Soul (gh-#256) stays nullable:
     // null/blank means "not editing the soul" (PersonaDraft.Soul's own contract), so a legacy client
     // that never sends the field behaves exactly as before.
-    static PersonaDraft ToDraft(PersonaRequest request) =>
+    static PersonaDraft ToDraft(PersonaRequest request, PersonaClears clears) =>
         new(
             request.Name?.Trim() ?? string.Empty,
             request.Backstory ?? string.Empty,
             request.Style ?? string.Empty,
             request.Voice ?? string.Empty,
             string.IsNullOrWhiteSpace(request.Soul) ? null : request.Soul,
-            request.Voices);
+            request.Voices,
+            request.Color,
+            clears.HasFlag(PersonaClears.Color));
+
+    static readonly IReadOnlyDictionary<string, PersonaClears> ClearableFields = new Dictionary<string, PersonaClears>
+    {
+        ["color"] = PersonaClears.Color,
+    };
+
+    // gh-#261: unlike import, a write names only a token this station knows.
+    static ProblemDetails? ColorProblem(string? color) =>
+        color is null || DjColors.IsKnown(color)
+            ? null
+            : new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Validation error.",
+                Detail = $"color must be one of: {string.Join(", ", DjColors.Tokens)}.",
+                Extensions = { ["field"] = "color" },
+            };
 
     // SPEC F219.10: a map the request gives must be well formed and name only registry engines.
     ProblemDetails? VoicesProblem(IReadOnlyDictionary<string, string>? voices)

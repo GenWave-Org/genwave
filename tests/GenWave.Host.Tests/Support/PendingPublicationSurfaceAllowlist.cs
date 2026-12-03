@@ -112,6 +112,8 @@ public static class PendingPublicationSurfaceAllowlist
         "GenWave.Core.Domain.PersonaCard::PROPERTY System.Collections.Generic.IReadOnlyDictionary<System.String,System.String> Voices { public get; public init; }",
         "GenWave.Core.Domain.PersonaCard::METHOD System.Collections.Generic.IReadOnlyDictionary<System.String,System.String> VoicesByEngine()",
         "GenWave.Core.Domain.PersonaCard::METHOD GenWave.Core.Domain.PersonaCard WithVoice(GenWave.Core.Domain.VoiceSpec voice)",
+        // gh-#261: the DJ's palette token.
+        "GenWave.Core.Domain.PersonaCard::PROPERTY System.String Color { public get; public init; }",
         // PLAN T753: a speaker with no voice for the active engine (F219.9), and the flag that carries it to the render.
         "GenWave.Core.Domain.SpeakerSnapshot::PROPERTY System.Boolean VoiceMissing { public get; public init; }",
         "GenWave.Core.Domain.SpeakerSnapshot::PROPERTY System.Boolean VoiceOverridesRow { public get; public init; }",

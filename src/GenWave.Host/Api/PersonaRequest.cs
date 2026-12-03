@@ -22,7 +22,13 @@ namespace GenWave.Host.Api;
 /// wins over a disagreeing entry, and a blank <see cref="Voice"/> drops the entry for the card's own engine; engines
 /// not named keep their voice). Omitted leaves the card's map untouched.
 /// </para>
+///
+/// <para>
+/// <see cref="Color"/> (gh-#261): optional palette token (<c>DjColors</c>); an unknown token is a 400. Null leaves the
+/// colour unchanged; to empty it name <c>color</c> in <see cref="Clear"/> (<see cref="PatchClear"/>, edit only).
+/// </para>
 /// </summary>
 public sealed record PersonaRequest(
     string? Name, string? Backstory, string? Style, string? Voice, string? Soul = null,
-    IReadOnlyDictionary<string, string>? Voices = null);
+    IReadOnlyDictionary<string, string>? Voices = null, string? Color = null,
+    IReadOnlyList<string>? Clear = null);

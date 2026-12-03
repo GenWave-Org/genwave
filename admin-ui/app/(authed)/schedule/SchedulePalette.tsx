@@ -2,7 +2,8 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { brushesEqual, personaSwatchClassName, type Brush } from "./schedule-grid-model";
+import { djColorClassName } from "../_components/dj-color";
+import { brushesEqual, type Brush } from "./schedule-grid-model";
 import type { RosterPersonaDto } from "./types";
 
 export interface SchedulePaletteProps {
@@ -59,7 +60,7 @@ export function SchedulePalette({ personas, selectedBrush, onSelectBrush }: Sche
             className={brushButtonClasses(isSelected)}
             onClick={() => toggle(brush)}
           >
-            <span className={cn(SWATCH_BASE, personaSwatchClassName(persona.id))} aria-hidden="true" />
+            <span className={cn(SWATCH_BASE, djColorClassName(persona.displayColor))} aria-hidden="true" />
             {persona.name}
           </button>
         );

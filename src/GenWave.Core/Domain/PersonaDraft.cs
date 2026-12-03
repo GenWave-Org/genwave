@@ -20,6 +20,11 @@ namespace GenWave.Core.Domain;
 /// the map": the card's map is left exactly as it was. When given, <see cref="PersonaVoiceLockstep"/> folds it
 /// into the card in lockstep with <paramref name="Voice"/>.
 /// </param>
+/// <param name="Color">
+/// Optional palette token for the card's <see cref="PersonaCard.Color"/> (gh-#261). <see langword="null"/> means
+/// "not editing the colour" unless <paramref name="ClearColor"/> is set, which empties it (the house
+/// <c>clear</c> rule, gh-#670).
+/// </param>
 public sealed record PersonaDraft(
     string Name, string Backstory, string Style, string Voice, string? Soul = null,
-    IReadOnlyDictionary<string, string>? Voices = null);
+    IReadOnlyDictionary<string, string>? Voices = null, string? Color = null, bool ClearColor = false);

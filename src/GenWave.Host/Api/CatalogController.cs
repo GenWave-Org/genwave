@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using GenWave.Core.Domain;
 using GenWave.Host.Catalog;
 using GenWave.Host.Icons;
 using GenWave.Host.Options;
@@ -233,7 +234,11 @@ public sealed partial class CatalogController(
     static CatalogShelfEntryDto ToShelfEntryDto(CatalogEntrySummary summary, DateOnly today) =>
         new(summary.Slug, ToWireKind(summary.Kind), ToWireAudience(summary.Audience), summary.BestFor,
             ToPreviewDto(summary.Preview), ToFontByteTotal(summary), summary.Family,
-            CatalogFreshness.Of(summary.Added, summary.Updated, today));
+            CatalogFreshness.Of(summary.Added, summary.Updated, today), ToShelfColor(summary));
+
+    // gh-#261: a persona card's swatch. The index's own token when this palette knows it, else the slug's default.
+    static string? ToShelfColor(CatalogEntrySummary summary) =>
+        summary.Kind != CatalogEntryKind.Persona ? null : DjColors.IsKnown(summary.Color) ? summary.Color : DjColors.DefaultFor(summary.Slug);
 
     // SPEC F104.3's shelf-card byte total — zero fetch, straight off the index's own asset refs.
     // summary.Family (STORY-281 AC1 reconciliation, T194 review finding) needs no equivalent helper

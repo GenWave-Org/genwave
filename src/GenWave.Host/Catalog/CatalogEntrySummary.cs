@@ -47,6 +47,11 @@ namespace GenWave.Host.Catalog;
 /// <see cref="Added"/>/<see cref="Updated"/> (gh-#539) are the index's own optional entry dates,
 /// decorative like <see cref="Family"/>: absent or malformed degrades to <see langword="null"/>,
 /// never rejects the entry. They drive the shelf's New/Updated badge (<see cref="CatalogFreshness"/>).
+///
+/// <see cref="Color"/> (gh-#261) is a persona entry's own optional DJ colour token, decorative like
+/// <see cref="Family"/>: kept only when <see cref="GenWave.Core.Domain.DjColors.IsWellFormed"/>, otherwise
+/// <see langword="null"/>, never rejecting the entry or the index. It may name a token this build's palette
+/// does not know (a newer catalog); the shelf DTO falls back to the slug default for that.
 /// </summary>
 public sealed record CatalogEntrySummary(
     string Slug,
@@ -59,4 +64,5 @@ public sealed record CatalogEntrySummary(
     IReadOnlyList<CatalogAssetRef> Assets,
     string? Family,
     DateOnly? Added = null,
-    DateOnly? Updated = null);
+    DateOnly? Updated = null,
+    string? Color = null);

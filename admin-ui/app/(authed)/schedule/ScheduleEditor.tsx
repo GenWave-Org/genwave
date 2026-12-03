@@ -19,6 +19,7 @@ import {
   findRunByStart,
   HALF_HOURS_PER_DAY,
   paintedValueOf,
+  personaColorMap,
   personaNameMap,
   pruneOverrides,
   copyDay,
@@ -171,6 +172,7 @@ export function ScheduleEditor({ initialWeek, personas, shows }: ScheduleEditorP
 
   const runs = computeRuns(cells);
   const personaNames = personaNameMap(personas);
+  const personaColors = personaColorMap(personas);
   const openRun = openBlockAnchor === null ? null : findRunByStart(runs, openBlockAnchor.day, openBlockAnchor.start);
   const openBlockId = openRun === null ? null : findBlockId(segments, openRun.day, openRun.start);
   const openOverrides =
@@ -441,6 +443,7 @@ export function ScheduleEditor({ initialWeek, personas, shows }: ScheduleEditorP
             cells={cells}
             runs={runs}
             personaNames={personaNames}
+            personaColors={personaColors}
             hasBrushSelected={selectedBrush !== null}
             cellErrors={cellErrors}
             nowMarker={nowMarker}

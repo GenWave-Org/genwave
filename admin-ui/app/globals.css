@@ -110,6 +110,26 @@
   --sched-5: #cbb0c7; /* plum */
   --sched-6: #e1b7be; /* brick (was denim — cool, retired) */
 
+  /* DJ colours (gh-#261): ten fixed hues a DJ can be given, shown on the schedule and the DJ list
+     (`DJ_COLOR_TOKENS`, _components/dj-color.ts). DJ-only: Dean overturned the gh-#169 warm-only
+     ruling for these ten tokens, so cool hues (teal, blue, indigo) are allowed HERE and nowhere
+     else; the Wireless palette and the --sched-* tokens stay warm. Deliberately saturated and
+     spread around the wheel, not a pastel family, so DJs read as different at a glance. They sit
+     outside the theme vocabulary (no theme sets them) and carry their own --dj-ink per mode so
+     text on a swatch has the same contrast under every theme. The spec proves >= 4.5:1 ink
+     contrast and a minimum pairwise CIE76 distance in all three blocks. */
+  --dj-red: #f0705f;
+  --dj-orange: #f08a3c;
+  --dj-yellow: #e8c53a;
+  --dj-green: #6dbf5a;
+  --dj-teal: #2fb5a8;
+  --dj-blue: #5a9cf0;
+  --dj-indigo: #8a8ef0;
+  --dj-purple: #b57ae0;
+  --dj-pink: #f07ab0;
+  --dj-brown: #b08358;
+  --dj-ink: #1b1410;
+
   /* Font stacks (PLAN T173) — matches spectator/styles.css exactly; not theme-dependent, so
      declared once here rather than repeated under the dark/system-dark blocks below. */
   --font-display: "Fraunces", Georgia, serif;
@@ -142,6 +162,19 @@
   --sched-4: #4c3924; /* umber (was slate-teal — cool, retired) */
   --sched-5: #453142;
   --sched-6: #692b35; /* brick (was denim — cool, retired) */
+
+  /* DJ colours, dark: deeper fills under a light --dj-ink (see the light block). */
+  --dj-red: #b3261e;
+  --dj-orange: #a8520a;
+  --dj-yellow: #7a6200;
+  --dj-green: #2e7d32;
+  --dj-teal: #00796b;
+  --dj-blue: #1f5fbf;
+  --dj-indigo: #4a45b8;
+  --dj-purple: #8a3fb0;
+  --dj-pink: #b02466;
+  --dj-brown: #7a5030;
+  --dj-ink: #fbf5ea;
 }
 
 /* System default: nobody has made an explicit choice (no genwave-theme cookie,
@@ -171,6 +204,17 @@
     --sched-4: #4c3924;
     --sched-5: #453142;
     --sched-6: #692b35;
+    --dj-red: #b3261e;
+    --dj-orange: #a8520a;
+    --dj-yellow: #7a6200;
+    --dj-green: #2e7d32;
+    --dj-teal: #00796b;
+    --dj-blue: #1f5fbf;
+    --dj-indigo: #4a45b8;
+    --dj-purple: #8a3fb0;
+    --dj-pink: #b02466;
+    --dj-brown: #7a5030;
+    --dj-ink: #fbf5ea;
   }
 }
 
@@ -198,6 +242,17 @@
   --color-sched-4: var(--sched-4);
   --color-sched-5: var(--sched-5);
   --color-sched-6: var(--sched-6);
+  --color-dj-red: var(--dj-red);
+  --color-dj-orange: var(--dj-orange);
+  --color-dj-yellow: var(--dj-yellow);
+  --color-dj-green: var(--dj-green);
+  --color-dj-teal: var(--dj-teal);
+  --color-dj-blue: var(--dj-blue);
+  --color-dj-indigo: var(--dj-indigo);
+  --color-dj-purple: var(--dj-purple);
+  --color-dj-pink: var(--dj-pink);
+  --color-dj-brown: var(--dj-brown);
+  --color-dj-ink: var(--dj-ink);
 
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
