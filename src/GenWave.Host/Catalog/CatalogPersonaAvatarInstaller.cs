@@ -84,7 +84,7 @@ public sealed class CatalogPersonaAvatarInstaller(
                 return;
             }
 
-            var file = ResolvePersonaAvatarFile(okEntry.Content.Assets);
+            var file = CatalogIndexValidator.ResolvePersonaAvatarFile(okEntry.Content.Assets);
             if (file is null)
                 return; // No sidecar face declared on this entry — nothing to install, nothing to warn about.
 
@@ -151,16 +151,6 @@ public sealed class CatalogPersonaAvatarInstaller(
                 personaId, LogSafeText.Sanitize(catalogSlug));
         }
     }
-
-    /// <summary>Mirrors <c>Api.CatalogController.ResolvePersonaAvatarFile</c> exactly (SPEC F128.2,
-    /// PLAN T292) — a persona entry's <see cref="CatalogEntryContent.Assets"/> is already
-    /// index-validated to hold AT MOST one element for this kind
-    /// (<see cref="CatalogIndexValidator.TryValidatePersonaAvatarAsset"/>), so a single lookup is the
-    /// whole job; kept as its own small copy rather than a shared reference across the Api/Catalog
-    /// boundary for the same reason as this class's own TokenLength — the two call sites' own shape
-    /// is what has to match, not a shared symbol.</summary>
-    static string? ResolvePersonaAvatarFile(IReadOnlyList<CatalogAssetRef> assets) =>
-        assets.Count == 1 ? Path.GetFileName(assets[0].Path) : null;
 
     /// <summary>128-bit cryptographically random hex, freshly minted for every install — mirrors
     /// <c>Api.PersonaAvatarController.GenerateToken</c>'s own idiom (see this class's own TokenLength
