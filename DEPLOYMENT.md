@@ -193,6 +193,19 @@ docker compose -f compose.yaml -f compose.pinned.yaml -f compose.local.yaml -f c
 
 ---
 
+## 🗓️ Painting the schedule
+
+The Schedule page is a paint tool. The grid is one week in half-hour cells; each day is a column.
+
+- 🖌️ **Pick a brush, then paint.** Each DJ is a brush, plus **Music only** (no DJ talks) and **Clear** (empties a cell). Click a cell or drag across several. Painting over a block replaces it.
+- 🔍 **Put the brush down to inspect.** Click the selected brush again so none is picked. Now clicking a block opens its details: genres, energy range and show. Blank fields use the station default.
+- 📋 **Copy a day.** Pick a day, tick the days to copy it onto, click **Copy**. It replaces those days, so it asks first when they already have blocks.
+- 💾 **Save.** Painting, details and copies change only your edit. Nothing reaches the air until you click **Save schedule**. If another tab saved first, reload; your unsaved painting stays until you do.
+- ⬜ **Empty cells are music.** A cell with no block plays music with the station default genres and energy.
+- 📅 **Specials beat the grid.** A special (below the grid) covers one calendar date and wins over the weekly block for that time.
+
+---
+
 ## 🎙️ Voices and packs
 
 Kokoro's voice files live in the named `voices` volume, not in the image. On the first `up`, `voice-seed` copies Kokoro's stock voices in, so a new install can speak with no extra step. It only ever adds files it doesn't find, so a newer Kokoro image never overwrites or removes anything, including a voice pack you installed. The api does not wait for the seed, and a failed seed can't stop the api starting.
