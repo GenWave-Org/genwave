@@ -170,6 +170,17 @@ static class LlmPromptBuilder
     }
 
     /// <summary>
+    /// gh-#273: the part of a DJ's system prompt that every break shares, for the admin's read-only view: the opening, the house
+    /// rules and the persona's soul. Quirks, recent lines, the never-mention list, the name line and the clock line change per
+    /// break and are left out; the Booth log shows each real prompt. Rules mode's persona section is exactly this soul, and
+    /// legacy mode's starts with it, so the text holds in both. Public through <see cref="DjPromptView"/>.
+    /// </summary>
+    public static string BuildStandingSystemPrompt(Persona? persona, PersonaCard? card, int maxCopyChars, SoundTagOffer? soundTags) =>
+        BuildSystemPrompt(
+            BuildShapedPersonaSection(persona, card), maxCopyChars, stationLocalNow: null, soundTags,
+            forThisBreak: null, personaExists: HasPersonaSection(persona, card));
+
+    /// <summary>
     /// SPEC F138.5 (STORY-350, PLAN T331) — the anti-fabrication clock guard line every patter
     /// prompt now carries verbatim (weekday/daypart substituted): "It is {weekday} {daypart}. Never
     /// name another day or time of day." Comma-free (the gh-#303 style lesson — prompt text is style

@@ -26,6 +26,7 @@ import { PersonaFaceEditor } from "./PersonaFaceEditor";
 import { PersonaImportPanel } from "./PersonaImportPanel";
 import { PersonaPreview } from "./PersonaPreview";
 import { PersonaMemorySection } from "./PersonaMemorySection";
+import { PersonaPromptSection } from "./PersonaPromptSection";
 import { PersonaTasteSection } from "./PersonaTasteSection";
 import { usePersonaVoiceWarning } from "./use-persona-voice-warning";
 import type { PersonaDto } from "./types";
@@ -258,6 +259,7 @@ export function PersonasClient({
   const [isFiring, setIsFiring] = useState(false);
   const [expandedTasteIds, setExpandedTasteIds] = useState<ReadonlySet<number>>(new Set());
   const [expandedMemoryIds, setExpandedMemoryIds] = useState<ReadonlySet<number>>(new Set());
+  const [expandedPromptIds, setExpandedPromptIds] = useState<ReadonlySet<number>>(new Set());
 
   // Worn faces (SPEC F128.5/.6/.9, STORY-333, PLAN T296) — a per-persona cache-bust counter
   // (`PersonaFace`'s own remarks: 0 means "no write yet this session", so the first render never
@@ -319,6 +321,16 @@ export function PersonasClient({
     } catch {
       // stale list until the next action — not a lost write.
     }
+  }
+
+  /** Toggles the Prompt disclosure for one persona row (gh-#273) — same shape as the Taste toggle. */
+  function togglePrompt(id: number): void {
+    setExpandedPromptIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   /** Toggles the Memory disclosure for one persona row (SPEC F218.25) — same shape as the Taste toggle. */
@@ -460,6 +472,7 @@ export function PersonasClient({
     const isOnAir = onAirPersonaName !== null && persona.name === onAirPersonaName;
     const isTasteExpanded = expandedTasteIds.has(persona.id);
     const isMemoryExpanded = expandedMemoryIds.has(persona.id);
+    const isPromptExpanded = expandedPromptIds.has(persona.id);
     return (
       <Fragment key={persona.id}>
         <tr className="border-b border-line last:border-b-0">
@@ -527,6 +540,15 @@ export function PersonasClient({
                 >
                   {isMemoryExpanded ? "Hide memory" : "Memory"}
                 </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  aria-expanded={isPromptExpanded}
+                  aria-label={`${isPromptExpanded ? "Hide" : "Show"} prompt for ${persona.name}`}
+                  onClick={() => togglePrompt(persona.id)}
+                >
+                  {isPromptExpanded ? "Hide prompt" : "Prompt"}
+                </Button>
               </div>
               <PersonaPreview target={{ kind: "saved", personaId: persona.id, voice: persona.voice }} />
             </div>
@@ -552,6 +574,15 @@ export function PersonasClient({
                   lifeExtractionOff={lifeExtractionOff}
                   onChanged={() => setLoreCountsKey((n) => n + 1)}
                 />
+              </div>
+            </td>
+          </tr>
+        )}
+        {isPromptExpanded && (
+          <tr className="border-b border-line last:border-b-0">
+            <td colSpan={4} className="py-3">
+              <div className="rounded-[6px] border border-line bg-surface-2 p-3">
+                <PersonaPromptSection personaId={persona.id} personaName={persona.name} />
               </div>
             </td>
           </tr>
