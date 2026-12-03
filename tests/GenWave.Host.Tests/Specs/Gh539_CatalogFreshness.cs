@@ -82,19 +82,23 @@ public static class FeatureCatalogFreshness
         [Fact]
         public async Task EachEntryCarriesItsFreshness()
         {
+            // The clock is real "now": the login cookie's expiry is stamped from this clock, but HttpClient's cookie
+            // jar checks it against the wall clock, so a fixed past date silently logs the client out (time bomb).
+            var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            string Day(int daysAgo) => today.AddDays(-daysAgo).ToString("yyyy-MM-dd");
             var index = $$"""
-                { "generatedAt": "2026-12-01", "entries": [
-                  { "slug": "fresh-dj", "audience": "everyone", "added": "2026-12-01",
+                { "generatedAt": "{{Day(0)}}", "entries": [
+                  { "slug": "fresh-dj", "audience": "everyone", "added": "{{Day(1)}}",
                     "card": { "path": "entries/personas/fresh-dj/fresh-dj.persona.json", "sha256": "{{Sha}}" },
                     "meta": { "path": "entries/personas/fresh-dj/fresh-dj.meta.json", "sha256": "{{Sha}}" } },
-                  { "slug": "tuned-dj", "audience": "everyone", "added": "2026-08-01", "updated": "2026-11-29",
+                  { "slug": "tuned-dj", "audience": "everyone", "added": "{{Day(120)}}", "updated": "{{Day(3)}}",
                     "card": { "path": "entries/personas/tuned-dj/tuned-dj.persona.json", "sha256": "{{Sha}}" },
                     "meta": { "path": "entries/personas/tuned-dj/tuned-dj.meta.json", "sha256": "{{Sha}}" } },
-                  { "slug": "old-dj", "audience": "everyone", "added": "2026-08-01",
+                  { "slug": "old-dj", "audience": "everyone", "added": "{{Day(120)}}",
                     "card": { "path": "entries/personas/old-dj/old-dj.persona.json", "sha256": "{{Sha}}" },
                     "meta": { "path": "entries/personas/old-dj/old-dj.meta.json", "sha256": "{{Sha}}" } } ] }
                 """;
-            var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
             await using var factory = new FreshnessWebFactory(index, clock);
             var client = await FreshnessWebFactory.LoggedInClientAsync(factory);
 
