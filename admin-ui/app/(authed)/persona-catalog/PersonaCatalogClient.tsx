@@ -14,6 +14,7 @@ import { formatDateStamp } from "@/lib/format-clock";
 import { readErrorMessage } from "@/lib/problem-details";
 import { useRestoreFocus } from "@/lib/use-restore-focus";
 import { cn } from "@/lib/utils";
+import { DjColorSwatch } from "../_components/DjColorSwatch";
 import { PersonaCardReviewModal, type PersonaCardReviewImportResult } from "../_components/PersonaCardReviewModal";
 import { AdPackDetailPanel } from "./AdPackDetailPanel";
 import { AdPackInstallModal, type AdPackInstallResult } from "./AdPackInstallModal";
@@ -1128,7 +1129,10 @@ function ShelfCard({
         )}
       >
         <div className="flex w-full items-center justify-between gap-2">
-          <span className="font-display text-[1.05rem] text-ink">{prettifySlug(entry.slug)}</span>
+          <span className="flex items-center gap-2 font-display text-[1.05rem] text-ink">
+            <DjColorSwatch color={entry.color} decorative testId={`shelf-colour-${entry.slug}`} />
+            {prettifySlug(entry.slug)}
+          </span>
           <div className="flex items-center gap-2">
             {hired && <Chip>Hired</Chip>}
             <FreshnessBadge freshness={entry.freshness} />

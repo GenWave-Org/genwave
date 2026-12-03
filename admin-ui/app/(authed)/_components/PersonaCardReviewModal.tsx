@@ -17,6 +17,8 @@ import {
   type PersonaCardReviewCorrection,
   type PersonaCardReviewTasteRule,
 } from "./persona-card-review";
+import { DjColorSwatch } from "./DjColorSwatch";
+import { DJ_COLOR_LABELS, isDjColorToken } from "./dj-color";
 import { PersonaCardReviewFace } from "./PersonaCardReviewFace";
 
 export interface PersonaCardReviewImportResult {
@@ -210,6 +212,13 @@ function ReviewBody({
       <div>
         <h3 className={SECTION_LABEL_CLASSES}>Energy disposition</h3>
         <p className={SECTION_BODY_CLASSES}>{review.energyDisposition}</p>
+      </div>
+      <div>
+        <h3 className={SECTION_LABEL_CLASSES}>Colour</h3>
+        <p className={`${SECTION_BODY_CLASSES} flex items-center gap-2`}>
+          {review.color !== null && <DjColorSwatch color={review.color} />}
+          {review.color === null ? "Automatic" : isDjColorToken(review.color) ? DJ_COLOR_LABELS[review.color] : review.color}
+        </p>
       </div>
       <Section label="Corrections" items={review.corrections} renderItem={renderCorrection} />
       <Section label="Lore" items={review.lore} renderItem={(item) => item} />

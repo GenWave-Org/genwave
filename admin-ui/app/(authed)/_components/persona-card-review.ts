@@ -54,6 +54,8 @@ export interface PersonaCardReview {
   energyDisposition: number;
   corrections: PersonaCardReviewCorrection[];
   lore: string[];
+  /** The card's optional DJ colour token (gh-#261), verbatim; `null` when the card names none (Automatic). */
+  color: string | null;
   taste: PersonaCardReviewTasteRule[];
   /** Every top-level card key this projection above does NOT already read and display, keyed to
    * its raw (still-`unknown`) value (review finding #6) — closes the gap between "what this
@@ -101,6 +103,7 @@ interface RawPersonaCard {
   energyDisposition?: unknown;
   corrections?: unknown;
   lore?: unknown;
+  color?: unknown;
   taste?: unknown;
 }
 
@@ -189,6 +192,7 @@ const CONSUMED_CARD_KEYS = new Set([
   "energyDisposition",
   "corrections",
   "lore",
+  "color",
   "taste",
 ]);
 
@@ -238,6 +242,7 @@ export function parsePersonaCardReview(json: string): PersonaCardReview | null {
     energyDisposition: asFiniteNumber(card.energyDisposition),
     corrections: parseCorrections(card.corrections),
     lore: asStringArray(card.lore),
+    color: asNullableString(card.color),
     taste: parseTasteRules(card.taste),
     otherFields: extractOtherFields(raw),
   };

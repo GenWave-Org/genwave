@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using GenWave.Core.Domain;
 using GenWave.Host.Theming;
 
 /// <summary>
@@ -516,7 +517,8 @@ internal static partial class CatalogIndexValidator
         var family = kind == CatalogEntryKind.Font ? TryParseFamily(raw.Family) : null;
 
         summary = new CatalogEntrySummary(slug, kind, audience, raw.BestFor ?? [], manifest, meta, TryParsePreview(raw.Preview), assets, family,
-            TryParseDate(raw.Added), TryParseDate(raw.Updated));
+            TryParseDate(raw.Added), TryParseDate(raw.Updated),
+            kind == CatalogEntryKind.Persona ? TryParseColor(raw.Color) : null);
         return EntryValidationOutcome.Valid;
     }
 
@@ -564,6 +566,16 @@ internal static partial class CatalogIndexValidator
             && element.GetString() is { Length: > 0 and <= MaxFamilyLength } family
             && FamilyPattern().IsMatch(family)
             ? family
+            : null;
+
+    /// <summary>
+    /// The optional persona <c>color</c> token (gh-#261) — decorative like <see cref="TryParseFamily"/>: a string that is
+    /// not <see cref="DjColors.IsWellFormed"/> (absent, wrong-typed, bad shape) degrades to <see langword="null"/>, never
+    /// rejects the entry or the index. An unknown but well-formed token is kept; the shelf shows the slug default for it.
+    /// </summary>
+    static string? TryParseColor(JsonElement? raw) =>
+        raw is { ValueKind: JsonValueKind.String } element && element.GetString() is { } token && DjColors.IsWellFormed(token)
+            ? token
             : null;
 
     /// <summary>
@@ -1159,6 +1171,9 @@ internal static partial class CatalogIndexValidator
 
         /// <summary>The optional entry dates (gh-#539) — raw for the same never-fail reason as <see cref="Family"/>; see <see cref="TryParseDate"/>.</summary>
         public JsonElement? Added { get; init; }
+
+        /// <summary>The optional persona DJ colour token (gh-#261) — raw for the same never-fail reason as <see cref="Family"/>; see <see cref="TryParseColor"/>.</summary>
+        public JsonElement? Color { get; init; }
 
         /// <inheritdoc cref="Added"/>
         public JsonElement? Updated { get; init; }

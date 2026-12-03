@@ -61,6 +61,8 @@ export interface ScheduleCellErrorDto {
 export interface RosterPersonaDto {
   id: number;
   name: string;
+  /** The colour token the host resolved for this DJ (gh-#261). Optional so older fixtures still type. */
+  displayColor?: string;
 }
 
 /** The grid side panel's show-picker option (SPEC F119.2, F119.3; STORY-313, PLAN T245) — the

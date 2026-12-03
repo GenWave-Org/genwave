@@ -16,6 +16,8 @@ import {
 import { useVoiceEngines } from "@/lib/use-voice-engines";
 import { useVoiceList } from "@/lib/use-voice-list";
 import { VoiceControl } from "../safe-content/VoiceControl";
+import { AUTOMATIC_COLOR, colorRequestFields, DjColorPicker } from "../_components/DjColorPicker";
+import { DjColorSwatch } from "../_components/DjColorSwatch";
 import { BulkApplySuggestedModal } from "./BulkApplySuggestedModal";
 import { DraftThinLoreButton } from "./DraftThinLoreButton";
 import { FireModal } from "./FireModal";
@@ -64,6 +66,10 @@ interface PersonaRequestBody {
   /** Voice per engine, only sent while the per-engine pickers are showing (SPEC F219.10). */
   voices?: Record<string, string>;
   soul?: string;
+  /** A chosen palette token (gh-#261); absent = unchanged. */
+  color?: string;
+  /** `["color"]` when Automatic replaced a stored colour; absent = nothing to clear. */
+  clear?: string[];
 }
 
 /** `edit` carries the card facts frozen at `startEdit` time (gh-#256): whether this persona's
@@ -86,9 +92,23 @@ interface FormValues {
   ownEngine: string;
   /** The card's soul text, verbatim (gh-#256) — only the card-narrative edit form binds it. */
   soul: string;
+  /** The picked DJ colour token; "" is Automatic (gh-#261). */
+  color: string;
+  /** The colour stored when the edit began, so an untouched picker sends nothing. "" when none. */
+  storedColor: string;
 }
 
-const EMPTY_FORM: FormValues = { name: "", backstory: "", style: "", voice: "", voices: {}, ownEngine: KOKORO_ENGINE, soul: "" };
+const EMPTY_FORM: FormValues = {
+  name: "",
+  backstory: "",
+  style: "",
+  voice: "",
+  voices: {},
+  ownEngine: KOKORO_ENGINE,
+  soul: "",
+  color: AUTOMATIC_COLOR,
+  storedColor: AUTOMATIC_COLOR,
+};
 
 const STYLE_SUMMARY_MAX = 60;
 
@@ -183,6 +203,7 @@ function requestBodyFrom(form: FormValues, cardNarrative: boolean, engineNames: 
     body.voices = Object.fromEntries(engineNames.map((name) => [name, form.voices[name] ?? ""]));
   }
   if (cardNarrative) body.soul = form.soul;
+  Object.assign(body, colorRequestFields(form.color, form.storedColor));
   return body;
 }
 
@@ -374,6 +395,8 @@ export function PersonasClient({
       voices: personaVoiceMap(persona.voice, persona.voiceEngine ?? KOKORO_ENGINE, persona.voices),
       ownEngine: persona.voiceEngine ?? KOKORO_ENGINE,
       soul: persona.soul,
+      color: persona.color ?? AUTOMATIC_COLOR,
+      storedColor: persona.color ?? AUTOMATIC_COLOR,
     });
   }
 
@@ -478,6 +501,7 @@ export function PersonasClient({
         <tr className="border-b border-line last:border-b-0">
           <td className="py-2 pr-3 text-ink">
             <span className="inline-flex items-center gap-2 align-middle">
+              <DjColorSwatch color={persona.displayColor} testId={`persona-colour-${persona.name}`} />
               <PersonaFace
                 personaId={persona.id}
                 personaName={persona.name}
@@ -763,6 +787,13 @@ export function PersonasClient({
               )}
             </div>
           )}
+
+          <DjColorPicker
+            idPrefix="persona-colour"
+            value={form.color}
+            onChange={(color) => setForm((prev) => ({ ...prev, color }))}
+            disabled={isSaving}
+          />
 
           {voiceWarning !== null && (
             <p role="alert" className="text-[0.82rem] text-danger">

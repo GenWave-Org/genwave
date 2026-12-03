@@ -32,4 +32,8 @@ export interface PersonaDto {
   quirks: string[];
   /** Card lore (gh-#256) — read-only in the editor; authored by the card, not this form. */
   lore: string[];
+  /** The stored DJ colour token (gh-#261); `null` or absent = Automatic. */
+  color?: string | null;
+  /** The colour the schedule and roster show: the stored one, else the station's pick. */
+  displayColor?: string;
 }

@@ -21,8 +21,8 @@ export type DjColorToken =
 export const DEFAULT_DJ_COLOR_TOKEN: DjColorToken = "blue";
 
 // Written out as literal strings, NOT built by template-literal interpolation — Tailwind's content
-// scanner only generates CSS for class names that appear whole in source text. See the comment on
-// PERSONA_SWATCH_CLASSES in schedule/schedule-grid-model.ts. `text-dj-ink` rides along so a
+// scanner only generates CSS for class names that appear whole in source text (an interpolated
+// `bg-dj-${token}` silently produces no CSS). `text-dj-ink` rides along so a
 // swatch's label always uses the fixed per-mode DJ ink, never the theme's --ink.
 export const DJ_COLOR_TOKENS: Readonly<Record<DjColorToken, string>> = {
   red: "bg-dj-red text-dj-ink",

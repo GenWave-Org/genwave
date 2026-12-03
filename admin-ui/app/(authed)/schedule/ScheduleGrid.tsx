@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { djColorClassName } from "../_components/dj-color";
 import { MUSIC_HATCH_STYLE } from "./SchedulePalette";
 import {
   cellErrorMatchesRun,
@@ -12,7 +13,6 @@ import {
   formatHalfHourLabel,
   formatRunTimeRange,
   HALF_HOURS_PER_DAY,
-  personaSwatchClassName,
   type CellValue,
   type ScheduleRun,
 } from "./schedule-grid-model";
@@ -27,6 +27,8 @@ export interface ScheduleGridProps {
   cells: readonly (readonly CellValue[])[];
   runs: readonly ScheduleRun[];
   personaNames: ReadonlyMap<number, string>;
+  /** Persona id → resolved colour token (`displayColor`); a missing id paints the default colour. */
+  personaColors: ReadonlyMap<number, string>;
   hasBrushSelected: boolean;
   cellErrors: readonly ScheduleCellErrorDto[];
   nowMarker: NowMarker | null;
@@ -170,6 +172,7 @@ export function ScheduleGrid({
   cells,
   runs,
   personaNames,
+  personaColors,
   hasBrushSelected,
   cellErrors,
   nowMarker,
@@ -344,7 +347,7 @@ export function ScheduleGrid({
                 ? "bg-surface hover:bg-surface-2"
                 : value === "music"
                   ? "text-ink"
-                  : `${personaSwatchClassName(value)} text-ink`;
+                  : djColorClassName(personaColors.get(value));
 
             return (
               <button

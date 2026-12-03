@@ -60,6 +60,8 @@ export interface CatalogShelfEntryDto {
   preview: CatalogThemePreview | null;
   fontFamily: string | null;
   fontByteTotal: number | null;
+  /** The DJ colour token for a persona entry (gh-#261): the index's own, else the station's pick for its slug. Optional so an older host renders the default. */
+  color?: string | null;
   /** The shelf card's badge (gh-#539), decided on the host: `"new"` for a week after the entry was
    * added, `"updated"` for a week after it last changed, otherwise `null`. Optional so an older host
    * that never sends it renders no badge. */

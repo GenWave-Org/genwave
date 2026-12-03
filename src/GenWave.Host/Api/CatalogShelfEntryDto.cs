@@ -54,6 +54,11 @@ namespace GenWave.Host.Api;
 /// <c>"new"</c>, <c>"updated"</c>, or <see langword="null"/> — the shelf card's badge (gh-#539),
 /// see <see cref="Catalog.CatalogFreshness"/>.
 /// </param>
+/// <param name="Color">
+/// A persona entry's DJ colour token (gh-#261): the index's own when it names one of the palette's tokens, else
+/// <see cref="GenWave.Core.Domain.DjColors.DefaultFor"/> for the slug. <see langword="null"/> for every other kind.
+/// </param>
 public sealed record CatalogShelfEntryDto(
     string Slug, string Kind, string Audience, IReadOnlyList<string> BestFor, CatalogShelfPreviewDto? Preview,
-    long? FontByteTotal, string? FontFamily, string? Freshness);
+    long? FontByteTotal, string? FontFamily, string? Freshness,
+    string? Color = null);
