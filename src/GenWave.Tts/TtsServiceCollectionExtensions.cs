@@ -203,11 +203,14 @@ public static class TtsServiceCollectionExtensions
             .Bind(configuration.GetSection(TtsCorrectionsOptions.Section));
         services.AddSingleton<SpeechCorrectionProvider>();
 
-        // Card-corrections half of the F71.7 merge seam (STORY-193): a bounded-TTL cache over the
-        // active persona's card, resolved through the Host-provided IActivePersonaAccessor (the
-        // same seam LlmCopyWriter reads for prompt assembly) — see its own remarks for exactly why
-        // a TTL, not an OnChange subscription, is the honest mechanism at this layer.
-        services.AddSingleton<ActivePersonaCorrectionsCache>();
+        // The active persona's card (gh-#482): a bounded-TTL cache over the Host-provided IActivePersonaAccessor (the
+        // same seam LlmCopyWriter reads for prompt assembly) — see its own remarks for why a TTL, not an OnChange
+        // subscription, is the honest mechanism at this layer. Then the card-corrections half of the F71.7 merge.
+        // gh-#482: ONE card read per staleness window feeds all three card views (corrections, pronunciations, pace).
+        // Factory registrations, because each view also has a standalone (accessor, clock) constructor that DI would
+        // otherwise prefer, giving each view a private card cache again.
+        services.AddSingleton<ActivePersonaCardCache>();
+        services.AddSingleton(sp => new ActivePersonaCorrectionsCache(sp.GetRequiredService<ActivePersonaCardCache>()));
 
         // Station pronunciation rules (SPEC F97.3, STORY-253) — a raw JSON leaf, mirroring
         // Tts:Corrections above exactly: malformed JSON degrades to no rules with a WARN
@@ -217,14 +220,13 @@ public static class TtsServiceCollectionExtensions
             .Bind(configuration.GetSection(TtsPronunciationsOptions.Section));
         services.AddSingleton<PronunciationRuleProvider>();
 
-        // Card-pronunciations half of the F97.3/F97.4 merge seam — the pronunciation-rule sibling
-        // of ActivePersonaCorrectionsCache just above, same TTL mechanism, same accessor seam.
-        services.AddSingleton<ActivePersonaPronunciationRulesCache>();
+        // Card-pronunciations half of the F97.3/F97.4 merge seam — a view over the same card cache.
+        services.AddSingleton(sp => new ActivePersonaPronunciationRulesCache(sp.GetRequiredService<ActivePersonaCardCache>()));
 
-        // Card speaking-pace seam (SPEC F98.1-F98.3, STORY-255, PLAN T140) — the third sibling in
-        // this trio, same TTL mechanism, same accessor seam; validates VoiceSpec.Pace at refresh
-        // time (TtsPace.Clamp, WarnOnce-latched) rather than at the engine.
-        services.AddSingleton<ActivePersonaPaceCache>();
+        // Card speaking-pace seam (SPEC F98.1-F98.3, STORY-255, PLAN T140) — the third view over the same card
+        // cache; validates VoiceSpec.Pace when it projects (TtsPace.Clamp, WarnOnce-latched), never at the engine.
+        services.AddSingleton(sp => new ActivePersonaPaceCache(
+            sp.GetRequiredService<ActivePersonaCardCache>(), sp.GetRequiredService<ILogger<ActivePersonaPaceCache>>()));
 
         // Speaker-snapshot seam (SPEC F189.2, gh-#772, PLAN T525) — reads a persona's card ONCE
         // into one SpeakerSnapshot rather than the ambient ActivePersona*Cache trio re-read at
