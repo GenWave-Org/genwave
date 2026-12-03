@@ -98,8 +98,10 @@ export default async function SchedulePage(): Promise<ReactNode> {
   return (
     <main>
       <h1 className="font-display text-[1.35rem] font-semibold text-ink">Schedule</h1>
-      <p className="mt-1 text-[0.85rem] text-mute">
-        Select a DJ from the roster, then drag across the grid to paint their slots.
+      <p className="mt-1 max-w-[70ch] text-[0.85rem] text-mute">
+        It works like a paint tool. Pick a brush (a DJ, Music only, or Clear), then click or drag across the grid.
+        Click the brush again to put it down, then click a block to set its genres, energy or show. Nothing changes
+        on air until you click Save schedule.
       </p>
       <div className="mt-4">
         <ScheduleEditor initialWeek={week} personas={personas} shows={shows} />
