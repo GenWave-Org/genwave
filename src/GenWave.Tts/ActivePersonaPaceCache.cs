@@ -2,107 +2,70 @@ namespace GenWave.Tts;
 
 using Microsoft.Extensions.Logging;
 using GenWave.Core.Abstractions;
+using GenWave.Core.Domain;
 using GenWave.Core.Logging;
 
 /// <summary>
-/// Bridges the active persona's card speaking pace (<c>VoiceSpec.Pace</c>, SPEC F98.1-F98.3) into
-/// the render path with the same bounded-TTL poll <see cref="ActivePersonaCorrectionsCache"/> and
-/// <see cref="ActivePersonaPronunciationRulesCache"/> already use for their own card-derived facts
-/// — see either class's own remarks for the full "why a TTL, not a subscription" rationale, not
-/// restated here.
-///
-/// Unlike its two siblings, <see cref="Current"/> is not a resolved rule set with its own content
-/// fingerprint — a single speaking-rate multiplier already IS the term <see cref="TtsSegmentSource"/>
-/// needs for its cache key, the same way it already folds in <c>TtsRenderContext.Voice</c> directly
-/// rather than a fingerprint of it. Validation (SPEC F98.2, PLAN T140) happens HERE, at refresh
-/// time, via <see cref="TtsPace.Clamp"/> — never at the engine adapter — so every reader of
-/// <see cref="Current"/> always sees a value that is already safe to serialize and safe to send to
-/// Kokoro.
+/// The active persona's speaking pace (<c>VoiceSpec.Pace</c>, SPEC F98.1-F98.3): a projection of
+/// <see cref="ActivePersonaCardCache"/> (gh-#482). A single multiplier is already the render-key term, so there is no
+/// separate fingerprint. Validation happens here via <see cref="TtsPace.Clamp"/>, never at the engine, so every reader
+/// of <see cref="Current"/> gets a value safe to send to the engine.
 ///
 /// <para>
-/// <b>The degenerate-value WARN is LATCHED, not per-poll</b> (review finding): <see cref="TtsPace"/>
-/// only classifies — logging lives here because ONLY this class knows whether a bad value is a
-/// STANDING one. Without a latch, a card that never gets corrected would log the same WARN on
-/// every single <see cref="StalenessBound"/> refresh forever. <see cref="lastWarnedDegenerateRawPace"/>
-/// mirrors <c>OnAirPersonaAccessor.WarnOnce</c>'s own dedup idiom: keyed on the raw value rather
-/// than a persona id (a <see cref="GenWave.Core.Domain.PersonaCard"/> carries no id of its own to
-/// key on), cleared the moment a refresh resolves clean so a LATER, genuinely new relapse still
-/// gets its own WARN — the same "clear on success" shape
-/// <c>OnAirPersonaAccessor.scheduleFaultWarned</c> already uses for its own outage latch.
+/// <b>The degenerate-value WARN is latched</b>: one line per standing bad value, not one per card read, cleared when
+/// a read comes back clean so a later relapse warns again. Keyed on the raw value (a card carries no id).
 /// </para>
 /// </summary>
-public sealed class ActivePersonaPaceCache(
-    IActivePersonaAccessor personaAccessor, TimeProvider timeProvider, ILogger<ActivePersonaPaceCache> logger)
+public sealed class ActivePersonaPaceCache
 {
-    /// <summary>Same bound as <see cref="ActivePersonaCorrectionsCache.StalenessBound"/> — all
-    /// three card-derived caches read the same card on the same cadence, just project out a
-    /// different field.</summary>
-    public static readonly TimeSpan StalenessBound = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan StalenessBound = ActivePersonaCardCache.StalenessBound;
 
-    readonly SemaphoreSlim refreshGate = new(1, 1);
+    readonly ILogger<ActivePersonaPaceCache> logger;
+    readonly CardProjection<double> projection;
+    readonly Lock warnLatch = new();
 
-    DateTimeOffset lastRefreshedAt = DateTimeOffset.MinValue;
-
-    // WarnOnce latch (review finding) — mutated only inside refreshGate, exactly like
-    // lastRefreshedAt above, so a plain field (no Interlocked/volatile) is safe: RefreshIfStaleAsync
-    // is this cache's only writer and always holds the gate while touching it.
+    // Guarded by warnLatch: two readers can project the same new card at once.
     double? lastWarnedDegenerateRawPace;
 
-    // A single double wrapped in a record so the field can still be swapped atomically via one
-    // volatile reference assignment (mirrors the Snapshot discipline ActivePersonaCorrectionsCache
-    // and ActivePersonaPronunciationRulesCache already use) — `volatile` cannot apply to `double`
-    // itself (CS0677).
-    volatile Snapshot snapshot = new(TtsPace.EngineDefault);
+    /// <summary>The DI shape: one view over the station's shared card cache.</summary>
+    public ActivePersonaPaceCache(ActivePersonaCardCache card, ILogger<ActivePersonaPaceCache> logger)
+    {
+        this.logger = logger;
+        projection = new(card, Project);
+    }
 
-    /// <summary>The most recently cached, already-VALIDATED card pace — see the class remarks for
-    /// exactly how stale this is allowed to get. Resolves to <see cref="TtsPace.EngineDefault"/> for
-    /// "no active persona" or "an active card whose Pace failed validation" alike — <c>VoiceSpec.Pace</c>'s
-    /// own "engine default" sentinel either way.</summary>
-    public double Current => snapshot.Pace;
+    /// <summary>A standalone view with its own card cache (tests, single-purpose callers).</summary>
+    public ActivePersonaPaceCache(IActivePersonaAccessor personaAccessor, TimeProvider timeProvider, ILogger<ActivePersonaPaceCache> logger)
+        : this(new ActivePersonaCardCache(personaAccessor, timeProvider), logger) { }
 
-    /// <summary>
-    /// Re-reads the active persona's card through <see cref="IActivePersonaAccessor.ResolveCardAsync"/>
-    /// and refreshes <see cref="Current"/> when the cache has aged past <see cref="StalenessBound"/>;
-    /// a no-op otherwise. Never throws (mirrors the accessor's own never-throws contract): a
-    /// no-persona/no-card/no-Voice/store-fault result all resolve to <see cref="TtsPace.EngineDefault"/>
-    /// rather than propagating. <c>card.Voice</c> is declared non-nullable but a partial
-    /// <c>persona.definition</c> JSONB document can still deserialize it as <see langword="null"/>
-    /// (review finding) — <c>card?.Voice is { } voice</c> guards that without trusting the compiler's
-    /// nullability annotation over what Postgres can actually hand back.
-    /// </summary>
+    public double Current => projection.Value;
+
+    /// <summary>Refreshes the shared card, then validates the pace at once, so a bad card warns on refresh even before
+    /// anyone reads <see cref="Current"/>.</summary>
     public async Task RefreshIfStaleAsync(CancellationToken ct)
     {
-        await refreshGate.WaitAsync(ct);
-        try
+        await projection.Source.RefreshIfStaleAsync(ct);
+        _ = projection.Value;
+    }
+
+    double Project(PersonaCard? card)
+    {
+        var rawPace = card?.Voice is { } voice ? voice.Pace : TtsPace.EngineDefault;
+        lock (warnLatch)
         {
-            var now = timeProvider.GetUtcNow();
-            if (now - lastRefreshedAt < StalenessBound)
-                return;
-
-            var card = await personaAccessor.ResolveCardAsync(ct);
-            var rawPace = card?.Voice is { } voice ? voice.Pace : TtsPace.EngineDefault;
-
             if (TtsPace.IsDegenerate(rawPace))
                 WarnOnceForDegenerateValue(rawPace, card?.Name);
             else
-                lastWarnedDegenerateRawPace = null; // resolved clean — a later relapse warns again
-
-            snapshot = new Snapshot(TtsPace.Clamp(rawPace));
-            lastRefreshedAt = now;
+                lastWarnedDegenerateRawPace = null; // resolved clean: a later relapse warns again
         }
-        finally
-        {
-            refreshGate.Release();
-        }
+        return TtsPace.Clamp(rawPace);
     }
 
     void WarnOnceForDegenerateValue(double rawPace, string? personaName)
     {
-        // double.Equals, NOT ==: NaN == NaN is always false by IEEE 754 (unlike double.Equals,
-        // which treats two NaNs as equal) — the primary degenerate value this latch exists for
-        // would otherwise never dedupe against itself and re-WARN on every single poll.
+        // double.Equals, not ==: NaN == NaN is false, so == would never dedupe the main value this latch exists for.
         if (lastWarnedDegenerateRawPace is { } lastWarned && lastWarned.Equals(rawPace))
-            return; // same standing-bad value as last refresh — already warned, stay quiet
+            return;
 
         lastWarnedDegenerateRawPace = rawPace;
         var name = LogSanitize.Strip(personaName);
@@ -111,6 +74,4 @@ public sealed class ActivePersonaPaceCache(
             "default ({EngineDefault}) instead of failing this render (SPEC F98.2)",
             name.Length > 0 ? name : "(unnamed)", rawPace, TtsPace.EngineDefault);
     }
-
-    sealed record Snapshot(double Pace);
 }
