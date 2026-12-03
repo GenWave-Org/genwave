@@ -6,13 +6,14 @@ using GenWave.Host.Tests.Support;
 namespace GenWave.Host.Tests.Specs;
 
 // gh-#558: every outbound request logged 4 info lines (start/end × logical/client handler), about 97% of
-// the api's log. Request chatter stays at Warning for every named client; the station's own info lines stay.
+// the api's log. Request chatter stays at Warning, except one timed line per LLM / voice-engine call (Dean's ruling:
+// those times explain late or skipped DJ breaks); the station's own info lines stay.
 public static class FeatureQuietHttpClientLogs
 {
     public sealed class ScenarioTheShippedLogLevels
     {
         [Theory]
-        [InlineData("appsettings.json", "System.Net.Http.HttpClient.SpeechEngineClient.LogicalHandler")]
+        [InlineData("appsettings.json", "System.Net.Http.HttpClient.SpeechEngineClient.ClientHandler")]
         [InlineData("appsettings.json", "System.Net.Http.HttpClient.Default.ClientHandler")]
         [InlineData("appsettings.json", "System.Net.Http.HttpClient.IcecastListenerStatsSource.LogicalHandler")]
         [InlineData("appsettings.json", "System.Net.Http.HttpClient.Llm.ClientHandler")]
@@ -24,6 +25,16 @@ public static class FeatureQuietHttpClientLogs
             Assert.False(logger.IsEnabled(LogLevel.Information));
             Assert.True(logger.IsEnabled(LogLevel.Warning));
         }
+
+        // LogicalHandler's "End processing HTTP request after N ms" is the only per-call time for these.
+        [Theory]
+        [InlineData("appsettings.json", "System.Net.Http.HttpClient.Llm.LogicalHandler")]
+        [InlineData("appsettings.json", "System.Net.Http.HttpClient.SpeechEngineClient.LogicalHandler")]
+        [InlineData("appsettings.json", "System.Net.Http.HttpClient.PiperTtsSynthesizer.LogicalHandler")]
+        [InlineData("appsettings.json", "System.Net.Http.HttpClient.KokoroFallbackRenderer.LogicalHandler")]
+        [InlineData("appsettings.Development.json", "System.Net.Http.HttpClient.Llm.LogicalHandler")]
+        public void LlmAndVoiceCallsKeepTheirTiming(string overlay, string category) =>
+            Assert.True(LoggerFrom(overlay).CreateLogger(category).IsEnabled(LogLevel.Information));
 
         [Theory]
         [InlineData("GenWave.Tts.TtsSegmentSource")]
