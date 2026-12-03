@@ -52,19 +52,20 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
     public async Task<IReadOnlyList<Persona>> GetAllAsync(CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
-        var rows = await conn.QueryAsync<Persona>(new CommandDefinition(
+        var rows = await conn.QueryAsync<PersonaRow>(new CommandDefinition(
             $"{SelectColumns} order by name",
             cancellationToken: ct));
-        return rows.ToList();
+        return rows.Select(r => r.ToPersona()).ToList();
     }
 
     public async Task<Persona?> GetByIdAsync(long id, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
-        return await conn.QuerySingleOrDefaultAsync<Persona>(new CommandDefinition(
+        var row = await conn.QuerySingleOrDefaultAsync<PersonaRow>(new CommandDefinition(
             $"{SelectColumns} where id = @id",
             new { id },
             cancellationToken: ct));
+        return row?.ToPersona();
     }
 
     /// <summary>
@@ -89,7 +90,7 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
         try
         {
             await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
-            var persona = await conn.QuerySingleAsync<Persona>(new CommandDefinition(
+            var row = await conn.QuerySingleAsync<PersonaRow>(new CommandDefinition(
                 """
                 insert into station.persona (name, backstory, style, voice, slug, definition, enabled)
                 values (@Name, @Backstory, @Style, @Voice, @Slug, @Definition::jsonb, true)
@@ -98,7 +99,7 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
                 """,
                 new { draft.Name, draft.Backstory, draft.Style, draft.Voice, Slug = slug, Definition = definition },
                 cancellationToken: ct));
-            return new PersonaWriteResult.Created(persona);
+            return new PersonaWriteResult.Created(row.ToPersona());
         }
         catch (PostgresException ex) when (ex.SqlState == UniqueViolation)
         {
@@ -152,7 +153,7 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
                 : PersonaCardSerializer.Deserialize(existingJson);
             var definition = PersonaCardSerializer.Serialize(MergeCard(existing, draft));
 
-            var persona = await conn.QuerySingleOrDefaultAsync<Persona>(new CommandDefinition(
+            var row = await conn.QuerySingleOrDefaultAsync<PersonaRow>(new CommandDefinition(
                 """
                 update station.persona
                 set name = @Name, backstory = @Backstory, style = @Style, voice = @Voice,
@@ -164,11 +165,11 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
                 new { draft.Name, draft.Backstory, draft.Style, draft.Voice, Slug = slug, Definition = definition, Id = id },
                 transaction: tx,
                 cancellationToken: ct));
-            if (persona is null)
+            if (row is null)
                 return new PersonaWriteResult.NotFound();
 
             await tx.CommitAsync(ct);
-            return new PersonaWriteResult.Updated(persona);
+            return new PersonaWriteResult.Updated(row.ToPersona());
         }
         catch (PostgresException ex) when (ex.SqlState == UniqueViolation)
         {
