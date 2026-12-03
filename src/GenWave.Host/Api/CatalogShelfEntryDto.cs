@@ -50,6 +50,10 @@ namespace GenWave.Host.Api;
 /// <see cref="Catalog.CatalogFontManifestSerializer"/>'s own remarks for where that obligation is
 /// recorded.
 /// </param>
+/// <param name="Freshness">
+/// <c>"new"</c>, <c>"updated"</c>, or <see langword="null"/> — the shelf card's badge (gh-#539),
+/// see <see cref="Catalog.CatalogFreshness"/>.
+/// </param>
 public sealed record CatalogShelfEntryDto(
     string Slug, string Kind, string Audience, IReadOnlyList<string> BestFor, CatalogShelfPreviewDto? Preview,
-    long? FontByteTotal, string? FontFamily);
+    long? FontByteTotal, string? FontFamily, string? Freshness);

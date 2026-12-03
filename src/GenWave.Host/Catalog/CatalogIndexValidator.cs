@@ -2,6 +2,7 @@ namespace GenWave.Host.Catalog;
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -514,7 +515,8 @@ internal static partial class CatalogIndexValidator
         // never-fails posture this field alone gets.
         var family = kind == CatalogEntryKind.Font ? TryParseFamily(raw.Family) : null;
 
-        summary = new CatalogEntrySummary(slug, kind, audience, raw.BestFor ?? [], manifest, meta, TryParsePreview(raw.Preview), assets, family);
+        summary = new CatalogEntrySummary(slug, kind, audience, raw.BestFor ?? [], manifest, meta, TryParsePreview(raw.Preview), assets, family,
+            TryParseDate(raw.Added), TryParseDate(raw.Updated));
         return EntryValidationOutcome.Valid;
     }
 
@@ -562,6 +564,17 @@ internal static partial class CatalogIndexValidator
             && element.GetString() is { Length: > 0 and <= MaxFamilyLength } family
             && FamilyPattern().IsMatch(family)
             ? family
+            : null;
+
+    /// <summary>
+    /// The optional <c>added</c>/<c>updated</c> entry dates (gh-#539) — decorative like
+    /// <see cref="TryParseFamily"/>: anything but an exact <c>yyyy-MM-dd</c> string that is a real
+    /// calendar date degrades to <see langword="null"/>, never rejects the entry or the index.
+    /// </summary>
+    static DateOnly? TryParseDate(JsonElement? raw) =>
+        raw is { ValueKind: JsonValueKind.String } element
+            && DateOnly.TryParseExact(element.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date
             : null;
 
     /// <summary>
@@ -1134,6 +1147,12 @@ internal static partial class CatalogIndexValidator
         /// <see cref="TryParseFamily"/> for the decorative, never-fails posture this field alone gets.
         /// </summary>
         public JsonElement? Family { get; init; }
+
+        /// <summary>The optional entry dates (gh-#539) — raw for the same never-fail reason as <see cref="Family"/>; see <see cref="TryParseDate"/>.</summary>
+        public JsonElement? Added { get; init; }
+
+        /// <inheritdoc cref="Added"/>
+        public JsonElement? Updated { get; init; }
     }
 
     /// <summary>Ephemeral JSON projection of a raw index.json <c>manifest</c>/<c>card</c>/<c>meta</c> file pointer.</summary>

@@ -43,6 +43,10 @@ namespace GenWave.Host.Catalog;
 /// family name). Exists so <c>CatalogController</c>'s zero-fetch shelf listing can show a family
 /// without paying for the manifest fetch only the detail route makes — see that DTO's own remarks
 /// for why this is a SEPARATE field from the detail route's own manifest-sourced family.
+///
+/// <see cref="Added"/>/<see cref="Updated"/> (gh-#539) are the index's own optional entry dates,
+/// decorative like <see cref="Family"/>: absent or malformed degrades to <see langword="null"/>,
+/// never rejects the entry. They drive the shelf's New/Updated badge (<see cref="CatalogFreshness"/>).
 /// </summary>
 public sealed record CatalogEntrySummary(
     string Slug,
@@ -53,4 +57,6 @@ public sealed record CatalogEntrySummary(
     CatalogFileRef Meta,
     CatalogThemePreview? Preview,
     IReadOnlyList<CatalogAssetRef> Assets,
-    string? Family);
+    string? Family,
+    DateOnly? Added = null,
+    DateOnly? Updated = null);

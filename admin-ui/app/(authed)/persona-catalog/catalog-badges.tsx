@@ -26,6 +26,21 @@ export function MatureBadge(): ReactNode {
   );
 }
 
+/** The New/Updated shelf badge (gh-#539) — the host decides which (`CatalogFreshness`), so this
+ * only paints it. Same pill as `MatureBadge`, accent-coloured so it reads as good news. */
+export function FreshnessBadge({ freshness }: { freshness?: "new" | "updated" | null }): ReactNode {
+  if (freshness !== "new" && freshness !== "updated") return null;
+  const label = freshness === "new" ? "New" : "Updated";
+  return (
+    <span
+      aria-label={freshness === "new" ? "New this week" : "Updated this week"}
+      className="inline-flex w-fit shrink-0 items-center rounded-[999px] border border-accent px-2 py-0.5 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-accent"
+    >
+      {label}
+    </span>
+  );
+}
+
 /** A pack's license note (STORY-397, PLAN T418) — same bordered source-tag treatment as
  * `BestForChips`' own pill, one label, no list. BOTH kinds render this on their DETAIL panel only
  * (`VoicePackDetailPanel.tsx`/`JinglePackDetailPanel.tsx`, the only two call sites) — neither shelf

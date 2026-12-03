@@ -60,6 +60,10 @@ export interface CatalogShelfEntryDto {
   preview: CatalogThemePreview | null;
   fontFamily: string | null;
   fontByteTotal: number | null;
+  /** The shelf card's badge (gh-#539), decided on the host: `"new"` for a week after the entry was
+   * added, `"updated"` for a week after it last changed, otherwise `null`. Optional so an older host
+   * that never sends it renders no badge. */
+  freshness?: "new" | "updated" | null;
 }
 
 /** Wire shape of `GET /api/catalog/index` (SPEC F90.2, F90.4) — see Host's `CatalogIndexResponse`.
