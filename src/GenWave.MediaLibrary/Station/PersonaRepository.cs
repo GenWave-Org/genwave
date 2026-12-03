@@ -83,6 +83,7 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
         if (draft.Soul is not null)
             card = card with { Soul = draft.Soul };
         card = PersonaVoiceLockstep.Apply(card, draft);
+        card = ApplyColor(card, draft);
         var definition = PersonaCardSerializer.Serialize(card);
 
         try
@@ -182,7 +183,8 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
         if (existing is null)
         {
             var built = LegacyPersonaCardMapper.BuildCard(draft.Name, draft.Backstory, draft.Style, draft.Voice);
-            return PersonaVoiceLockstep.Apply(draft.Soul is null ? built : built with { Soul = draft.Soul }, draft);
+            return ApplyColor(
+                PersonaVoiceLockstep.Apply(draft.Soul is null ? built : built with { Soul = draft.Soul }, draft), draft);
         }
 
         var rebuiltSoul = LegacyPersonaCardMapper.BuildSoul(draft.Backstory, draft.Style);
@@ -190,8 +192,14 @@ sealed class PersonaRepository(Lazy<NpgsqlDataSource> dataSource) : IPersonaStor
 
         var edited = (existing with { Name = draft.Name, Soul = soul })
             .WithVoice(existing.Voice with { VoiceId = draft.Voice });
-        return PersonaVoiceLockstep.Apply(edited, draft);
+        return ApplyColor(PersonaVoiceLockstep.Apply(edited, draft), draft);
     }
+
+    // gh-#261: null = unchanged, ClearColor empties it (the house clear rule, gh-#670).
+    static PersonaCard ApplyColor(PersonaCard card, PersonaDraft draft) =>
+        draft.ClearColor ? card with { Color = null }
+        : draft.Color is { } color ? card with { Color = color }
+        : card;
 
     /// <summary>
     /// Query-then-delete (SPEC F91.9, PLAN T121; F120.1, gh-#462). Reads every

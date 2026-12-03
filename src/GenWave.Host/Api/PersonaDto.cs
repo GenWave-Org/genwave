@@ -40,9 +40,16 @@ namespace GenWave.Host.Api;
 /// <c>VoiceEngine</c> is the engine <c>Voice</c> belongs to (the card's own engine, the legacy empty name read as
 /// <c>kokoro</c>), so a client knows which entry of <c>Voices</c> follows <c>Voice</c> when it saves.
 /// </para>
+///
+/// <para>
+/// <c>Color</c> (gh-#261) is the stored palette token, <see langword="null"/> when the card picks none;
+/// <c>DisplayColor</c> is always set: the stored token when it is known, else this DJ's slot from
+/// <see cref="Core.Domain.DjColors.Resolve"/> over the whole roster.
+/// </para>
 /// </summary>
 public sealed record PersonaDto(
     long Id, string Name, string Backstory, string Style, string Voice, string Slug,
     string? ImportedFrom, DateTime? ImportedAt,
     string Soul, IReadOnlyList<string> Quirks, IReadOnlyList<string> Lore,
-    IReadOnlyDictionary<string, string> Voices, string VoiceEngine);
+    IReadOnlyDictionary<string, string> Voices, string VoiceEngine,
+    string? Color, string DisplayColor);

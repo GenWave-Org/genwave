@@ -43,6 +43,8 @@ namespace GenWave.Core.Domain;
 /// <see cref="Voices"/> (SPEC F219.7) is the per-engine voice map, additive the same way: nullable,
 /// omitted from JSON when null, schema stays major 1. <see cref="Voice"/> stays authoritative for older
 /// readers. Writers keep lockstep through <see cref="WithVoice"/>; imports are checked by PersonaCardVoicesValidator.
+///
+/// <see cref="Color"/> (gh-#261) is the DJ's palette token, additive the same way.
 /// </summary>
 public sealed record PersonaCard(
     int SchemaVersion,
@@ -86,6 +88,16 @@ public sealed record PersonaCard(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyOrder(101)]
     public IReadOnlyDictionary<string, string>? Voices { get; init; }
+
+    /// <summary>
+    /// gh-#261 — the DJ's colour as a palette token name (<c>"teal"</c>), never a hex; null when the card
+    /// picks none, and then omitted from JSON so an old card round-trips byte-identically. A well-formed
+    /// token this station does not know is kept verbatim and renders the default (<c>DjColors</c>).
+    /// Init-only body property for the same reason as <see cref="QuirkRules"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(102)]
+    public string? Color { get; init; }
 
     /// <summary>
     /// The voice per engine, always populated: <see cref="Voices"/> when present, else the one-entry map

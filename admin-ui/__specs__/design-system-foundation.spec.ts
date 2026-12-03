@@ -7,6 +7,7 @@ import { describe, it, expect } from "@jest/globals";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { AA_NORMAL_TEXT_MIN_CONTRAST, contrastRatio } from "./contrast-ratio";
+import { DJ_COLOR_LABELS, DJ_COLOR_ORDER, DJ_COLOR_TOKENS, djColorClassName } from "../app/(authed)/_components/dj-color";
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -282,6 +283,95 @@ describe("Feature: Design-system foundation", () => {
       }
 
       expect(offenders).toEqual([]);
+    });
+  });
+
+  // gh-#261: ten fixed DJ colours, each with its own --dj-ink per mode, in all three mode blocks.
+  describe("Scenario: the DJ colour palette is readable and clearly different in every mode", () => {
+    const DJ_TOKENS = ["red", "orange", "yellow", "green", "teal", "blue", "indigo", "purple", "pink", "brown"] as const;
+    const MODE_BLOCKS: ReadonlyArray<readonly [string, string]> = [
+      ["light (:root)", ":root {"],
+      ['dark (:root[data-theme="dark"])', ':root[data-theme="dark"] {'],
+      ["system dark (:root:not([data-theme]))", ":root:not([data-theme]) {"],
+    ];
+    // CIE76 delta-E between any two DJ colours of the same mode. Chosen at 15: the palette's closest
+    // pair is ~18 (light) / ~20 (dark), while the muted --sched-* family it replaces bottoms out at
+    // ~8.5 (light) / ~11 (dark), so a pastel family fails and this palette passes. Around 15 two
+    // swatches are still told apart at a glance side by side; below ~10 they read as the same hue.
+    const MIN_DJ_COLOR_DISTANCE = 15;
+
+    const lab = (hex: string): [number, number, number] => {
+      const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const f = (t: number): number => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+      const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+      const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+      const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+    };
+    const distance = (a: string, b: string): number => {
+      const [l1, a1, b1] = lab(a);
+      const [l2, a2, b2] = lab(b);
+      return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+    };
+
+    for (const [mode, selector] of MODE_BLOCKS) {
+      it(`every --dj-* colour passes 4.5:1 against --dj-ink in ${mode}`, () => {
+        const block = extractBlock(globalsCss, selector);
+        const ink = tokenValue(block, "--dj-ink");
+        for (const token of DJ_TOKENS) {
+          const ratio = contrastRatio(tokenValue(block, `--dj-${token}`), ink);
+          expect({ token, ok: ratio >= AA_NORMAL_TEXT_MIN_CONTRAST }).toEqual({ token, ok: true });
+        }
+      });
+
+      it(`no two --dj-* colours are closer than ${MIN_DJ_COLOR_DISTANCE} CIE76 in ${mode}`, () => {
+        const block = extractBlock(globalsCss, selector);
+        const tooClose: string[] = [];
+        for (let i = 0; i < DJ_TOKENS.length; i++) {
+          for (let j = i + 1; j < DJ_TOKENS.length; j++) {
+            const a = DJ_TOKENS[i] ?? "";
+            const b = DJ_TOKENS[j] ?? "";
+            const d = distance(tokenValue(block, `--dj-${a}`), tokenValue(block, `--dj-${b}`));
+            if (d < MIN_DJ_COLOR_DISTANCE) tooClose.push(`${a}/${b}: ${d.toFixed(1)}`);
+          }
+        }
+        expect(tooClose).toEqual([]);
+      });
+    }
+
+    it("the system-dark block mirrors the explicit dark block for every DJ colour and the ink", () => {
+      const dark = extractBlock(globalsCss, ':root[data-theme="dark"] {');
+      const systemDark = extractBlock(globalsCss, ":root:not([data-theme]) {");
+      for (const token of [...DJ_TOKENS, "ink"]) {
+        expect(tokenValue(systemDark, `--dj-${token}`)).toBe(tokenValue(dark, `--dj-${token}`));
+      }
+    });
+
+    it("maps every --dj-* token (and the ink) into Tailwind via @theme", () => {
+      for (const token of [...DJ_TOKENS, "ink"]) {
+        expect(globalsCss).toContain(`--color-dj-${token}: var(--dj-${token});`);
+      }
+    });
+
+    it("dj-color.ts covers exactly the ten tokens, with plain labels", () => {
+      expect(Object.keys(DJ_COLOR_TOKENS).sort()).toEqual([...DJ_TOKENS].sort());
+      expect(Object.keys(DJ_COLOR_LABELS).sort()).toEqual([...DJ_TOKENS].sort());
+      expect([...DJ_COLOR_ORDER].sort()).toEqual([...DJ_TOKENS].sort());
+      expect(DJ_COLOR_LABELS.teal).toBe("Teal");
+    });
+
+    it("writes every class name as a literal string and falls back for an unknown token", () => {
+      const src = readFileSync(path.join(ROOT, "app", "(authed)", "_components", "dj-color.ts"), "utf-8");
+      for (const token of DJ_TOKENS) {
+        expect(src).toContain(`"bg-dj-${token} text-dj-ink"`);
+        expect(DJ_COLOR_TOKENS[token]).toBe(`bg-dj-${token} text-dj-ink`);
+      }
+      expect(src).not.toMatch(/bg-dj-\$\{/);
+      expect(djColorClassName("not-a-colour")).toBe(DJ_COLOR_TOKENS.blue);
+      expect(djColorClassName(null)).toBe(DJ_COLOR_TOKENS.blue);
     });
   });
 });
