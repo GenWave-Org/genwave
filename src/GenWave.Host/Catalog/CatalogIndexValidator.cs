@@ -742,6 +742,15 @@ internal static partial class CatalogIndexValidator
     }
 
     /// <summary>
+    /// The one place a persona entry's validated assets become the face file (gh-#555). The trust modal shows it
+    /// (<c>Api.CatalogController</c>) and adoption installs it (<see cref="CatalogPersonaAvatarInstaller"/>), so both read
+    /// this, never a copy each: drift would install something other than what was approved. <see cref="TryValidatePersonaAvatarAsset"/>
+    /// leaves at most one asset on a persona entry, so a single lookup is the whole job; <see langword="null"/> when there is no face.
+    /// </summary>
+    internal static string? ResolvePersonaAvatarFile(IReadOnlyList<CatalogAssetRef> assets) =>
+        assets.Count == 1 ? Path.GetFileName(assets[0].Path) : null;
+
+    /// <summary>
     /// Validates a PERSONA entry's OWN optional avatar sidecar asset (SPEC F128.2, PLAN T292) — at
     /// most ONE <c>&lt;slug&gt;.avatar.png</c> in <c>assets[]</c>, the "this DJ ships with this face"
     /// shape. UNLIKE <see cref="TryValidateAssets"/>'s all-or-nothing pack posture (a pack IS its

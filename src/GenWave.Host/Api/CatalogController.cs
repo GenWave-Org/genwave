@@ -322,7 +322,7 @@ public sealed partial class CatalogController(
             FontSubset: fontManifest?.Subset,
             SuggestedPersona: isShow ? ValidateSuggestedPersonaShape(meta.SuggestedPersona) : null,
             AvatarItems: avatarManifest?.Items.Select(item => ToAvatarItemDto(item, ok.Content.Assets)).ToArray(),
-            PersonaAvatarFile: isPersona ? ResolvePersonaAvatarFile(ok.Content.Assets) : null,
+            PersonaAvatarFile: isPersona ? CatalogIndexValidator.ResolvePersonaAvatarFile(ok.Content.Assets) : null,
             PackName: avatarManifest?.PackName ?? adPackManifest?.PackName,
             IconCount: iconDefinition,
             AdPackBriefs: adPackManifest?.Briefs.Select(ToAdPackBriefDto).ToArray());
@@ -381,17 +381,6 @@ public sealed partial class CatalogController(
     /// </summary>
     static string? ResolveDeclaredAssetFile(string file, IReadOnlyList<CatalogAssetRef> assets) =>
         assets.Any(a => Path.GetFileName(a.Path) == file) ? file : null;
-
-    /// <summary>
-    /// Resolves a PERSONA entry's own optional sidecar face to its bare filename (SPEC F128.2, PLAN
-    /// T292) — <paramref name="assets"/> is already index-validated (<c>CatalogIndexValidator.TryValidatePersonaAvatarAsset</c>)
-    /// to hold AT MOST one element for this kind, so a single lookup (never a cross-reference against
-    /// a manifest, unlike <see cref="ResolveSpecimenFile"/>'s own font-kind job — a persona's sidecar
-    /// asset names itself, <c>&lt;slug&gt;.avatar.png</c>, with no separate manifest declaration to
-    /// match against) is the whole job. <see langword="null"/> when this persona declares no face.
-    /// </summary>
-    static string? ResolvePersonaAvatarFile(IReadOnlyList<CatalogAssetRef> assets) =>
-        assets.Count == 1 ? Path.GetFileName(assets[0].Path) : null;
 
     /// <summary>
     /// A show entry's OPTIONAL <c>suggestedPersona</c> meta field (SPEC F118.3, PLAN T254) — read
