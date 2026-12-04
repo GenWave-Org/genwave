@@ -10,11 +10,13 @@ the steps every face — today's or a later one — must clear before it ships, 
 that enforces it. The step-3 `pyftsubset` invocation now includes `--name-IDs='*'` (the recipe
 revision this document once deferred — it landed with the font-pack process, PLAN T197, Space
 Grotesk, v3.1.0), so a newly-subset face keeps its OFL name/URL records (IDs 13/14) in the
-shipped woff2 alongside copyright (ID 0). **Open item, not settled here:** the five faces
-vendored before that revision were subset under the old recipe and don't carry those name
-records in the binary — the licence is still recorded in the provenance file either way, but
-whether those five get re-subsetted for OFL-record parity with the packs is a `/design`
-decision.
+shipped woff2 alongside copyright (ID 0). The two faces re-subset under this recipe
+(JetBrains Mono, Grenze Gotisch) carry the full name records. The three earlier faces (Fraunces ×2,
+Source Sans 3) came from an unrecorded build, so they were license-stamped in place (name IDs 13/14
+added with fontTools, no re-subset) rather than re-cut, keeping their glyphs and axes identical
+(gh-#405). Their `version` stays `null` in the provenance file: the build strings in their own name
+ID 5 (`Version 1.000;[b76b70a41]` for both Fraunces faces, `Version 3.052;hotconv 1.1.0;makeotfexe
+2.6.0` for Source Sans 3) are not a verifiable source.
 
 **Owner-uploaded fonts are explicitly out of scope** (SPEC F103.10, ARCHITECTURE "Theme system" §
 Community Catalog v2 → "Curated-font *process* now, faces at `/plan`; no owner uploads"). This
@@ -94,12 +96,12 @@ Grenze Gotisch variable (a display alternate). All five are `latin`-subsetted:
 
 | File | Bytes |
 |---|---|
-| `fraunces-variable-latin.woff2` | 67,304 |
-| `fraunces-italic-variable-latin.woff2` | 42,228 |
-| `source-sans-3-variable-latin.woff2` | 28,740 |
-| `jetbrains-mono-variable-latin.woff2` | 47,392 |
-| `grenze-gotisch-variable-latin.woff2` | 51,992 |
-| **Total** | **237,656 (≈232.1 KiB)** |
+| `fraunces-variable-latin.woff2` | 67,404 |
+| `fraunces-italic-variable-latin.woff2` | 42,140 |
+| `source-sans-3-variable-latin.woff2` | 29,108 |
+| `jetbrains-mono-variable-latin.woff2` | 47,676 |
+| `grenze-gotisch-variable-latin.woff2` | 52,244 |
+| **Total** | **238,572 (≈233.0 KiB)** |
 
 **Chosen ceiling: 200 KiB (204,800 bytes) per theme.** Rationale: ~50% headroom over the base
 pair's measured ~135 KiB — enough for one additional face on top of the full base pair without a
@@ -110,11 +112,11 @@ the deferred TODO warned about. The constant lives in code as
 `ThemeFontProvenanceValidator.PerThemeByteCeilingBytes` — update both this document and that
 constant together if the number ever changes.
 
-**Pairing constraint.** The base pair (138,272 B) plus JetBrains Mono alone (185,664 B) fits; the
-base pair plus Grenze Gotisch alone (190,264 B) fits; the base pair plus **both** new faces
-(237,656 B) exceeds the 204,800-byte ceiling. A theme may therefore add at most **one** of the two
+**Pairing constraint.** The base pair (138,652 B) plus JetBrains Mono alone (186,328 B) fits; the
+base pair plus Grenze Gotisch alone (190,896 B) fits; the base pair plus **both** new faces
+(238,572 B) exceeds the 204,800-byte ceiling. A theme may therefore add at most **one** of the two
 PLAN T189 faces on top of the full base pair — e.g. JetBrains Mono + Grenze Gotisch + Source Sans 3
-alone (no Fraunces) totals 128,124 B and also fits.
+alone (no Fraunces) totals 129,028 B and also fits.
 
 ## Enforcement — the validator
 

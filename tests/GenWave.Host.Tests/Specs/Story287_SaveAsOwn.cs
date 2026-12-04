@@ -400,7 +400,7 @@ file static class SaveAsOwnFixtures
     /// italic, Source Sans 3) plus both PLAN T189 additions (JetBrains Mono, Grenze Gotisch) — a REAL
     /// over-ceiling case, no fake fixture provenance record needed (mirrors
     /// Story276_CuratedFontProcess.cs's own <c>ThemeReferencingBasePairPlusBothNewFaces</c>: base pair
-    /// 138,272 + both new faces = 237,656 bytes, over the 204,800-byte ceiling).</summary>
+    /// 138,652 + both new faces = 238,572 bytes, over the 204,800-byte ceiling).</summary>
     public static string ManifestJsonOverCeiling(string slug) => $$"""
         {
           "slug": "{{slug}}",
@@ -483,7 +483,7 @@ static class BadBodyTable
             Slug: "over-ceiling-theme",
             Body: SaveAsOwnFixtures.ManifestJsonOverCeiling("over-ceiling-theme"),
             ExpectedStatus: HttpStatusCode.BadRequest,
-            ExpectedFragment: "237656"),
+            ExpectedFragment: "238572"),
 
         new("shipped slug",
             Slug: ThemeCatalog.ShippedDefaultSlug,
