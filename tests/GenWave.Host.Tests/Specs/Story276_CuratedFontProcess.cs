@@ -64,8 +64,8 @@ public static class FeatureCuratedFontProcess
         /// <see cref="ThemeFontProvenanceValidator"/> use — rather than the repo's <c>.woff2</c>
         /// files directly, mirroring this file's own "real production path" posture.</summary>
         [Theory]
-        [InlineData("/fonts/jetbrains-mono-variable-latin.woff2", 47392)]
-        [InlineData("/fonts/grenze-gotisch-variable-latin.woff2", 51992)]
+        [InlineData("/fonts/jetbrains-mono-variable-latin.woff2", 47676)]
+        [InlineData("/fonts/grenze-gotisch-variable-latin.woff2", 52244)]
         public void TheFaceIsInTheProvenanceRecordWithItsMeasuredByteCount(string src, long expectedBytes)
         {
             var found = FontProvenanceCatalog.Default.BySrc.TryGetValue(src, out var face);
@@ -134,7 +134,7 @@ public static class FeatureCuratedFontProcess
             //          Fraunces italic, Source Sans 3) PLUS both PLAN T189 additions (JetBrains Mono,
             //          Grenze Gotisch). Unlike ScenarioAnOverBudgetThemeIsRejected above, this is a
             //          REAL over-ceiling case now that both new faces are vendored (FONTS.md's own
-            //          "pairing constraint": base pair 138,272 + both new faces = 237,656 exceeds the
+            //          "pairing constraint": base pair 138,652 + both new faces = 238,572 exceeds the
             //          204,800-byte ceiling) — no fake fixture provenance record needed.
             var theme = CuratedFontFixtures.ThemeReferencingBasePairPlusBothNewFaces();
 
@@ -144,7 +144,7 @@ public static class FeatureCuratedFontProcess
                 theme, FontProvenanceCatalog.Default.BySrc, ThemeFontProvenanceValidator.PerThemeByteCeilingBytes));
 
             // Assert: the message names the real summed total and the real ceiling.
-            Assert.Contains("237656", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("238572", ex.Message, StringComparison.Ordinal);
             Assert.Contains(
                 ThemeFontProvenanceValidator.PerThemeByteCeilingBytes.ToString(), ex.Message, StringComparison.Ordinal);
         }

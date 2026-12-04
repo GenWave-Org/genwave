@@ -7,7 +7,7 @@
       "license": "OFL-1.1",
       "version": null,
       "subset": "latin",
-      "bytes": 67304
+      "bytes": 67404
     },
     {
       "family": "Fraunces",
@@ -16,7 +16,7 @@
       "license": "OFL-1.1",
       "version": null,
       "subset": "latin",
-      "bytes": 42228
+      "bytes": 42140
     },
     {
       "family": "Source Sans 3",
@@ -25,7 +25,7 @@
       "license": "OFL-1.1",
       "version": null,
       "subset": "latin",
-      "bytes": 28740
+      "bytes": 29108
     },
     {
       "family": "JetBrains Mono",
@@ -34,7 +34,7 @@
       "license": "OFL-1.1",
       "version": "2.304",
       "subset": "latin",
-      "bytes": 47392
+      "bytes": 47676
     },
     {
       "family": "Grenze Gotisch",
@@ -43,7 +43,7 @@
       "license": "OFL-1.1",
       "version": "1.002 (commit 7b5eac166bc3)",
       "subset": "latin",
-      "bytes": 51992
+      "bytes": 52244
     }
   ]
 }
