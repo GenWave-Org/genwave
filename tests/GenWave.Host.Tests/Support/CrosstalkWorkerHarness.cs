@@ -198,7 +198,7 @@ internal static class CrosstalkWorkerHarness
         var next = new ScheduleSegment(3, DayOfWeek.Monday, 960, 1440, PersonaId: 20, Genres: null, EnergyMin: null, EnergyMax: null);
         var scheduleStore = new FakeScheduleStore(new ScheduleWeekSnapshot([previous, host, next]));
         var scheduleResolverCore = new ScheduleResolver(timeProvider, new FixedEnvelopeSource());
-        var scheduleResolver = new CachingScheduleResolver(scheduleStore, scheduleResolverCore, new FakeScheduleSpecialStore());
+        var scheduleResolver = new CachingScheduleResolver(scheduleStore, scheduleResolverCore, new FakeScheduleSpecialStore(), showStore: null);
         await scheduleResolver.ResolveAsync(CancellationToken.None);
 
         var personaStore = new FakePersonaCardStore();

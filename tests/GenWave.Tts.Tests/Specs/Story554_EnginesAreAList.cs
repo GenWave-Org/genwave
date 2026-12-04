@@ -197,7 +197,7 @@ public static class FeatureEnginesAreAList
             var plan = await chain.Planner.PlanAsync(context, CancellationToken.None);
 
             var tts = new FakeTtsSegmentSource { RenderDelay = Render, TimeProvider = clock };
-            var rendering = new BreakRenderer(tts, clock).RenderAsync(plan, CancellationToken.None);
+            var rendering = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null).RenderAsync(plan, CancellationToken.None);
 
             // Advance to whichever deadline (render or budget) comes first, so the race has one winner.
             clock.Advance(plan.RenderBudget < Render ? plan.RenderBudget : Render);

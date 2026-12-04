@@ -31,7 +31,7 @@ public static class FeatureFiredRulesKeepDislikes
                 MediaId: "disliked", Artist: "Nickelback", Genre: null, Moods: [], Energy: 0.5, RotationScore: 1.0);
             var ranker = new PersonaRanker(
                 new FakePersonaTasteReader([DislikeRule]), new StubRandomSource(0.99),
-                TimeProvider.System, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+                TimeProvider.System, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
 
             return await ranker.PickAsync(
                 personaId: 1, energyDisposition: 0.0, new EnergyRange(0.0, 1.0), [disliked], CancellationToken.None);

@@ -28,7 +28,7 @@ public static class FeaturePersonaRanker
         new(MediaId: id, Artist: artist, Genre: genre, Moods: moods ?? [], Energy: energy, RotationScore: rotationScore);
 
     static PersonaRanker BuildRanker(IRandomSource randomSource, IReadOnlyList<TasteRule>? rules = null, PersonaRankerOptions? options = null) =>
-        new(new FakePersonaTasteReader(rules ?? []), randomSource, TimeProvider.System, options ?? new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+        new(new FakePersonaTasteReader(rules ?? []), randomSource, TimeProvider.System, options ?? new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
 
     static MediaReference MakeRef(string id, string? artist, string? genre = "Rock") => new(
         MediaId: id,
@@ -211,7 +211,7 @@ public static class FeaturePersonaRanker
 
             // 2026-07-19 09:00 UTC is a Sunday, inside the rule's 06:00-12:00 window.
             var sundayClock = new FakeTimeProvider(new DateTimeOffset(2026, 7, 19, 9, 0, 0, TimeSpan.Zero));
-            var ranker = new PersonaRanker(new FakePersonaTasteReader([rule]), new SeededRandomSource(seed: 21), sundayClock, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+            var ranker = new PersonaRanker(new FakePersonaTasteReader([rule]), new SeededRandomSource(seed: 21), sundayClock, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
 
             var share = await ZeppelinShareAsync(ranker, pool, iterations: 600);
 
@@ -228,7 +228,7 @@ public static class FeaturePersonaRanker
 
             // 2026-07-22 09:00 UTC is a Wednesday — outside the rule's day gate entirely.
             var weekdayClock = new FakeTimeProvider(new DateTimeOffset(2026, 7, 22, 9, 0, 0, TimeSpan.Zero));
-            var ranker = new PersonaRanker(new FakePersonaTasteReader([rule]), new SeededRandomSource(seed: 21), weekdayClock, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+            var ranker = new PersonaRanker(new FakePersonaTasteReader([rule]), new SeededRandomSource(seed: 21), weekdayClock, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
 
             var share = await ZeppelinShareAsync(ranker, pool, iterations: 600);
 
@@ -258,7 +258,7 @@ public static class FeaturePersonaRanker
 
             // exploration roll (0.99, above the 5% floor) ⇒ not exploration; sample roll (0.0) ⇒ picks
             // the highest-scored candidate — the fired rule makes that "bc1".
-            var ranker = new PersonaRanker(new FakePersonaTasteReader([rule]), new StubRandomSource(0.99, 0.0), TimeProvider.System, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+            var ranker = new PersonaRanker(new FakePersonaTasteReader([rule]), new StubRandomSource(0.99, 0.0), TimeProvider.System, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
             var provider = new RankerPersonaPickProvider(catalog, personaAccessor, ranker, new PersonaRankerOptions());
 
             var identityProvider = new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default"));
@@ -448,7 +448,7 @@ public static class FeaturePersonaRanker
             var logger = new CapturingLogger();
             var ranker = new PersonaRanker(
                 new FakePersonaTasteReader([throwingRule, healthyRule]), new StubRandomSource(0.99, 0.0),
-                TimeProvider.System, new PersonaRankerOptions(), logger);
+                TimeProvider.System, new PersonaRankerOptions(), logger, stationClock: null);
             var range = new EnergyRange(0.0, 1.0);
 
             var result = await ranker.PickAsync(1, 0.0, range, [poisoned, favored], CancellationToken.None);

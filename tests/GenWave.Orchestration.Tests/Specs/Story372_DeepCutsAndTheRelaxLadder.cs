@@ -98,7 +98,7 @@ public static class FeatureDeepCutsAndTheRelaxLadder
             personaAccessor = boundAccessor;
             var ranker = new PersonaRanker(
                 new FakePersonaTasteReader([]), new SeededRandomSource(seed: 1), TimeProvider.System,
-                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
             provider = new RankerPersonaPickProvider(catalog, boundAccessor, ranker, new PersonaRankerOptions());
         }
 

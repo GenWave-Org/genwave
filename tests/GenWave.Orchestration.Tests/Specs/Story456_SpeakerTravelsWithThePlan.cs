@@ -311,7 +311,7 @@ public static class FeatureSpeakerTravelsWithThePlan
             var time = new FakeTimeProvider(JustBeforeNoon);
             var scheduleStore = new FakeScheduleStore(SamePersonaDifferentShowSchedule());
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
             var queue = new SpeechDeferralQueue(time);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")))
