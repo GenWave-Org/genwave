@@ -287,11 +287,11 @@ public sealed partial class Orchestrator(
     HandoffCeremonyProducer handoffCeremonyProducer,
     BreakRenderer breakRenderer,
     BreakDelivery breakDelivery,
+    IPatterDurationEstimator? patterEstimator,
+    IStationImagingSettingsProvider? imagingSettings,
+    IBreakPlanObserver? observer,
     CachingScheduleResolver? scheduleResolver = null,
-    IPatterDurationEstimator? patterEstimator = null,
-    IStationImagingSettingsProvider? imagingSettings = null,
-    CrosstalkPlanner? crosstalkPlanner = null,
-    IBreakPlanObserver? observer = null) : INextItemProvider, IBoundaryFitLog
+    CrosstalkPlanner? crosstalkPlanner = null) : INextItemProvider, IBoundaryFitLog
 {
     // gh-#254 — how far from the boundary a candidate may land and still count as a WIN ("±30s of
     // the boundary is a win"), widened as the gh-#253 estimate's confidence tier drops: the fit's

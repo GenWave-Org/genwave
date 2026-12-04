@@ -71,7 +71,7 @@ public sealed class ClockAnchoredImagingProducer(
     SpeechDeferralQueue deferralQueue,
     IStationImagingSettingsProvider imagingSettings,
     TimeProvider timeProvider,
-    IStationClockProvider? stationClock = null)
+    IStationClockProvider? stationClock)
 {
     const string Reason = "clock-anchored: station-local top of the hour";
 

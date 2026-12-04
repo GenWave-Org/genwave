@@ -73,7 +73,7 @@ public static class FeatureTimeAnnouncements
             {
                 Current = new StationImagingSettings(ClockAnchoredIdents: false, TimeAnnouncements: true),
             };
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce();
 

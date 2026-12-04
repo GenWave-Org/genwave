@@ -119,7 +119,11 @@ public static class OrchestrationServiceCollectionExtensions
         // (PLAN T230); consumes the SAME SpeechDeferralQueue/TimeProvider this method already
         // registers plus whatever IStationClockProvider the Host wires (optional — see that
         // constructor parameter's own remarks).
-        services.AddSingleton<ClockAnchoredImagingProducer>();
+        services.AddSingleton(sp => new ClockAnchoredImagingProducer(
+            sp.GetRequiredService<SpeechDeferralQueue>(),
+            sp.GetRequiredService<IStationImagingSettingsProvider>(),
+            sp.GetRequiredService<TimeProvider>(),
+            stationClock: sp.GetService<IStationClockProvider>()));
 
         // PLAN T522 (SPEC F188): the plan-phase seam, one process-wide instance so the Orchestrator's
         // render phase and any IBreakPlanObserver see the SAME plans. TryAdd so a module/test wins.
