@@ -50,7 +50,10 @@ public static class FeatureStationLocalSegmentClock
         };
         var tts = new FakeTtsSegmentSource();
         var musicSelectionPolicy = new MusicSelectionPolicy(
-            new FakeMediaCatalog(MakeRef("track1")), NullLogger<MusicSelectionPolicy>.Instance);
+            new FakeMediaCatalog(MakeRef("track1")), NullLogger<MusicSelectionPolicy>.Instance,
+            envelopeProvider: null,
+            personaPickProvider: null,
+            requestFulfillmentSource: null);
         var orchestrator = new OrchestratorBuilder()
             .WithIdentity(new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "af_heart")))
             .WithScope(new FakeStationScopeProvider(new LibraryScope([1L])))

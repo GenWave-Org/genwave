@@ -60,8 +60,8 @@ static class ProductionChainHarness
         var time = new FakeTimeProvider(now);
         var scheduleStore = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-        var resolver = new ScheduleResolver(time, stationDefault);
-        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+        var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
+        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         var personaAccessor = new OnAirPersonaAccessor(caching, personaStore, NullLogger<OnAirPersonaAccessor>.Instance);
 
         var identityProvider = new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default"));
@@ -81,7 +81,7 @@ static class ProductionChainHarness
         var events = new CapturingStationEventSink();
         var queue = new SpeechDeferralQueue(time);
         var mediaCatalog = catalog ?? new FakeMediaCatalog(MakeTrackRef("t1"));
-        var musicSelectionPolicy = new MusicSelectionPolicy(mediaCatalog, NullLogger<MusicSelectionPolicy>.Instance);
+        var musicSelectionPolicy = new MusicSelectionPolicy(mediaCatalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         var orchestrator = new OrchestratorBuilder()
             .WithIdentity(identityProvider)

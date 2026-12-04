@@ -21,8 +21,7 @@ namespace GenWave.Architecture.Tests.Specs;
 /// <c>BindingFlags.NonPublic</c> reaches <c>GenWave.Ads.PhoneShapeCheck</c>'s own internal members
 /// with no <c>InternalsVisibleTo</c> needed), and <see
 /// cref="NoAdsSourceFileContainsAThreeDigitGroupToken"/> reads every <c>.cs</c> file under
-/// <c>src/GenWave.Ads</c> for a bare <c>\d{3}</c> token — the <c>ConstructorCallScan</c> precedent
-/// (<c>Support/ConstructorCallScan.cs</c>, STORY-451/460) for scanning source text directly rather
+/// <c>src/GenWave.Ads</c> for a bare <c>\d{3}</c> token — scanning source text directly rather
 /// than compiled attribute metadata, so a regression written as a plain <c>new Regex(...)</c> or
 /// <c>Regex.IsMatch(...)</c> literal — not just a <c>[GeneratedRegex]</c> attribute — also reds this.
 /// </summary>

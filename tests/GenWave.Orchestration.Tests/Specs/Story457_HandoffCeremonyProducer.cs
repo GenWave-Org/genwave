@@ -52,13 +52,13 @@ public static class FeatureHandoffCeremonyProducer
         var time = new FakeTimeProvider(now);
         var scheduleStore = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-        var resolver = new ScheduleResolver(time, stationDefault);
-        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+        var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
+        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         var queue = new SpeechDeferralQueue(time);
         var boundaryBias = new FakeBoundaryBiasProvider(lookahead);
         var logger = new CapturingLogger<HandoffCeremonyProducer>();
         var producer = new HandoffCeremonyProducer(
-            queue, boundaryBias, logger, scheduleResolver: caching, personaStore: personaStore);
+            queue, boundaryBias, logger, personaStore: personaStore, speakerSnapshots: null, scheduleResolver: caching);
 
         return new Harness(producer, queue, time, boundaryBias, logger);
     }
@@ -430,7 +430,7 @@ public static class FeatureHandoffCeremonyProducer
             var queue = new SpeechDeferralQueue(time);
             var logger = new CapturingLogger<HandoffCeremonyProducer>();
             var producer = new HandoffCeremonyProducer(
-                queue, new FakeBoundaryBiasProvider(TimeSpan.FromMinutes(10)), logger, scheduleResolver: null);
+                queue, new FakeBoundaryBiasProvider(TimeSpan.FromMinutes(10)), logger, personaStore: null, speakerSnapshots: null, scheduleResolver: null);
 
             await producer.ArmAsync(Identity, time.GetUtcNow(), CancellationToken.None);
             await producer.ArmAsync(Identity, time.GetUtcNow(), CancellationToken.None);

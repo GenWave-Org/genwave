@@ -150,8 +150,8 @@ public sealed class BreakPlannerBuilder
         {
             var scheduleStore = new FakeScheduleStore(snapshot);
             var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-            var resolver = new ScheduleResolver(resolvedTime, stationDefault);
-            resolvedScheduleResolver = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+            var resolver = new ScheduleResolver(resolvedTime, stationDefault, stationClock: null);
+            resolvedScheduleResolver = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         }
 
         var resolvedPersonaAccessor = personaAccessor

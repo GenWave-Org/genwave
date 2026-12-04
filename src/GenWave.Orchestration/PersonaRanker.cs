@@ -40,7 +40,7 @@ public sealed class PersonaRanker(
     TimeProvider timeProvider,
     PersonaRankerOptions options,
     ILogger<PersonaRanker> logger,
-    IStationClockProvider? stationClock = null)
+    IStationClockProvider? stationClock)
 {
     /// <summary>
     /// SPEC F82.4 — the hard exploration floor: an operator setting of 0 (or anything below this)

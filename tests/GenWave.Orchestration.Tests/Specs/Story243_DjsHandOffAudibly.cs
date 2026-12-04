@@ -52,8 +52,8 @@ public static class FeatureDjsHandOffAudibly
         var time = new FakeTimeProvider(now);
         var scheduleStore = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-        var resolver = new ScheduleResolver(time, stationDefault);
-        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+        var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
+        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         var personaAccessor = new OnAirPersonaAccessor(caching, personaStore, NullLogger<OnAirPersonaAccessor>.Instance);
 
         var logger = new CapturingLogger<Orchestrator>();
@@ -64,7 +64,7 @@ public static class FeatureDjsHandOffAudibly
         var events = new CapturingStationEventSink();
         var queue = new SpeechDeferralQueue(time);
         var catalog = new FakeMediaCatalog(MakeTrackRef("t1"));
-        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         var orchestrator = new OrchestratorBuilder()
             .WithIdentity(new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")))

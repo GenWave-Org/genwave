@@ -17,9 +17,9 @@ public sealed class HandoffCeremonyProducer(
     SpeechDeferralQueue deferralQueue,
     IBoundaryBiasProvider boundaryBiasProvider,
     ILogger<HandoffCeremonyProducer> logger,
-    CachingScheduleResolver? scheduleResolver = null,
-    IPersonaStore? personaStore = null,
-    ISpeakerSnapshotSource? speakerSnapshots = null)
+    IPersonaStore? personaStore,
+    ISpeakerSnapshotSource? speakerSnapshots,
+    CachingScheduleResolver? scheduleResolver = null)
 {
     // SPEC F92.1/F92.3 arm-once state (T124 review finding F2), widened at F116.2/PLAN T248 to also
     // key on show id: the (BoundaryAt, outgoing persona id, incoming persona id, outgoing show id,

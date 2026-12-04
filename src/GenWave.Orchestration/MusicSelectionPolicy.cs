@@ -45,9 +45,9 @@ using GenWave.Core.Domain;
 public sealed class MusicSelectionPolicy(
     IMediaCatalog catalog,
     ILogger<MusicSelectionPolicy> logger,
-    IEnvelopeProvider? envelopeProvider = null,
-    IPersonaPickProvider? personaPickProvider = null,
-    IRequestFulfillmentSource? requestFulfillmentSource = null)
+    IEnvelopeProvider? envelopeProvider,
+    IPersonaPickProvider? personaPickProvider,
+    IRequestFulfillmentSource? requestFulfillmentSource)
 {
     /// <summary>
     /// How many independent rotation-tiered samples <see cref="SelectMusicCandidateAsync"/> draws

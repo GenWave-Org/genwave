@@ -57,52 +57,21 @@ public static class FeatureAdCadenceAndPipeline
         FakeTtsSegmentSource? tts = null,
         ILogger<Orchestrator>? logger = null)
     {
-        var personaAccessor = new FakeActivePersonaAccessor();
-        var scopeProvider = new FakeStationScopeProvider(new LibraryScope([1L]));
-
-        // PLAN T522 — BreakPlanner now owns the ad-drain arm's own INFO/WARN lines (SPEC F158.3/
-        // F188.2's "same arguments" law), so it must log through the SAME sink this file's own
-        // CapturingLogger<Orchestrator> facts (below) assert against, not a NullLogger that would
-        // make those lines unobservable — mirrors OrchestratorBuilder's own ForwardingLogger wiring.
-        var resolvedLogger = logger ?? NullLogger<Orchestrator>.Instance;
-        var planner = new BreakPlanner(
-            personaAccessor,
-            new ForwardingLogger<BreakPlanner>(resolvedLogger),
-            new FakeRenderBudgetProvider(TimeSpan.FromSeconds(30)),
-            deferralQueue,
-            clock,
-            scopeProvider,
-            adCadenceProvider: adCadenceProvider,
-            adSpotVend: adSpotVend);
-        var boundaryBias = new FakeBoundaryBiasProvider(TimeSpan.Zero);
-        var handoffCeremonyProducer = new HandoffCeremonyProducer(
-            deferralQueue, boundaryBias, NullLogger<HandoffCeremonyProducer>.Instance);
-        var breakRenderer = new BreakRenderer(tts ?? new FakeTtsSegmentSource(), clock);
-
-        // PLAN T536 review finding F5 — BreakDelivery's IStationEventSink/IPatterDurationEstimator
-        // are required constructor parameters now (no seam here defaults), so this helper shares ONE
-        // instance of each with the Orchestrator it also builds below, rather than letting the two
-        // classes silently resolve their own separate defaults.
-        var events = NoOpStationEventSink.Instance;
-        var patterEstimator = new RollingPatterDurationEstimator();
-        var breakDelivery = new BreakDelivery(new ForwardingLogger<BreakDelivery>(resolvedLogger), events, patterEstimator);
-
-        return new(
-            new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")),
-            scopeProvider,
-            new FakeCadenceProvider(cadence),
-            new FakeRotationSettingsProvider(new RotationSettings()),
-            new MusicSelectionPolicy(new FakeMediaCatalog(MakeRef("track")), NullLogger<MusicSelectionPolicy>.Instance),
-            personaAccessor,
-            resolvedLogger,
-            deferralQueue,
-            clock,
-            boundaryBias,
-            planner,
-            handoffCeremonyProducer,
-            breakRenderer,
-            breakDelivery,
-            patterEstimator: patterEstimator);
+        return new OrchestratorBuilder()
+            .WithPersonaAccessor(new FakeActivePersonaAccessor())
+            .WithRenderBudget(TimeSpan.FromSeconds(30))
+            .WithCatalog(new FakeMediaCatalog(MakeRef("track")))
+            .WithDeferralQueue(deferralQueue)
+            .WithTime(clock)
+            .WithLookahead(TimeSpan.Zero)
+            .WithCadence(cadence)
+            .WithTts(tts ?? new FakeTtsSegmentSource())
+            .WithLogger(logger ?? NullLogger<Orchestrator>.Instance)
+            .WithEvents(NoOpStationEventSink.Instance)
+            .WithAdCadence(adCadenceProvider)
+            .WithAdSpotVend(adSpotVend)
+            .Build()
+            .Orchestrator;
     }
 
     static SpeechDeferralQueue NewQueue(TimeProvider clock) => new(clock);

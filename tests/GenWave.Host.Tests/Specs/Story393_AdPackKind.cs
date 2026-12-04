@@ -394,7 +394,7 @@ public static class FeatureAdPackKind
             // When generation uses it — the REAL AdScriptValidator.Validate, the exact gate
             // AdSpotWorker.GenerateOneAsync's own delegate closes over for every sampled brief,
             // pack or owner alike,
-            var result = AdScriptValidator.Validate(rawScript, request, new RollingPatterDurationEstimator());
+            var result = AdScriptValidator.Validate(rawScript, request, new RollingPatterDurationEstimator(copyBounds: null));
 
             // Then the script is refused exactly like any other collision (AC3).
             var refused = Assert.IsType<AdScriptValidationResult.Refused>(result);

@@ -310,15 +310,15 @@ public static class FeatureSpeakerTravelsWithThePlan
         {
             var time = new FakeTimeProvider(JustBeforeNoon);
             var scheduleStore = new FakeScheduleStore(SamePersonaDifferentShowSchedule());
-            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
+            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
             var queue = new SpeechDeferralQueue(time);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")))
                 .WithScope(new FakeStationScopeProvider(new LibraryScope([1L])))
                 .WithCadence(Cadence(leadIn: false, backAnnounce: false))
                 .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-                .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance))
+                .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
                 .WithTts(new FakeTtsSegmentSource())
                 .WithPersonaAccessor(new FakeActivePersonaAccessor())
                 .WithLogger(NullLogger<Orchestrator>.Instance)

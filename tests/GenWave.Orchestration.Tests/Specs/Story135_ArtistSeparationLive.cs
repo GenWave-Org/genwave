@@ -38,7 +38,7 @@ public static class FeatureArtistSeparationLive
             .WithScope(new FakeStationScopeProvider(new LibraryScope([1L])))
             .WithCadence(SilentCadence)
             .WithRotation(rotationProvider)
-            .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance))
+            .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
             .WithTts(new FakeTtsSegmentSource())
             .WithPersonaAccessor(new FakeActivePersonaAccessor())
             .WithLogger(logger)
