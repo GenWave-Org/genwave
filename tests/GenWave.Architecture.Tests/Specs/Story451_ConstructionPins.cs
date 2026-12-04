@@ -1,10 +1,10 @@
 // STORY-451 — One construction path — the pins (gh-#401 · SPEC F184.3–F184.5 · PLAN T510, T513, T514)
 //
-// BDD specification — xUnit. AC4 scans src/ and tests/ for the Orchestrator's own construction call;
+// BDD specification — xUnit. AC4 scans the built src/ and tests/ assemblies' IL for calls to the Orchestrator's constructor;
 // AC5 reads Host.Tests' csproj and file list; AC8 reflects the TestSupport assembly for [Fact] methods.
 //
 // GREEN at T514: T513 already un-skipped ScenarioHostTestsAfterTheMove's three facts.
-// ScenarioTheTextScanForConstruction's three facts land here, now that AddGenWaveOrchestration's own
+// ScenarioTheCallSiteScanForConstruction's facts land here, now that AddGenWaveOrchestration's own
 // factory registration is the second (and last) construction site alongside OrchestratorBuilder.
 
 using System.Reflection;
@@ -19,27 +19,42 @@ public static class FeatureConstructionPins
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
-    public sealed class ScenarioTheTextScanForConstruction
+    public sealed class ScenarioTheCallSiteScanForConstruction
     {
-        // Given: every .cs under src/ and tests/ (bin/obj excluded) scanned for the Orchestrator's
-        // own construction call — the scan itself now lives in Support/ConstructorCallScan.cs
-        // (lifted at STORY-460, PLAN T537) so this file and Story460_TheOrchestratorAfter.cs's own
-        // set-equality fact read the SAME scan rather than two copies that could drift apart.
-        static readonly IReadOnlyList<string> hits = ConstructorCallScan.Hits;
+        // Given: every built src/ and tests/ assembly's IL scanned for calls to the Orchestrator's
+        // constructor (Support/ConstructorCallSiteScan.cs, gh-#828) — a semantic scan, so a
+        // target-typed `new(...)` in a test helper is seen like any other. The result is cached in
+        // Support/OrchestratorConstructionSites.cs so this file and Story460_TheOrchestratorAfter.cs's
+        // own set-equality fact read the SAME scan rather than two copies that could drift apart.
+        static readonly IReadOnlySet<string> callers = OrchestratorConstructionSites.Callers;
 
         /// <summary>AC4 — the builder is one site</summary>
         [Fact]
-        public void HitsOrchestratorBuilder() =>
-            Assert.Contains(hits, path => path.EndsWith("OrchestratorBuilder.cs", StringComparison.Ordinal));
+        public void HitsOrchestratorBuilder() => Assert.Contains(OrchestratorConstructionSites.Builder, callers);
 
         /// <summary>AC4 — AddOrchestration is the other site</summary>
         [Fact]
-        public void HitsTheServiceCollectionExtensions() =>
-            Assert.Contains(hits, path => path.EndsWith("OrchestrationServiceCollectionExtensions.cs", StringComparison.Ordinal));
+        public void HitsTheServiceCollectionExtensions() => Assert.Contains(OrchestratorConstructionSites.Root, callers);
 
-        /// <summary>AC4 — exactly two files hit</summary>
+        /// <summary>AC4 — exactly two types call it</summary>
         [Fact]
-        public void HitsNothingElse() => Assert.Equal(2, hits.Count);
+        public void HitsNothingElse() => Assert.Equal(2, callers.Count);
+
+        /// <summary>The scan sees target-typed <c>new()</c> — direct and inside a lambda — against a
+        /// stand-in constructor, attributed to the outermost declaring type. Without this the two
+        /// facts above could stay green over a scan that sees nothing.</summary>
+        [Fact]
+        public void SeesTargetTypedNewAgainstAProbeConstructor()
+        {
+            var probeAssembly = typeof(TargetTypedConstructionCaller).Assembly.Location;
+
+            var found = ConstructorCallSiteScan.CallingTypes(
+                [probeAssembly],
+                typeof(TargetTypedConstructionSubject).Namespace ?? string.Empty,
+                nameof(TargetTypedConstructionSubject));
+
+            Assert.Equal([typeof(TargetTypedConstructionCaller).FullName], found);
+        }
     }
 
     public sealed class ScenarioHostTestsAfterTheMove
