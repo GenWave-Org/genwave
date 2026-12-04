@@ -48,9 +48,8 @@ namespace GenWave.Host.Tests.Support;
 /// <c>IPatterDurationEstimator</c> among them) register a genuine <c>sp =&gt; new X(...)</c> factory,
 /// not <c>sp =&gt; sp.GetRequiredService&lt;Concrete&gt;()</c>. Generation is inert today because
 /// every one of those constructors happens to do no I/O (strace-verified: zero sockets opened) — an
-/// INVARIANT this repo has to keep, not a shape guaranteed by the registration style. (Worth a future
-/// architecture-fitness law over constructor bodies; not built here — T216 is a generator, not a new
-/// law.) This deliberately does NOT assume the last registration always "wins" in the consuming sense
+/// INVARIANT this repo has to keep, not a shape guaranteed by the registration style, enforced by
+/// <c>GenWave.Architecture.Tests</c>' <c>Gh409_InertConstructors</c> (gh-#409). This deliberately does NOT assume the last registration always "wins" in the consuming sense
 /// — some multiply-registered ports are a `TryAdd`-default later overridden (single-resolve
 /// semantics), others are one leg of a fan-out consumed via `IEnumerable&lt;T&gt;` (every registration
 /// stays active) — <see cref="SeamAdapterEntry.IsEffective"/> only ever claims "what a plain
