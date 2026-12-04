@@ -34,8 +34,8 @@ using GenWave.Core.Domain;
 public sealed class BreakRenderer(
     ITtsSegmentSource tts,
     TimeProvider timeProvider,
-    IVerbatimSegmentRenderer? announcementRenderer = null,
-    IAnnouncementCopyWriter? announcementCopyWriter = null)
+    IVerbatimSegmentRenderer? announcementRenderer,
+    IAnnouncementCopyWriter? announcementCopyWriter)
 {
     /// <summary>
     /// Kicks every slot in <paramref name="plan"/> before the first await (SPEC F191.2), then awaits

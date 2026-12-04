@@ -48,7 +48,7 @@ public static class FeatureStationFollowsTheClock
         var scheduleStore = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
         var resolver = new ScheduleResolver(time, stationDefault);
-        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         var personaAccessor = new OnAirPersonaAccessor(caching, personaStore, NullLogger<OnAirPersonaAccessor>.Instance);
         var envelopeProvider = new ScheduleEnvelopeProvider(caching, stationDefault);
 
@@ -158,7 +158,7 @@ public static class FeatureStationFollowsTheClock
                 PersonaId: 3, Genres: null, EnergyMin: null, EnergyMax: null);
             var store = new FakeScheduleStore(new ScheduleWeekSnapshot([segment]));
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore());
+            var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore(), showStore: null);
 
             for (var tick = 0; tick < 5; tick++)
                 await caching.ResolveAsync(CancellationToken.None);
@@ -304,7 +304,7 @@ public static class FeatureStationFollowsTheClock
             var scheduleStore = new FakeScheduleStore(TwoDjSchedule());
             var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
             var resolver = new ScheduleResolver(time, stationDefault);
-            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
             var personaAccessor = new OnAirPersonaAccessor(caching, TwoDjStore(), NullLogger<OnAirPersonaAccessor>.Instance);
 
             // Exploration roll (0.99, above the 5% floor) ⇒ not exploration; sample roll (0.0) ⇒
@@ -312,7 +312,7 @@ public static class FeatureStationFollowsTheClock
             // pairs: one per TryPickAsync call below (a single provider/ranker instance is reused
             // across the boundary, exactly as the real Orchestrator's own single instance would be).
             var ranker = new PersonaRanker(
-                tasteReader, new StubRandomSource(0.99, 0.0, 0.99, 0.0), TimeProvider.System, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+                tasteReader, new StubRandomSource(0.99, 0.0, 0.99, 0.0), TimeProvider.System, new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
             var provider = new RankerPersonaPickProvider(catalog, personaAccessor, ranker, new PersonaRankerOptions());
 
             var envelope = SegmentEnvelope.StationDefault;
@@ -675,7 +675,7 @@ public static class FeatureStationFollowsTheClock
                 PersonaId: 2, Genres: null, EnergyMin: null, EnergyMax: null);
             var store = new FakeScheduleStore(new ScheduleWeekSnapshot([staleSegment]));
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore());
+            var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore(), showStore: null);
 
             store.ArmGate();
             var resolveTask = caching.ResolveAsync(CancellationToken.None);
@@ -722,7 +722,7 @@ public static class FeatureStationFollowsTheClock
             var special = new ScheduleSpecial(Id: 9, onDate, 0, 1440, PersonaId: 99, Genres: null, EnergyMin: null, EnergyMax: null);
             var specialStore = new FakeScheduleSpecialStore([special]);
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             var result = await caching.ResolveAsync(CancellationToken.None);
 
@@ -743,7 +743,7 @@ public static class FeatureStationFollowsTheClock
             var special = new ScheduleSpecial(Id: 9, onDate, 0, 1440, PersonaId: 99, Genres: null, EnergyMin: null, EnergyMax: null);
             var specialStore = new FakeScheduleSpecialStore([special]);
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
             await caching.ResolveAsync(CancellationToken.None); // warms the cache TryGetCurrent reads
 
             var result = caching.TryGetCurrent();
@@ -762,7 +762,7 @@ public static class FeatureStationFollowsTheClock
             var store = new FakeScheduleStore(new ScheduleWeekSnapshot([WeeklyBlock(day, personaId: 1)]));
             var specialStore = new FakeScheduleSpecialStore(); // empty — no special yet
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             var before = await caching.ResolveAsync(CancellationToken.None);
             Assert.Equal(1L, before.PersonaId); // the weekly block, no special yet
@@ -789,7 +789,7 @@ public static class FeatureStationFollowsTheClock
             var store = new FakeScheduleStore(new ScheduleWeekSnapshot([WeeklyBlock(day, personaId: 1)]));
             var specialStore = new FakeScheduleSpecialStore();
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             for (var tick = 0; tick < 5; tick++)
                 await caching.ResolveAsync(CancellationToken.None);
@@ -809,7 +809,7 @@ public static class FeatureStationFollowsTheClock
             var store = new FakeScheduleStore(new ScheduleWeekSnapshot([WeeklyBlock(day, personaId: 1)]));
             var specialStore = new FakeScheduleSpecialStore();
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             await caching.ResolveAsync(CancellationToken.None);
 
@@ -845,7 +845,7 @@ public static class FeatureStationFollowsTheClock
                 PersonaId: 99, Genres: null, EnergyMin: null, EnergyMax: null);
             var specialStore = new FakeScheduleSpecialStore([tomorrowsSpecial]); // seeded from the START
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             var before = await caching.ResolveAsync(CancellationToken.None);
             Assert.Equal(1L, before.PersonaId); // tonight's weekly block — the special is dated TOMORROW
@@ -875,7 +875,7 @@ public static class FeatureStationFollowsTheClock
             var freshSpecial = new ScheduleSpecial(Id: 2, onDate, 0, 1440, PersonaId: 22, Genres: null, EnergyMin: null, EnergyMax: null);
             var specialStore = new FakeScheduleSpecialStore([staleSpecial]);
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             specialStore.ArmGate();
             var resolveTask = caching.ResolveAsync(CancellationToken.None);
@@ -906,7 +906,7 @@ public static class FeatureStationFollowsTheClock
             var specialStore = new FakeScheduleSpecialStore();
             specialStore.ThrowOnListUpcoming = new InvalidOperationException("specials store boom (test double)");
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, specialStore);
+            var caching = new CachingScheduleResolver(store, resolver, specialStore, showStore: null);
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => caching.ResolveAsync(CancellationToken.None));
         }
@@ -928,7 +928,7 @@ public static class FeatureStationFollowsTheClock
             var time = new FakeTimeProvider(now);
             var store = new FakeScheduleStore(new ScheduleWeekSnapshot([segment]));
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore());
+            var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore(), showStore: null);
             var personaStore = new FakePersonaStore();
             var logger = new CapturingLogger<OnAirPersonaAccessor>();
             var accessor = new OnAirPersonaAccessor(caching, personaStore, logger);
@@ -985,7 +985,7 @@ public static class FeatureStationFollowsTheClock
             var time = new FakeTimeProvider(now);
             var scheduleStore = new FakeScheduleStore(new ScheduleWeekSnapshot([segment]));
             var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
-            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+            var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
             var personaStore = new FakePersonaStore();
             personaStore.Add(MakePersona(7, "DJ Fault", "af_fault"));
             var logger = new CapturingLogger<OnAirPersonaAccessor>();

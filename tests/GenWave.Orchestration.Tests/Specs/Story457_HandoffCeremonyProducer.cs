@@ -53,7 +53,7 @@ public static class FeatureHandoffCeremonyProducer
         var scheduleStore = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
         var resolver = new ScheduleResolver(time, stationDefault);
-        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+        var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         var queue = new SpeechDeferralQueue(time);
         var boundaryBias = new FakeBoundaryBiasProvider(lookahead);
         var logger = new CapturingLogger<HandoffCeremonyProducer>();

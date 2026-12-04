@@ -127,19 +127,13 @@ public sealed class CachingScheduleResolver : IOnAirSnapshotSource
     /// When supplied, <see cref="IShowStore.ShowChanged"/> subscribes into the SAME dirty-on-write
     /// posture <paramref name="store"/>/<paramref name="specialStore"/> already use (PLAN T360 review
     /// HIGH-1) —
-    /// see the class remarks' own "no cache divergence" correction. Optional (default
-    /// <see langword="null"/>, mirroring <see cref="ScheduleResolver"/>'s own optional
-    /// <c>IStationClockProvider?</c> collaborator) rather than a fourth required parameter: production
-    /// composition (<c>StationSettingsHostingExtensions</c>) always supplies the real
-    /// <see cref="IShowStore"/> via constructor injection regardless of the default (both singletons are
-    /// registered, so DI resolves it whether or not this parameter is optional) — the default exists so
-    /// the dozens of fixture-style specs across this repo that build a bare (store, resolver,
-    /// specialStore) triple and never touch show identity at all stay unchanged. Omitting it here only
-    /// means an operator's show edit would need an unrelated schedule/specials write (or a restart) to
-    /// reach that ONE fixture's own cache — never a production configuration.
+    /// see the class remarks' own "no cache divergence" correction. Nullable but required (no default; #827 BD-2): production composition
+    /// (<c>StationSettingsHostingExtensions</c>) resolves the real <see cref="IShowStore"/>; a fixture
+    /// that never touches show identity passes <see langword="null"/> and an operator's show edit then
+    /// needs an unrelated schedule/specials write (or a restart) to reach that ONE cache.
     /// </param>
     public CachingScheduleResolver(
-        IScheduleStore store, ScheduleResolver resolver, IScheduleSpecialStore specialStore, IShowStore? showStore = null)
+        IScheduleStore store, ScheduleResolver resolver, IScheduleSpecialStore specialStore, IShowStore? showStore)
     {
         this.store = store;
         this.resolver = resolver;

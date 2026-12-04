@@ -162,14 +162,18 @@ static class StationSettingsHostingExtensions
         // review HIGH-1) IShowStore.ShowChanged, never unsubscribing from any of the three (no
         // IDisposable), so a scoped/transient registration would leak one subscription (and all three
         // wrapped store references) per instance created (T119 review F6, T119's own class remarks).
-        // IShowStore is resolved here via plain constructor injection (the optional showStore
-        // parameter's own default is never reached in production — AddShowStore below registers a real
+        // IShowStore is resolved here via GetService (the nullable showStore
+        // parameter has no default; production never sees null — AddShowStore below registers a real
         // one regardless of registration ORDER, since DI resolves constructor parameters lazily at
         // first use, long after every Add* call in this method has already run). ScheduleResolver
         // itself is a pure (snapshot, specials, wall clock) function with no state of its own — plain
         // AddSingleton is enough, no lifetime hazard either way.
         builder.Services.AddSingleton<ScheduleResolver>();
-        builder.Services.AddSingleton<CachingScheduleResolver>();
+        builder.Services.AddSingleton(sp => new CachingScheduleResolver(
+            sp.GetRequiredService<IScheduleStore>(),
+            sp.GetRequiredService<ScheduleResolver>(),
+            sp.GetRequiredService<IScheduleSpecialStore>(),
+            sp.GetService<IShowStore>()));
 
         // OnAirPersonaAccessor (SPEC F35.2, F35.5, F91.5; STORY-241/242, PLAN T120): the ONE seam the
         // Orchestrator and the preview/status endpoints read the live on-air persona through — now

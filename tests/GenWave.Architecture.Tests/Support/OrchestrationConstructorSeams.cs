@@ -50,13 +50,9 @@ internal static class OrchestrationConstructorSeams
     /// own ordinal-sorted output (round 2, F4) to hold.</summary>
     public static readonly IReadOnlyList<string> KnownViolationsAsOf20260920 = new[]
     {
-        "GenWave.Orchestration.BreakRenderer.announcementCopyWriter",
-        "GenWave.Orchestration.BreakRenderer.announcementRenderer",
-        "GenWave.Orchestration.CachingScheduleResolver.showStore",
         "GenWave.Orchestration.MusicSelectionPolicy.envelopeProvider",
         "GenWave.Orchestration.MusicSelectionPolicy.personaPickProvider",
         "GenWave.Orchestration.MusicSelectionPolicy.requestFulfillmentSource",
-        "GenWave.Orchestration.PersonaRanker.stationClock",
         "GenWave.Orchestration.RollingPatterDurationEstimator.copyBounds",
         "GenWave.Orchestration.ScheduleResolver.stationClock",
     };

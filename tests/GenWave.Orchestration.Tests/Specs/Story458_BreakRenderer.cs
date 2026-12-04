@@ -66,7 +66,7 @@ public static class FeatureBreakRenderer
         public async Task ReturnsFourOutcomes()
         {
             var clock = new FakeTimeProvider(Start);
-            var renderer = new BreakRenderer(new FakeTtsSegmentSource(), clock);
+            var renderer = new BreakRenderer(new FakeTtsSegmentSource(), clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var outcomes = await renderer.RenderAsync(BuildPlan(clock), CancellationToken.None);
 
@@ -78,7 +78,7 @@ public static class FeatureBreakRenderer
         public async Task ReturnsThemInOrdinalOrder()
         {
             var clock = new FakeTimeProvider(Start);
-            var renderer = new BreakRenderer(new FakeTtsSegmentSource(), clock);
+            var renderer = new BreakRenderer(new FakeTtsSegmentSource(), clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var outcomes = await renderer.RenderAsync(BuildPlan(clock), CancellationToken.None);
 
@@ -103,7 +103,7 @@ public static class FeatureBreakRenderer
                 RenderSlot(1, MakeRequest(now, SegmentKind.StationId)),
                 RenderSlot(2, MakeRequest(now, SegmentKind.LeadIn)),
                 RenderSlot(3, MakeRequest(now, SegmentKind.BackAnnounce)));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             // When RenderAsync is called but not yet awaited...
             var render = renderer.RenderAsync(plan, CancellationToken.None);
@@ -130,7 +130,7 @@ public static class FeatureBreakRenderer
         {
             var clock = new FakeTimeProvider(Start);
             var plan = MakePlan(clock.GetUtcNow(), TimeSpan.FromSeconds(5), ReadySlot(1, ReadyItem));
-            var renderer = new BreakRenderer(new FakeTtsSegmentSource(), clock);
+            var renderer = new BreakRenderer(new FakeTtsSegmentSource(), clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var outcomes = await renderer.RenderAsync(plan, CancellationToken.None);
 
@@ -144,7 +144,7 @@ public static class FeatureBreakRenderer
             var clock = new FakeTimeProvider(Start);
             var tts = new FakeTtsSegmentSource();
             var plan = MakePlan(clock.GetUtcNow(), TimeSpan.FromSeconds(5), ReadySlot(1, ReadyItem));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             await renderer.RenderAsync(plan, CancellationToken.None);
 
@@ -239,7 +239,7 @@ public static class FeatureBreakRenderer
             var budget = TimeSpan.FromSeconds(5);
             var tts = new FakeTtsSegmentSource { RenderDelay = budget, TimeProvider = clock };
             var plan = MakePlan(clock.GetUtcNow(), budget, RenderSlot(1, MakeRequest(clock.GetUtcNow())));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var pending = renderer.RenderAsync(plan, CancellationToken.None);
             clock.Advance(budget);
@@ -264,7 +264,7 @@ public static class FeatureBreakRenderer
             var clock = new FakeTimeProvider(Start);
             var tts = new FakeTtsSegmentSource { AlwaysReturnNull = true };
             var plan = MakePlan(clock.GetUtcNow(), TimeSpan.FromSeconds(5), RenderSlot(1, MakeRequest(clock.GetUtcNow())));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var outcomes = await renderer.RenderAsync(plan, CancellationToken.None);
 
@@ -283,7 +283,7 @@ public static class FeatureBreakRenderer
             var clock = new FakeTimeProvider(Start);
             var tts = new FakeTtsSegmentSource { ShouldThrow = _ => true };
             var plan = MakePlan(clock.GetUtcNow(), TimeSpan.FromSeconds(5), RenderSlot(1, MakeRequest(clock.GetUtcNow())));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var outcomes = await renderer.RenderAsync(plan, CancellationToken.None);
 
@@ -297,7 +297,7 @@ public static class FeatureBreakRenderer
             var clock = new FakeTimeProvider(Start);
             var tts = new FakeTtsSegmentSource { ShouldThrow = _ => true };
             var plan = MakePlan(clock.GetUtcNow(), TimeSpan.FromSeconds(5), RenderSlot(1, MakeRequest(clock.GetUtcNow())));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var outcomes = await renderer.RenderAsync(plan, CancellationToken.None);
 
@@ -317,7 +317,7 @@ public static class FeatureBreakRenderer
             var budget = TimeSpan.FromSeconds(5);
             var tts = new FakeTtsSegmentSource { RenderDelay = TimeSpan.FromSeconds(6), TimeProvider = clock };
             var plan = MakePlan(clock.GetUtcNow(), budget, RenderSlot(1, MakeRequest(clock.GetUtcNow())));
-            var renderer = new BreakRenderer(tts, clock);
+            var renderer = new BreakRenderer(tts, clock, announcementRenderer: null, announcementCopyWriter: null);
 
             var pending = renderer.RenderAsync(plan, CancellationToken.None);
             clock.Advance(budget);
