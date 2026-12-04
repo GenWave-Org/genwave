@@ -25,10 +25,12 @@ file sealed class FakeMediaPurge : IMediaPurge
 {
     public MediaPurgeOutcome Outcome { get; set; } = new(Candidates: 0, LibraryTotal: 0, Deleted: 0);
     public (int OlderThanDays, bool DryRun)? LastCall { get; private set; }
+    public int? LastConfirmCount { get; private set; }
 
-    public Task<MediaPurgeOutcome> PurgeUnavailableAsync(int olderThanDays, bool dryRun, CancellationToken ct)
+    public Task<MediaPurgeOutcome> PurgeUnavailableAsync(int olderThanDays, bool dryRun, int? confirmCount, CancellationToken ct)
     {
         LastCall = (olderThanDays, dryRun);
+        LastConfirmCount = confirmCount;
         return Task.FromResult(Outcome);
     }
 }
@@ -181,6 +183,78 @@ public static class FeaturePurgeUnavailableEndpoint
 
             var ok = Assert.IsType<OkObjectResult>(result);
             Assert.Equal(50, PurgeEndpointHarness.GetProperty<int>(ok.Value, "deleted"));
+        }
+    }
+
+    // gh-#656 — the typed-count override
+    public sealed class ScenarioConfirmCountOverride
+    {
+        [Fact]
+        public async Task The_409_carries_the_counts_as_machine_readable_extensions()
+        {
+            var (controller, _) = PurgeEndpointHarness.Build(new MediaPurgeOutcome(Candidates: 60, LibraryTotal: 100, Deleted: 0));
+
+            var result = await controller.PurgeUnavailable(new PurgeUnavailableRequest(), CancellationToken.None);
+
+            var problem = Assert.IsType<ProblemDetails>(Assert.IsType<ConflictObjectResult>(result).Value);
+            Assert.Equal(60, problem.Extensions["candidates"]);
+            Assert.Equal(100, problem.Extensions["libraryTotal"]);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-5)]
+        public async Task A_confirmCount_below_one_is_rejected_before_anything_is_counted(int confirmCount)
+        {
+            var (controller, purge) = PurgeEndpointHarness.Build(new MediaPurgeOutcome(0, 100, 0));
+
+            var result = await controller.PurgeUnavailable(
+                new PurgeUnavailableRequest(ConfirmCount: confirmCount), CancellationToken.None);
+
+            Assert.IsType<BadRequestObjectResult>(result);
+            Assert.Null(purge.LastCall);
+        }
+
+        [Fact]
+        public async Task A_mismatched_confirmation_says_the_count_changed()
+        {
+            var (controller, purge) = PurgeEndpointHarness.Build(new MediaPurgeOutcome(Candidates: 1540, LibraryTotal: 2556, Deleted: 0));
+
+            var result = await controller.PurgeUnavailable(
+                new PurgeUnavailableRequest(ConfirmCount: 1532), CancellationToken.None);
+
+            Assert.Equal(1532, purge.LastConfirmCount);
+            var problem = Assert.IsType<ProblemDetails>(Assert.IsType<ConflictObjectResult>(result).Value);
+            Assert.Equal(
+                "You confirmed 1532 but 1540 tracks would now be deleted — check the mount, then try again.",
+                problem.Detail);
+            Assert.Equal(1540, problem.Extensions["candidates"]);
+        }
+
+        [Fact]
+        public async Task A_confirmation_that_matched_reports_deleted()
+        {
+            var (controller, purge) = PurgeEndpointHarness.Build(
+                new MediaPurgeOutcome(Candidates: 60, LibraryTotal: 100, Deleted: 60, ConfirmedByCount: true));
+
+            var result = await controller.PurgeUnavailable(
+                new PurgeUnavailableRequest(ConfirmCount: 60), CancellationToken.None);
+
+            Assert.Equal(60, purge.LastConfirmCount);
+            var ok = Assert.IsType<OkObjectResult>(result);
+            Assert.Equal(60, PurgeEndpointHarness.GetProperty<int>(ok.Value, "deleted"));
+        }
+
+        [Fact]
+        public async Task A_dry_run_with_a_confirmation_still_gets_the_plain_refusal_text()
+        {
+            var (controller, _) = PurgeEndpointHarness.Build(new MediaPurgeOutcome(Candidates: 60, LibraryTotal: 100, Deleted: 0));
+
+            var result = await controller.PurgeUnavailable(
+                new PurgeUnavailableRequest(DryRun: true, ConfirmCount: 60), CancellationToken.None);
+
+            var problem = Assert.IsType<ProblemDetails>(Assert.IsType<ConflictObjectResult>(result).Value);
+            Assert.DoesNotContain("You confirmed", problem.Detail);
         }
     }
 }

@@ -12,12 +12,20 @@ import { readErrorMessage } from "@/lib/problem-details";
 export type PurgeUnavailableResult =
   | { kind: "counted"; wouldDelete: number }
   | { kind: "purged"; deleted: number }
-  | { kind: "refused"; message: string }
+  | { kind: "refused"; message: string; candidates?: number; libraryTotal?: number }
   | { kind: "error"; message: string };
 
 interface PurgeUnavailableOptions {
   olderThanDays: number;
   dryRun: boolean;
+  /** gh-#656 — the operator-typed count that overrides the over-half refusal. Real purges only. */
+  confirmCount?: number;
+}
+
+interface RefusalBody {
+  detail?: string;
+  candidates?: unknown;
+  libraryTotal?: unknown;
 }
 
 interface DryRunBody {
@@ -28,6 +36,22 @@ interface PurgeBody {
   deleted?: number;
 }
 
+/** The 409's plain-words `detail` plus its machine-readable counts (gh-#656) — never parsed from prose. */
+async function readRefusal(resp: Response): Promise<PurgeUnavailableResult> {
+  try {
+    const body = (await resp.json()) as RefusalBody | null;
+    return {
+      kind: "refused",
+      message:
+        typeof body?.detail === "string" && body.detail !== "" ? body.detail : `Unexpected error (${resp.status})`,
+      candidates: typeof body?.candidates === "number" ? body.candidates : undefined,
+      libraryTotal: typeof body?.libraryTotal === "number" ? body.libraryTotal : undefined,
+    };
+  } catch {
+    return { kind: "refused", message: `Unexpected error (${resp.status})` };
+  }
+}
+
 export async function purgeUnavailable(
   options: PurgeUnavailableOptions
 ): Promise<PurgeUnavailableResult> {
@@ -36,14 +60,18 @@ export async function purgeUnavailable(
     resp = await fetch("/api/media/purge-unavailable", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ olderThanDays: options.olderThanDays, dryRun: options.dryRun }),
+      body: JSON.stringify({
+        olderThanDays: options.olderThanDays,
+        dryRun: options.dryRun,
+        ...(options.confirmCount === undefined ? {} : { confirmCount: options.confirmCount }),
+      }),
     });
   } catch {
     return { kind: "error", message: "Network error — the purge request never reached the station." };
   }
 
   if (resp.status === 409) {
-    return { kind: "refused", message: await readErrorMessage(resp) };
+    return await readRefusal(resp);
   }
 
   if (!resp.ok) {

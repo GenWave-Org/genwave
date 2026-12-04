@@ -82,7 +82,7 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRowAsync(db, "/media/also-here.flac");
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, confirmCount: null, CancellationToken.None);
 
             Assert.Equal(new MediaPurgeOutcome(Candidates: 1, LibraryTotal: 4, Deleted: 1), outcome);
             Assert.False(await RowExistsAsync(db, old));
@@ -106,7 +106,7 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRowAsync(db, "/media/here.flac");
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, confirmCount: null, CancellationToken.None);
 
             Assert.Equal(0, outcome.Candidates);
             Assert.True(await RowExistsAsync(db, unstamped));
@@ -132,7 +132,7 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRatingAsync(db, here);
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, confirmCount: null, CancellationToken.None);
 
             Assert.Equal(1, outcome.Deleted);
             Assert.Equal(0, await RatingCountAsync(db, old));
@@ -159,7 +159,7 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRowAsync(db, "/media/here.flac");
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, confirmCount: null, CancellationToken.None);
 
             Assert.True(outcome.TripwireTripped);
             Assert.Equal(new MediaPurgeOutcome(Candidates: 2, LibraryTotal: 3, Deleted: 0), outcome);
@@ -178,7 +178,7 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRowAsync(db, "/media/also-here.flac");
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: false, confirmCount: null, CancellationToken.None);
 
             Assert.False(outcome.TripwireTripped);
             Assert.Equal(2, outcome.Deleted);
@@ -204,7 +204,7 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRowAsync(db, "/media/also-here.flac");
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: true, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: true, confirmCount: null, CancellationToken.None);
 
             Assert.Equal(new MediaPurgeOutcome(Candidates: 1, LibraryTotal: 3, Deleted: 0), outcome);
             Assert.True(await RowExistsAsync(db, old));
@@ -219,10 +219,105 @@ public static class FeaturePurgeUnavailableRepository
             await InsertRowAsync(db, "/media/here.flac");
             var repo = Harness.Repo(db);
 
-            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: true, CancellationToken.None);
+            var outcome = await repo.PurgeUnavailableAsync(olderThanDays: 7, dryRun: true, confirmCount: null, CancellationToken.None);
 
             Assert.True(outcome.TripwireTripped);
             Assert.Equal(0, outcome.Deleted);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // gh-#656 — the operator's typed-count override of the tripwire
+    // ---------------------------------------------------------------------
+
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioConfirmCountOverride(DatabaseFixture db)
+    {
+        static async Task<(long GoneA, long GoneB)> SeedOverHalfAsync(DatabaseFixture db)
+        {
+            await db.ResetAsync();
+            var goneA = await InsertUnavailableRowAsync(db, "/media/gone-a.flac", "10 days");
+            var goneB = await InsertUnavailableRowAsync(db, "/media/gone-b.flac", "10 days");
+            await InsertRowAsync(db, "/media/here.flac");
+            return (goneA, goneB);
+        }
+
+        [Fact]
+        public async Task Over_half_with_no_confirmation_deletes_nothing()
+        {
+            var (goneA, goneB) = await SeedOverHalfAsync(db);
+
+            var outcome = await Harness.Repo(db).PurgeUnavailableAsync(7, dryRun: false, confirmCount: null, CancellationToken.None);
+
+            Assert.True(outcome.TripwireTripped);
+            Assert.True(await RowExistsAsync(db, goneA));
+            Assert.True(await RowExistsAsync(db, goneB));
+        }
+
+        [Fact]
+        public async Task Over_half_with_the_matching_count_deletes_and_is_not_reported_as_refused()
+        {
+            var (goneA, goneB) = await SeedOverHalfAsync(db);
+
+            var outcome = await Harness.Repo(db).PurgeUnavailableAsync(7, dryRun: false, confirmCount: 2, CancellationToken.None);
+
+            Assert.False(outcome.TripwireTripped);
+            Assert.True(outcome.TripwireOverridden);
+            Assert.Equal(2, outcome.Deleted);
+            Assert.False(await RowExistsAsync(db, goneA));
+            Assert.False(await RowExistsAsync(db, goneB));
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(3)]
+        public async Task Over_half_with_a_wrong_count_deletes_nothing_and_stays_refused(int wrongCount)
+        {
+            var (goneA, goneB) = await SeedOverHalfAsync(db);
+
+            var outcome = await Harness.Repo(db).PurgeUnavailableAsync(7, dryRun: false, confirmCount: wrongCount, CancellationToken.None);
+
+            Assert.True(outcome.TripwireTripped);
+            Assert.Equal(0, outcome.Deleted);
+            Assert.True(await RowExistsAsync(db, goneA));
+            Assert.True(await RowExistsAsync(db, goneB));
+        }
+
+        [Fact]
+        public async Task A_dry_run_ignores_the_confirmation_and_still_reports_the_refusal()
+        {
+            var (goneA, _) = await SeedOverHalfAsync(db);
+
+            var outcome = await Harness.Repo(db).PurgeUnavailableAsync(7, dryRun: true, confirmCount: 2, CancellationToken.None);
+
+            Assert.True(outcome.TripwireTripped);
+            Assert.Equal(0, outcome.Deleted);
+            Assert.True(await RowExistsAsync(db, goneA));
+        }
+
+        [Fact]
+        public async Task Under_half_deletes_as_before_whatever_the_confirmation_says()
+        {
+            await db.ResetAsync();
+            var gone = await InsertUnavailableRowAsync(db, "/media/gone.flac", "10 days");
+            await InsertRowAsync(db, "/media/here.flac");
+            await InsertRowAsync(db, "/media/also-here.flac");
+
+            var outcome = await Harness.Repo(db).PurgeUnavailableAsync(7, dryRun: false, confirmCount: 99, CancellationToken.None);
+
+            Assert.False(outcome.TripwireTripped);
+            Assert.Equal(1, outcome.Deleted);
+            Assert.False(await RowExistsAsync(db, gone));
+        }
+
+        [Fact]
+        public async Task A_confirmation_below_one_fails_fast()
+        {
+            await db.ResetAsync();
+
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+                () => Harness.Repo(db).PurgeUnavailableAsync(7, dryRun: false, confirmCount: 0, CancellationToken.None));
         }
     }
 }
