@@ -168,7 +168,12 @@ static class StationSettingsHostingExtensions
         // first use, long after every Add* call in this method has already run). ScheduleResolver
         // itself is a pure (snapshot, specials, wall clock) function with no state of its own — plain
         // AddSingleton is enough, no lifetime hazard either way.
-        builder.Services.AddSingleton<ScheduleResolver>();
+        // IStationClockProvider is optional (null = the process zone); GetService, not auto-activation,
+        // because MS DI ignores the nullable annotation on a required parameter.
+        builder.Services.AddSingleton(sp => new ScheduleResolver(
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IStationDefaultEnvelopeSource>(),
+            sp.GetService<IStationClockProvider>()));
         builder.Services.AddSingleton(sp => new CachingScheduleResolver(
             sp.GetRequiredService<IScheduleStore>(),
             sp.GetRequiredService<ScheduleResolver>(),

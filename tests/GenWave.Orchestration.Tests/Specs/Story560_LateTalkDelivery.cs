@@ -19,7 +19,7 @@ public static class FeatureLateTalkDelivery
         var context = new BreakContext(1, null, null, null, new CadenceConfig(), identity, Start, null, new HashSet<SpeechDeferralKind>(), TimeSpan.Zero);
         var events = new CapturingStationEventSink();
 
-        new BreakDelivery(NullLogger<BreakDelivery>.Instance, events, new RollingPatterDurationEstimator())
+        new BreakDelivery(NullLogger<BreakDelivery>.Instance, events, new RollingPatterDurationEstimator(copyBounds: null))
             .Deliver(new BreakPlan(1, context, TimeSpan.FromSeconds(5), [slot]), [outcome]);
         return events;
     }

@@ -214,7 +214,7 @@ public sealed class OrchestratorBuilder
         {
             var scheduleStore = new FakeScheduleStore(snapshot);
             var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-            var resolver = new ScheduleResolver(resolvedTime, stationDefault);
+            var resolver = new ScheduleResolver(resolvedTime, stationDefault, stationClock: null);
             resolvedScheduleResolver = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         }
 
@@ -299,7 +299,7 @@ public sealed class OrchestratorBuilder
         // the SAME estimator instance the Orchestrator's own patterEstimator: argument below passes,
         // so a spec that reads ObserveRendered calls through one sees them from the other too (see
         // this class's own remarks for why patterEstimator itself never defaults to a fake).
-        var resolvedPatterEstimator = patterEstimator ?? new RollingPatterDurationEstimator();
+        var resolvedPatterEstimator = patterEstimator ?? new RollingPatterDurationEstimator(copyBounds: null);
         var resolvedBreakDelivery = new BreakDelivery(
             new ForwardingLogger<BreakDelivery>(resolvedLogger), resolvedEvents, resolvedPatterEstimator);
 

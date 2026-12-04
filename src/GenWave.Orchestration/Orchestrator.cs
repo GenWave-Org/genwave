@@ -345,7 +345,7 @@ public sealed partial class Orchestrator(
     // estimator carries rolling state, and sharing one static instance across constructions would
     // bleed one test's (or one hypothetical second station's) observed history into another's
     // estimates.
-    readonly IPatterDurationEstimator patterEstimator = patterEstimator ?? new RollingPatterDurationEstimator();
+    readonly IPatterDurationEstimator patterEstimator = patterEstimator ?? new RollingPatterDurationEstimator(copyBounds: null);
 
     // SPEC F124.4 (PLAN T269): same null-coalesced-default idiom as patterEstimator above.
     // A host that has not yet wired the real IOptionsMonitor-backed implementation (every
