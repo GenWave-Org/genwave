@@ -108,7 +108,7 @@ public static class FeatureBoundaryFitSelection
                 clock.GetUtcNow() + TimeSpan.FromMinutes(5),
                 new HandoffContext("af_flip", "Flip", "Mic Cardioid"));
 
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             for (var i = 0; i < 3; i++)
             {
                 estimator.ObserveRendered(SegmentKind.BackAnnounce, null, "default", TimeSpan.FromSeconds(15));

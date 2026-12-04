@@ -70,7 +70,7 @@ public static class FeatureBreakDelivery
             {
                 new RenderedOutcome(MakeItem("one")), new FailedOutcome(), new RenderedOutcome(MakeItem("three")),
             };
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             var outcome = delivery.Deliver(plan, outcomes);
 
@@ -96,7 +96,7 @@ public static class FeatureBreakDelivery
                 new RenderedOutcome(MakeItem("tts:announcement-2")),
                 new RenderedOutcome(MakeItem("ad-1")),
             };
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             var outcome = delivery.Deliver(plan, outcomes);
 
@@ -114,7 +114,7 @@ public static class FeatureBreakDelivery
         {
             var slot = RenderSlot(1, SegmentKind.Announcement, new Reservation(ReservationKind.Announcement, "7"));
             var plan = MakePlan(TimeSpan.FromSeconds(5), slot);
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             var outcome = delivery.Deliver(plan, [new RenderedOutcome(MakeItem("tts:abc123"))]);
 
@@ -163,7 +163,7 @@ public static class FeatureBreakDelivery
                 2, SegmentKind.Announcement, AnnouncementReservation, new WarnDrop(new AnnouncementWarnSubject()));
             var plan = MakePlan(TimeSpan.FromSeconds(5), adSlot, announcementSlot);
             var outcomes = new SlotOutcome[] { new RenderedOutcome(MakeItem("ad-1")), new FailedOutcome() };
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
             return delivery.Deliver(plan, outcomes);
         }
 
@@ -207,7 +207,7 @@ public static class FeatureBreakDelivery
             var slot = RenderSlot(1, SegmentKind.ContextSegment, drop: new WarnDrop(new ContextProviderWarnSubject("weather")));
             var plan = MakePlan(TimeSpan.FromSeconds(5), slot);
             var logger = new CapturingLogger<BreakDelivery>();
-            var delivery = new BreakDelivery(logger, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(logger, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             delivery.Deliver(plan, [new FailedOutcome()]);
 
@@ -227,7 +227,7 @@ public static class FeatureBreakDelivery
             var slot = RenderSlot(1, SegmentKind.SignOff, drop: new WarnAndEventDrop());
             var plan = MakePlan(TimeSpan.FromSeconds(5), slot);
             var events = new CapturingStationEventSink();
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, events, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, events, new RollingPatterDurationEstimator(copyBounds: null));
 
             delivery.Deliver(plan, [new FailedOutcome()]);
 
@@ -293,7 +293,7 @@ public static class FeatureBreakDelivery
             var adSlot = ReadySlot(1, SegmentKind.Ad, MakeItem("ad-1"), adReservation);
             var announcementSlot = RenderSlot(2, SegmentKind.Announcement, announcementReservation);
             var plan = MakePlan(TimeSpan.FromSeconds(5), adSlot, announcementSlot);
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             var outcome = delivery.Abandon(plan);
 
@@ -307,7 +307,7 @@ public static class FeatureBreakDelivery
             var adReservation = new Reservation(ReservationKind.AdSpot, "ad-1");
             var adSlot = ReadySlot(1, SegmentKind.Ad, MakeItem("ad-1"), adReservation);
             var plan = MakePlan(TimeSpan.FromSeconds(5), adSlot);
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             var outcome = delivery.Abandon(plan);
 
@@ -321,7 +321,7 @@ public static class FeatureBreakDelivery
             var announcementReservation = new Reservation(ReservationKind.Announcement, "7");
             var announcementSlot = RenderSlot(1, SegmentKind.Announcement, announcementReservation);
             var plan = MakePlan(TimeSpan.FromSeconds(5), announcementSlot);
-            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator());
+            var delivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, NoOpStationEventSink.Instance, new RollingPatterDurationEstimator(copyBounds: null));
 
             var outcome = delivery.Abandon(plan);
 

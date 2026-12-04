@@ -168,7 +168,7 @@ public static class FeatureDeepCutsAndTheRelaxLadder
             var block = new ScheduleSegment(
                 Id: 1, Day: day, StartMinute: 540, EndMinute: 720,
                 PersonaId: null, Genres: null, EnergyMin: null, EnergyMax: null, Show: deepCuts);
-            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
 
             var result = resolver.Resolve(new ScheduleWeekSnapshot([block]));
 
@@ -235,7 +235,7 @@ public static class FeatureDeepCutsAndTheRelaxLadder
                 PersonaId: 7, Genres: ["Rock"], EnergyMin: 0.2, EnergyMax: 0.8, Show: showWithDormantFields);
             var stationDefault = new FakeStationDefaultEnvelopeSource(
                 new SegmentEnvelope(TimeOnly.MinValue, TimeOnly.MaxValue, ["Jazz"], new EnergyRange(0.0, 1.0)));
-            var resolver = new ScheduleResolver(time, stationDefault);
+            var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
 
             var result = resolver.Resolve(new ScheduleWeekSnapshot([block]));
 
@@ -268,7 +268,7 @@ public static class FeatureDeepCutsAndTheRelaxLadder
                 Id: 1, Day: day, StartMinute: 540, EndMinute: 720,
                 PersonaId: null, Genres: null, EnergyMin: null, EnergyMax: null, Show: showBefore);
             var scheduleStore = new FakeScheduleStore(new ScheduleWeekSnapshot([block]));
-            var resolverCore = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+            var resolverCore = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
             var showStore = new FakeShowStore();
             var caching = new CachingScheduleResolver(scheduleStore, resolverCore, new FakeScheduleSpecialStore(), showStore);
 

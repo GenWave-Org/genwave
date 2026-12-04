@@ -88,7 +88,7 @@ namespace GenWave.Orchestration;
 public sealed class ScheduleResolver(
     TimeProvider timeProvider,
     IStationDefaultEnvelopeSource defaultEnvelopeSource,
-    IStationClockProvider? stationClock = null)
+    IStationClockProvider? stationClock)
 {
     const int MinutesPerDay = 1440;
     const int MinutesPerWeek = MinutesPerDay * 7;

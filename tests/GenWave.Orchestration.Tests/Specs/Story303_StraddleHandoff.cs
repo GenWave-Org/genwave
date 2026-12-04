@@ -657,7 +657,7 @@ public static class FeatureStraddleHandoff
         {
             var time = new FakeTimeProvider(JustBeforeNoon);
             var scheduleStore = new FakeScheduleStore(snapshot);
-            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
             var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
             var queue = new SpeechDeferralQueue(time);
             var orchestrator = new OrchestratorBuilder()

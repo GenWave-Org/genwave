@@ -52,7 +52,7 @@ public static class FeatureDjsHandOffAudibly
         var time = new FakeTimeProvider(now);
         var scheduleStore = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-        var resolver = new ScheduleResolver(time, stationDefault);
+        var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
         var caching = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         var personaAccessor = new OnAirPersonaAccessor(caching, personaStore, NullLogger<OnAirPersonaAccessor>.Instance);
 

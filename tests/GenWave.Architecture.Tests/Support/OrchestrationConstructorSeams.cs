@@ -53,8 +53,6 @@ internal static class OrchestrationConstructorSeams
         "GenWave.Orchestration.MusicSelectionPolicy.envelopeProvider",
         "GenWave.Orchestration.MusicSelectionPolicy.personaPickProvider",
         "GenWave.Orchestration.MusicSelectionPolicy.requestFulfillmentSource",
-        "GenWave.Orchestration.RollingPatterDurationEstimator.copyBounds",
-        "GenWave.Orchestration.ScheduleResolver.stationClock",
     };
 
     /// <summary>Every <c>"DeclaringType.FullName.ParameterName"</c> pair, across every public

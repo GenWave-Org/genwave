@@ -44,7 +44,7 @@ using GenWave.Core.Domain;
 /// test) falls back to <see cref="DefaultMaxCopyChars"/> — <c>LlmOptions.MaxCopyChars</c>'s own
 /// shipped default, duplicated here because this project cannot reference <c>GenWave.Tts</c>.
 /// </param>
-public sealed class RollingPatterDurationEstimator(ICopyBoundsProvider? copyBounds = null)
+public sealed class RollingPatterDurationEstimator(ICopyBoundsProvider? copyBounds)
     : IPatterDurationEstimator
 {
     /// <summary>Mirror of <c>LlmOptions.MaxCopyChars</c>'s default (SPEC F34.5) — see the ctor param remarks.</summary>

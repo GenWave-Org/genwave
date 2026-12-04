@@ -33,7 +33,7 @@ public static class FeatureIdentityChokepoint
             var block = new ScheduleSegment(
                 Id: 1, Day: day, StartMinute: 540, EndMinute: 720,
                 PersonaId: 7, Genres: null, EnergyMin: null, EnergyMax: null, Show: NightMoves);
-            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
 
             // When the resolver snapshot is read during that block
             var result = resolver.Resolve(new ScheduleWeekSnapshot([block]));
@@ -56,7 +56,7 @@ public static class FeatureIdentityChokepoint
             var unnamedBlock = new ScheduleSegment(
                 Id: 1, Day: day, StartMinute: 540, EndMinute: 720,
                 PersonaId: 7, Genres: null, EnergyMin: null, EnergyMax: null);
-            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
 
             // When the snapshot is read during that block
             var staffedResult = resolver.Resolve(new ScheduleWeekSnapshot([unnamedBlock]));
@@ -99,7 +99,7 @@ public static class FeatureIdentityChokepoint
                 Id: 1, Day: day, StartMinute: 540, EndMinute: 720,
                 PersonaId: 7, Genres: null, EnergyMin: null, EnergyMax: null, Show: NightMoves);
             var musicOnlyBlock = staffedBlock with { PersonaId = null };
-            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+            var resolver = new ScheduleResolver(time, new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
 
             // When any v1 path resolves identity
             var staffedResult = resolver.Resolve(new ScheduleWeekSnapshot([staffedBlock]));
@@ -136,7 +136,7 @@ public static class FeatureIdentityChokepoint
             var snapshot = new ScheduleWeekSnapshot([onAir, upNext]);
             var stationDefault = new FakeStationDefaultEnvelopeSource(
                 new SegmentEnvelope(TimeOnly.MinValue, TimeOnly.MaxValue, ["Jazz"], new EnergyRange(0.0, 1.0)));
-            var resolver = new ScheduleResolver(time, stationDefault);
+            var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
 
             // When the resolver produces snapshots across a full week (the boundary crossing below
             // stands in for "across the week" — the SAME assertions Story241's own pre-F116 fact

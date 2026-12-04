@@ -31,7 +31,7 @@ public static class FeatureSpecialsRung
     // ---------------------------------------------------------------------
 
     static ScheduleResolver BuildResolver(DateTimeOffset now) =>
-        new(new FakeTimeProvider(now), new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault));
+        new(new FakeTimeProvider(now), new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault), stationClock: null);
 
     static ScheduleSegment Weekly(
         DayOfWeek day, int start, int end, long? personaId, ShowSummary? show = null,
