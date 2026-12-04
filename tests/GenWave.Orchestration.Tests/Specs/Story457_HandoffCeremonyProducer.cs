@@ -58,7 +58,7 @@ public static class FeatureHandoffCeremonyProducer
         var boundaryBias = new FakeBoundaryBiasProvider(lookahead);
         var logger = new CapturingLogger<HandoffCeremonyProducer>();
         var producer = new HandoffCeremonyProducer(
-            queue, boundaryBias, logger, scheduleResolver: caching, personaStore: personaStore);
+            queue, boundaryBias, logger, personaStore: personaStore, speakerSnapshots: null, scheduleResolver: caching);
 
         return new Harness(producer, queue, time, boundaryBias, logger);
     }
@@ -430,7 +430,7 @@ public static class FeatureHandoffCeremonyProducer
             var queue = new SpeechDeferralQueue(time);
             var logger = new CapturingLogger<HandoffCeremonyProducer>();
             var producer = new HandoffCeremonyProducer(
-                queue, new FakeBoundaryBiasProvider(TimeSpan.FromMinutes(10)), logger, scheduleResolver: null);
+                queue, new FakeBoundaryBiasProvider(TimeSpan.FromMinutes(10)), logger, personaStore: null, speakerSnapshots: null, scheduleResolver: null);
 
             await producer.ArmAsync(Identity, time.GetUtcNow(), CancellationToken.None);
             await producer.ArmAsync(Identity, time.GetUtcNow(), CancellationToken.None);

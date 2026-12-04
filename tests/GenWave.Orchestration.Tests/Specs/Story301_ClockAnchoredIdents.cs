@@ -95,7 +95,7 @@ public static class FeatureClockAnchoredIdents
             {
                 Current = new StationImagingSettings(ClockAnchoredIdents: true, TimeAnnouncements: false),
             };
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce(); // first tick, ~15 minutes before the hour
             clock.Advance(TimeSpan.FromMinutes(10));
@@ -119,7 +119,7 @@ public static class FeatureClockAnchoredIdents
             {
                 Current = new StationImagingSettings(ClockAnchoredIdents: true, TimeAnnouncements: true),
             };
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce();
 
@@ -245,7 +245,7 @@ public static class FeatureClockAnchoredIdents
             {
                 Current = new StationImagingSettings(ClockAnchoredIdents: true, TimeAnnouncements: false),
             };
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce(); // tick 13:45 — arms the 14:00 deferral
             clock.Advance(TimeSpan.FromMinutes(15) + TimeSpan.FromSeconds(15)); // 14:00:15 — hour turned, no drain
@@ -269,7 +269,7 @@ public static class FeatureClockAnchoredIdents
             {
                 Current = new StationImagingSettings(ClockAnchoredIdents: true, TimeAnnouncements: false),
             };
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce(); // tick 13:45 — arms 14:00
             clock.Advance(TimeSpan.FromMinutes(17)); // 14:02 — a boundary decision drains it
@@ -372,7 +372,7 @@ public static class FeatureClockAnchoredIdents
             {
                 Current = new StationImagingSettings(ClockAnchoredIdents: true, TimeAnnouncements: false),
             };
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce();
 
@@ -394,7 +394,7 @@ public static class FeatureClockAnchoredIdents
             var clock = new FakeTimeProvider(new DateTimeOffset(2026, 8, 8, 13, 45, 0, TimeSpan.Zero));
             var queue = new SpeechDeferralQueue(clock);
             var settings = new FakeStationImagingSettingsProvider(); // both-false default
-            var producer = new ClockAnchoredImagingProducer(queue, settings, clock);
+            var producer = new ClockAnchoredImagingProducer(queue, settings, clock, stationClock: null);
 
             producer.Produce();
             clock.Advance(TimeSpan.FromMinutes(20));

@@ -55,18 +55,18 @@ public sealed partial class BreakPlanner(
     SpeechDeferralQueue deferralQueue,
     TimeProvider timeProvider,
     IStationScopeProvider scopeProvider,
-    IStationClockProvider? stationClock = null,
+    IStationClockProvider? stationClock,
+    IContextSettingsProvider? contextSettings,
+    IMediaCatalog? catalog,
+    IStationImagingSettingsProvider? imagingSettings,
+    IAnnouncementSource? announcementSource,
+    ITtsVoiceLister? voiceLister,
+    IAdCadenceProvider? adCadenceProvider,
+    IAdSpotVend? adSpotVend,
+    IPersonaStore? personaStore,
+    ISpeakerSnapshotSource? speakerSnapshots,
     CachingScheduleResolver? scheduleResolver = null,
-    IContextSettingsProvider? contextSettings = null,
-    IMediaCatalog? catalog = null,
-    IStationImagingSettingsProvider? imagingSettings = null,
-    CrosstalkPlanner? crosstalkPlanner = null,
-    IAnnouncementSource? announcementSource = null,
-    ITtsVoiceLister? voiceLister = null,
-    IAdCadenceProvider? adCadenceProvider = null,
-    IAdSpotVend? adSpotVend = null,
-    IPersonaStore? personaStore = null,
-    ISpeakerSnapshotSource? speakerSnapshots = null)
+    CrosstalkPlanner? crosstalkPlanner = null)
 {
     static readonly TimeSpan TimeDateHonestyThreshold = TimeSpan.FromSeconds(90);
     const int AnnouncementVendCap = 2;
