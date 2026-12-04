@@ -180,7 +180,7 @@ public static class FeatureSettingsSurfaceCompletion
             var tts = new DelayableTtsSegmentSource(time) { RenderDelay = TimeSpan.FromSeconds(10) };
             var budgetProvider = new FakeRenderBudgetProvider(TimeSpan.FromSeconds(1));
 
-            var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+            var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(identityProvider)
                 .WithScope(scopeProvider)

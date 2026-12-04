@@ -318,7 +318,7 @@ public static class FeatureSpeakerTravelsWithThePlan
                 .WithScope(new FakeStationScopeProvider(new LibraryScope([1L])))
                 .WithCadence(Cadence(leadIn: false, backAnnounce: false))
                 .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-                .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance))
+                .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
                 .WithTts(new FakeTtsSegmentSource())
                 .WithPersonaAccessor(new FakeActivePersonaAccessor())
                 .WithLogger(NullLogger<Orchestrator>.Instance)

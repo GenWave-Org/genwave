@@ -1,9 +1,9 @@
 // STORY-460 — The Orchestrator after (gh-#401 · SPEC F193 · PLAN T537)
 //
 // BDD specification — xUnit. AC1 reflects every public constructor in GenWave.Orchestration
-// (Support/OrchestrationConstructorSeams.cs is the detector plus a named, dated, STORY-460-local
-// baseline of what was already violating the rule when this fact went live — see that type's own
-// remarks for why it is not wired through the shared L1-L11/ExemptionBaseline apparatus). AC2 reads
+// (Support/OrchestrationConstructorSeams.cs is the detector; the rule is absolute, no baseline —
+// see that type's own remarks for why it is not wired through the shared L1-L11/ExemptionBaseline
+// apparatus). AC2 reads
 // the shared IL call-site scan (Support/OrchestratorConstructionSites.cs, shared with
 // Story451_ConstructionPins.cs) as one set-equality claim. AC3 reflects typeof(Orchestrator)
 // directly (IBoundaryFitLog is internal to GenWave.Orchestration, so it is matched by interface
@@ -40,20 +40,20 @@ public static class FeatureTheOrchestratorAfter
         // Given: every public constructor in GenWave.Orchestration, reflected
         // (Support/OrchestrationConstructorSeams.cs)
 
-        /// <summary>AC1 — no parameter whose type is an interface carries a default value, beyond
-        /// exactly the named, dated 2026-09-20 baseline (see OrchestrationConstructorSeams's own
-        /// remarks). Set equality, not a one-directional Except: a genuinely NEW violation fails this
-        /// (as always), and — round 2, PLAN T537 review finding F4 — so does a violation that gets
-        /// fixed without its baseline entry being struck in the same change, closing the fail-open
-        /// hole where a burnt-down entry could linger forever and silently re-forgive a reintroduced
-        /// violation.</summary>
+        /// <summary>AC1 — no parameter whose type is an interface carries a default value: the rule
+        /// is absolute, with no exceptions (law <see cref="LawId.L13"/>). A seam a caller may leave unwired is a required nullable
+        /// (<c>IFoo? foo</c>, no default). The failure lists every offending
+        /// <c>Type.Parameter</c> pair.</summary>
         [Fact]
         public void NoInterfaceParameterHasADefault()
         {
             var found = OrchestrationConstructorSeams.FindOptionalInterfaceParameters(
                 ProductionAssemblies.Orchestration);
 
-            Assert.Equal(OrchestrationConstructorSeams.KnownViolationsAsOf20260920, found);
+            Assert.True(
+                found.Count == 0,
+                $"{LawId.L13}: optional interface-typed constructor parameter(s) in GenWave.Orchestration "
+                + $"(make each a required nullable, no default): {string.Join(", ", found)}");
         }
     }
 

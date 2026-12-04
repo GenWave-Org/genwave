@@ -94,6 +94,14 @@ internal static class LawId
     /// (<c>Story501_VoiceOffSlugFence</c>, scanner <see cref="VoiceOffSlugFence"/>).</summary>
     public const string L12 = "L12";
 
+    /// <summary>Required seams (SPEC F193.2, STORY-460, gh-#827): no class in
+    /// <c>GenWave.Orchestration</c> declares an optional (defaulted) interface-typed constructor
+    /// parameter — <c>Story460_TheOrchestratorAfter</c> is the detector, over
+    /// <c>OrchestrationConstructorSeams</c>. A seam a caller may leave unwired is a required nullable
+    /// (<c>IFoo? foo</c>), so every call site states its choice instead of silently running without
+    /// a collaborator.</summary>
+    public const string L13 = "L13";
+
     /// <summary>Every law id above, discovered by reflection over this type's own <c>public const
     /// string</c> fields rather than hand-listed a second time anywhere. STORY-293's carry-forward
     /// (PLAN T215): this is now the SINGLE source both Story290_DependencyLaws.cs's exemption-id

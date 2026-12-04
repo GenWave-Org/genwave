@@ -81,7 +81,7 @@ static class ProductionChainHarness
         var events = new CapturingStationEventSink();
         var queue = new SpeechDeferralQueue(time);
         var mediaCatalog = catalog ?? new FakeMediaCatalog(MakeTrackRef("t1"));
-        var musicSelectionPolicy = new MusicSelectionPolicy(mediaCatalog, NullLogger<MusicSelectionPolicy>.Instance);
+        var musicSelectionPolicy = new MusicSelectionPolicy(mediaCatalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         var orchestrator = new OrchestratorBuilder()
             .WithIdentity(identityProvider)

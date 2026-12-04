@@ -47,7 +47,7 @@ public static class FeaturePersonaAttributionRequestShape
             .WithScope(new FakeStationScopeProvider(new LibraryScope([1L])))
             .WithCadence(cadence)
             .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-            .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance))
+            .WithMusicSelectionPolicy(new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
             .WithTts(tts)
             .WithPersonaAccessor(accessor)
             .WithLogger(NullLogger<Orchestrator>.Instance)

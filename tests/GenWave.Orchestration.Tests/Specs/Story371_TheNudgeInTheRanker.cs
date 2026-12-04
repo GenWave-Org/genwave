@@ -157,9 +157,15 @@ public static class FeatureTheNudgeInTheRanker
         {
             var pool = new[] { MakeRef("a"), MakeRef("b"), MakeRef("c") };
             var policyWithNudges = new MusicSelectionPolicy(
-                new NudgeDecoratingMediaCatalog(pool, decorate: true), NullLogger<MusicSelectionPolicy>.Instance);
+                new NudgeDecoratingMediaCatalog(pool, decorate: true), NullLogger<MusicSelectionPolicy>.Instance,
+                envelopeProvider: null,
+                personaPickProvider: null,
+                requestFulfillmentSource: null);
             var policyWithoutNudges = new MusicSelectionPolicy(
-                new NudgeDecoratingMediaCatalog(pool, decorate: false), NullLogger<MusicSelectionPolicy>.Instance);
+                new NudgeDecoratingMediaCatalog(pool, decorate: false), NullLogger<MusicSelectionPolicy>.Instance,
+                envelopeProvider: null,
+                personaPickProvider: null,
+                requestFulfillmentSource: null);
             var scope = new LibraryScope([1L]);
 
             var pickedWithNudges = new List<string>();
@@ -417,7 +423,8 @@ public static class FeatureTheNudgeInTheRanker
             var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings { ArtistSeparation = 0 });
             var logger = new CapturingLogger<MusicSelectionPolicy>();
             var musicSelectionPolicy = new MusicSelectionPolicy(
-                catalog, logger, new FakeEnvelopeProvider(SegmentEnvelope.StationDefault), provider);
+                catalog, logger, new FakeEnvelopeProvider(SegmentEnvelope.StationDefault), provider,
+                requestFulfillmentSource: null);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(identityProvider)
                 .WithScope(scopeProvider)

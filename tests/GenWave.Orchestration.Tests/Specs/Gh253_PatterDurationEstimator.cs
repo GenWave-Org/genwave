@@ -267,7 +267,7 @@ public static class FeaturePatterDurationEstimator
                     StationIdEveryNUnits = 0,
                 })
                 .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance))
+                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
                 .WithTts(tts)
                 .WithPersonaAccessor(new FakeActivePersonaAccessor())
                 .WithLogger(NullLogger<Orchestrator>.Instance)
@@ -306,7 +306,7 @@ public static class FeaturePatterDurationEstimator
                     StationIdEveryNUnits = 0,
                 })
                 .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance))
+                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
                 .WithTts(tts)
                 .WithPersonaAccessor(new FakeActivePersonaAccessor())
                 .WithLogger(NullLogger<Orchestrator>.Instance)

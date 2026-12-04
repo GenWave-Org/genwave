@@ -4,7 +4,7 @@ Thanks for wanting to make GenWave better. Bug reports, fixes, and features are 
 
 ## 🏛️ Architecture governance
 
-Twelve laws, thirteen ids (L4 has two halves), enforced as fitness tests in `tests/GenWave.Architecture.Tests` (they run inside the normal `dotnet test GenWave.sln` — no separate CI lane). Full rationale for each: the per-law XML doc comments in that project (start at `Support/LawId.cs`) — the maintainer's own design notes (the governance issue, `gh-#398`) cover the same ground but live outside this repo.
+Thirteen laws, fourteen ids (L4 has two halves), enforced as fitness tests in `tests/GenWave.Architecture.Tests` (they run inside the normal `dotnet test GenWave.sln` — no separate CI lane). Full rationale for each: the per-law XML doc comments in that project (start at `Support/LawId.cs`) — the maintainer's own design notes (the governance issue, `gh-#398`) cover the same ground but live outside this repo.
 
 | Law | Rule | Why |
 |---|---|---|
@@ -21,6 +21,7 @@ Twelve laws, thirteen ids (L4 has two halves), enforced as fitness tests in `tes
 | `L10` | No dependency cycles among `GenWave.*` namespaces (`Gh445_NamespaceCycleFreedom`) | A cycle is an accidental module merge |
 | `L11` | Every `Skip=` string under `tests/` starts with `pending: T<n>`, `manual:`, `gate:` or `obsolete:` (`Story443_SkipPrefixLaw`) | The skip count then means pending, manual, or gated — never forgotten |
 | `L12` | No engine slug from `tools/VoiceOff/engines/*.json` appears as a whole word in `tools/VoiceOff` code, comments included, and no Dockerfile or root `compose*.yaml` mentions VoiceOff. The data folders `engines/`, `cards/` and `script/` are allowed to name engines; code is not. The card page gets engine names from `/state`, never from its HTML (`Story501_VoiceOffSlugFence`, `Story529_SlugFenceDataFolders`) | A new engine is one JSON profile and one shim, with no C# change |
+| `L13` | No class in `GenWave.Orchestration` declares an optional (defaulted) interface-typed constructor parameter — a seam a caller may leave unwired is a required nullable (`IFoo?`), so every call site states its choice (`OrchestrationConstructorSeams`, `Story460_TheOrchestratorAfter`) | A defaulted seam lets a caller silently run without a collaborator; the compiler should name every site that must choose |
 
 Adoption is honest: violations that predate a law are named and dated in the suite's exemption baseline and the laws fail on NEW violations only — never add a baseline entry to make your own change green. (The five debt entries that shipped with adoption were burned down on 2026-08-13; only designed exemptions remain.)
 

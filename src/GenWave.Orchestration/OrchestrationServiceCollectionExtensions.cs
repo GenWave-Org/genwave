@@ -90,7 +90,14 @@ public static class OrchestrationServiceCollectionExtensions
         // trust-but-verify, degradation ladder — TryAdd so a module that binds a different policy
         // wins; consumes the SAME IPersonaPickProvider/IRequestFulfillmentSource seams registered
         // above plus IMediaCatalog/IEnvelopeProvider from wherever the host wires those.
-        services.TryAddSingleton<MusicSelectionPolicy>();
+        // Explicit factory: MS DI ignores nullable annotations, so GetService keeps the three
+        // optional seams resolving to null when a host leaves them unregistered.
+        services.TryAddSingleton<MusicSelectionPolicy>(sp => new MusicSelectionPolicy(
+            sp.GetRequiredService<IMediaCatalog>(),
+            sp.GetRequiredService<ILogger<MusicSelectionPolicy>>(),
+            sp.GetService<IEnvelopeProvider>(),
+            sp.GetService<IPersonaPickProvider>(),
+            sp.GetService<IRequestFulfillmentSource>()));
 
         // SPEC F110.1/F110.3 (STORY-301/302, PLAN T230): the settings seam
         // ClockAnchoredImagingProducer reads — both-false is the correct fail-closed default (T230

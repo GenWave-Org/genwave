@@ -104,7 +104,8 @@ public static class FeatureDeepCutsAndTheRelaxLadder
 
         var policyLogger = new CapturingLogger<MusicSelectionPolicy>();
         var musicSelectionPolicy = new MusicSelectionPolicy(
-            catalog, policyLogger, new FakeEnvelopeProvider(envelope), provider);
+            catalog, policyLogger, new FakeEnvelopeProvider(envelope), provider,
+            requestFulfillmentSource: null);
         var orchestrator = new OrchestratorBuilder()
             .WithIdentity(identityProvider)
             .WithScope(scopeProvider)
