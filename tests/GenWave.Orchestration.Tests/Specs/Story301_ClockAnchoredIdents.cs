@@ -30,7 +30,7 @@ public static class FeatureClockAnchoredIdents
             StationIdEveryNUnits = 0,
         });
         var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings());
-        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         return new OrchestratorBuilder()
             .WithIdentity(identityProvider)

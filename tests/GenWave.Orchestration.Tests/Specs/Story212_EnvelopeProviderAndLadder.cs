@@ -59,7 +59,8 @@ public static class FeatureEnvelopeProviderAndLadder
             .WithCadence(SilentCadence)
             .WithRotation(new FakeRotationSettingsProvider(new RotationSettings { ArtistSeparation = artistSeparation }))
             .WithMusicSelectionPolicy(new MusicSelectionPolicy(
-                catalog, policyLogger, new FakeEnvelopeProvider(envelope), personaPickProvider))
+                catalog, policyLogger, new FakeEnvelopeProvider(envelope), personaPickProvider,
+                requestFulfillmentSource: null))
             .WithTts(new FakeTtsSegmentSource())
             .WithPersonaAccessor(new FakeActivePersonaAccessor())
             .WithLogger(NullLogger<Orchestrator>.Instance)

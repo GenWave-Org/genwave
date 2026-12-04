@@ -205,7 +205,7 @@ public sealed class OrchestratorBuilder
         var resolvedCatalog = catalog ?? new FakeMediaCatalog(TestData.MakeTrackRef("t1"));
 
         var resolvedMusicSelectionPolicy = musicSelectionPolicy
-            ?? new MusicSelectionPolicy(resolvedCatalog, NullLogger<MusicSelectionPolicy>.Instance);
+            ?? new MusicSelectionPolicy(resolvedCatalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         var resolvedPersonaStore = personaStore ?? new FakePersonaStore();
 

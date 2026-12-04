@@ -37,7 +37,7 @@ public static class FeatureTimeAnnouncements
         });
         var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings());
         var catalog = new FakeMediaCatalog(MakeTrackRef("t1"));
-        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         return new OrchestratorBuilder()
             .WithIdentity(identityProvider)

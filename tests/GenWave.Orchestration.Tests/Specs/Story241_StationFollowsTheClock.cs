@@ -53,7 +53,7 @@ public static class FeatureStationFollowsTheClock
         var envelopeProvider = new ScheduleEnvelopeProvider(caching, stationDefault);
 
         var logger = new CapturingLogger<MusicSelectionPolicy>();
-        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, logger, envelopeProvider, personaPickProvider);
+        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, logger, envelopeProvider, personaPickProvider, requestFulfillmentSource: null);
         var tts = new FakeTtsSegmentSource();
         // Deliberately never calls WithScheduleResolver/WithSchedule below: the ORIGINAL wiring never
         // gave the Orchestrator its own scheduleResolver seam either — `caching` is threaded only

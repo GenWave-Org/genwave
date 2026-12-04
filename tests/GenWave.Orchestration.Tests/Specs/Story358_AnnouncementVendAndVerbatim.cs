@@ -33,7 +33,7 @@ public static class FeatureAnnouncementVendAndVerbatim
         });
         var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings());
         var catalog = new FakeMediaCatalog(MakeRef("t1"));
-        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+        var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         return new OrchestratorBuilder()
             .WithIdentity(identityProvider)

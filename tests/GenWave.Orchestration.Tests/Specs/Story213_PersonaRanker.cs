@@ -274,7 +274,8 @@ public static class FeaturePersonaRanker
             // MusicSelectionPolicy now — logger captures ITS output, not Orchestrator's own.
             var logger = new CapturingLogger<MusicSelectionPolicy>();
             var musicSelectionPolicy = new MusicSelectionPolicy(
-                catalog, logger, new FakeEnvelopeProvider(SegmentEnvelope.StationDefault), provider);
+                catalog, logger, new FakeEnvelopeProvider(SegmentEnvelope.StationDefault), provider,
+                requestFulfillmentSource: null);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(identityProvider)
                 .WithScope(scopeProvider)
