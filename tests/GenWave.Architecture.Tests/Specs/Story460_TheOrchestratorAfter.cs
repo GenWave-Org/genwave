@@ -4,7 +4,7 @@
 // (Support/OrchestrationConstructorSeams.cs is the detector plus a named, dated, STORY-460-local
 // baseline of what was already violating the rule when this fact went live — see that type's own
 // remarks for why it is not wired through the shared L1-L11/ExemptionBaseline apparatus). AC2 reads
-// the shared text scan (Support/ConstructorCallScan.cs, lifted here from
+// the shared IL call-site scan (Support/OrchestratorConstructionSites.cs, shared with
 // Story451_ConstructionPins.cs) as one set-equality claim. AC3 reflects typeof(Orchestrator)
 // directly (IBoundaryFitLog is internal to GenWave.Orchestration, so it is matched by interface
 // FullName rather than typeof — Architecture.Tests has no InternalsVisibleTo there). AC4 drives one
@@ -57,31 +57,25 @@ public static class FeatureTheOrchestratorAfter
         }
     }
 
-    public sealed class ScenarioTheTextScanAfterTheSplit
+    public sealed class ScenarioTheCallSiteScanAfterTheSplit
     {
-        // Given: the Orchestrator's own construction call, scanned over src/ and tests/
-        // (Support/ConstructorCallScan.cs, shared with Story451_ConstructionPins.cs)
+        // Given: the Orchestrator's constructor, call-site-scanned over every built src/ and tests/
+        // assembly (Support/OrchestratorConstructionSites.cs, shared with Story451_ConstructionPins.cs)
 
-        /// <summary>AC2 — Story451_ConstructionPins.cs's own three facts (HitsOrchestratorBuilder +
-        /// HitsTheServiceCollectionExtensions + HitsNothingElse, i.e. exactly two hits) already
-        /// imply this set equality — a set of two containing both required members can be nothing
-        /// else. This fact states AC2's own Given/When/Then directly, as one assertion, reading the
-        /// SAME scan rather than re-deriving or restating Story451's three facts.</summary>
+        /// <summary>AC2 — Story451_ConstructionPins.cs's own facts (HitsOrchestratorBuilder +
+        /// HitsTheServiceCollectionExtensions + HitsNothingElse, i.e. exactly two callers) already
+        /// imply this set equality. This fact states AC2's own Given/When/Then directly, as one
+        /// assertion, reading the SAME scan rather than re-deriving Story451's facts.</summary>
         [Fact]
         public void HitsExactlyTheBuilderAndTheRoot()
         {
-            var hits = ConstructorCallScan.Hits
-                .Select(Path.GetFileName)
-                .OfType<string>()
-                .ToHashSet(StringComparer.Ordinal);
-
             Assert.Equal(
                 new HashSet<string>(StringComparer.Ordinal)
                 {
-                    "OrchestratorBuilder.cs",
-                    "OrchestrationServiceCollectionExtensions.cs",
+                    OrchestratorConstructionSites.Builder,
+                    OrchestratorConstructionSites.Root,
                 },
-                hits);
+                OrchestratorConstructionSites.Callers);
         }
     }
 

@@ -47,46 +47,20 @@ public static class FeatureBoundaryFitSelection
         CadenceConfig? cadence = null,
         IPatterDurationEstimator? estimator = null)
     {
-        var personaAccessor = new FakeActivePersonaAccessor();
-        var scopeProvider = new FakeStationScopeProvider(new LibraryScope([1L]));
-        var planner = new BreakPlanner(
-            personaAccessor,
-            NullLogger<BreakPlanner>.Instance,
-            new FakeRenderBudgetProvider(TimeSpan.FromSeconds(30)),
-            deferralQueue,
-            clock,
-            scopeProvider);
-        var boundaryBias = new FakeBoundaryBiasProvider(lookahead);
-        var handoffCeremonyProducer = new HandoffCeremonyProducer(
-            deferralQueue, boundaryBias, NullLogger<HandoffCeremonyProducer>.Instance);
-        var breakRenderer = new BreakRenderer(new FakeTtsSegmentSource(), clock);
-
-        // Shared with the Orchestrator's own patterEstimator: argument below (mirrors
-        // OrchestratorBuilder's resolvedPatterEstimator) — the SAME instance so a fact that seeds
-        // history via ObserveRendered before construction and a fact that reads Estimate through the
-        // boundary-fit consumer after a real delivery see one rolling history, not two. events has no
-        // per-fact variance here, so it is a plain shared NoOp (PLAN T536 review finding F5 — both are
-        // required constructor parameters on BreakDelivery now).
-        var resolvedEstimator = estimator ?? new RollingPatterDurationEstimator();
-        var events = NoOpStationEventSink.Instance;
-        var breakDelivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, events, resolvedEstimator);
-
-        return new(
-            new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")),
-            scopeProvider,
-            new FakeCadenceProvider(cadence ?? CadenceOff),
-            new FakeRotationSettingsProvider(new RotationSettings()),
-            new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance),
-            personaAccessor,
-            NullLogger<Orchestrator>.Instance,
-            deferralQueue,
-            clock,
-            boundaryBias,
-            planner,
-            handoffCeremonyProducer,
-            breakRenderer,
-            breakDelivery,
-            patterEstimator: resolvedEstimator);
+        return new OrchestratorBuilder()
+            .WithPersonaAccessor(new FakeActivePersonaAccessor())
+            .WithRenderBudget(TimeSpan.FromSeconds(30))
+            .WithCatalog(catalog)
+            .WithDeferralQueue(deferralQueue)
+            .WithTime(clock)
+            .WithLookahead(lookahead)
+            .WithCadence(cadence ?? CadenceOff)
+            .WithTts(new FakeTtsSegmentSource())
+            .WithLogger(NullLogger<Orchestrator>.Instance)
+            .WithEvents(NoOpStationEventSink.Instance)
+            .WithPatterEstimator(estimator)
+            .Build()
+            .Orchestrator;
     }
 
     public static class ScenarioQueuedAheadDriftIsAccountedFor

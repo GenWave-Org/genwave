@@ -80,6 +80,24 @@
     <ProjectReference Include="..\GenWave.TestSupport\GenWave.TestSupport.csproj" />
   </ItemGroup>
 
+  <!-- gh-#828: build-order edges only (ReferenceOutputAssembly=false, Private=false — nothing is
+       referenced or copied). Support/BuiltAssemblies.cs IL-scans every project's built assembly for
+       the Orchestrator-constructor pin, test projects included; these make `dotnet test` on this
+       project alone build them, same idiom as GenWave.Host.Tests.csproj's ExamplePlugin edge. -->
+  <ItemGroup>
+    <ProjectReference Include="..\GenWave.Ads.Tests\GenWave.Ads.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Context.Tests\GenWave.Context.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Core.Tests\GenWave.Core.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Host.Tests\GenWave.Host.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.MediaLibrary.Tests\GenWave.MediaLibrary.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Memory.Tests\GenWave.Memory.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Orchestration.Tests\GenWave.Orchestration.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Plugins.Tests\GenWave.Plugins.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.TalkRules.Tests\GenWave.TalkRules.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.Tts.Tests\GenWave.Tts.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\GenWave.VoiceOff.Tests\GenWave.VoiceOff.Tests.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
   <!-- STORY-483 AC11 (PLAN T590): the Abstractions surface-pin proof reuses GenWave.Host.Tests'
        own reflection-based enumerator (GenWave.Host.Tests.Support.PublicSurface, already visible
        here transitively via the SeamIndexGenerator ProjectReference above — a second Compile Link
