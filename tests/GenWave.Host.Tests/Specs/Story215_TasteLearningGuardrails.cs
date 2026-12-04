@@ -324,7 +324,7 @@ file static class TasteLearningFixture
         var reader = new EmptyPersonaTasteReader();
         var ranker = new PersonaRanker(
             reader, new SeededRandomSource(seed: 84), TimeProvider.System,
-            new PersonaRankerOptions { TopK = artistCount }, NullLogger<PersonaRanker>.Instance);
+            new PersonaRankerOptions { TopK = artistCount }, NullLogger<PersonaRanker>.Instance, stationClock: null);
         var range = new EnergyRange(0.0, 1.0);
 
         var picks = pool.ToDictionary(c => c.Artist!, _ => 0);

@@ -205,7 +205,7 @@ public sealed class OrchestratorBuilder
         var resolvedCatalog = catalog ?? new FakeMediaCatalog(TestData.MakeTrackRef("t1"));
 
         var resolvedMusicSelectionPolicy = musicSelectionPolicy
-            ?? new MusicSelectionPolicy(resolvedCatalog, NullLogger<MusicSelectionPolicy>.Instance);
+            ?? new MusicSelectionPolicy(resolvedCatalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
 
         var resolvedPersonaStore = personaStore ?? new FakePersonaStore();
 
@@ -214,8 +214,8 @@ public sealed class OrchestratorBuilder
         {
             var scheduleStore = new FakeScheduleStore(snapshot);
             var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-            var resolver = new ScheduleResolver(resolvedTime, stationDefault);
-            resolvedScheduleResolver = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore());
+            var resolver = new ScheduleResolver(resolvedTime, stationDefault, stationClock: null);
+            resolvedScheduleResolver = new CachingScheduleResolver(scheduleStore, resolver, new FakeScheduleSpecialStore(), showStore: null);
         }
 
         var resolvedPersonaAccessor = personaAccessor
@@ -299,7 +299,7 @@ public sealed class OrchestratorBuilder
         // the SAME estimator instance the Orchestrator's own patterEstimator: argument below passes,
         // so a spec that reads ObserveRendered calls through one sees them from the other too (see
         // this class's own remarks for why patterEstimator itself never defaults to a fake).
-        var resolvedPatterEstimator = patterEstimator ?? new RollingPatterDurationEstimator();
+        var resolvedPatterEstimator = patterEstimator ?? new RollingPatterDurationEstimator(copyBounds: null);
         var resolvedBreakDelivery = new BreakDelivery(
             new ForwardingLogger<BreakDelivery>(resolvedLogger), resolvedEvents, resolvedPatterEstimator);
 

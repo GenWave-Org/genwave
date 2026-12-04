@@ -1,6 +1,7 @@
 namespace GenWave.Host.Options;
 
 using Microsoft.Extensions.Options;
+using GenWave.Core.Abstractions;
 using GenWave.MediaLibrary.Options;
 using GenWave.Orchestration;
 
@@ -56,7 +57,15 @@ public static class PersonaRankerOptionsServiceCollectionExtensions
         });
 
         services.AddSingleton<IRandomSource, SystemRandomSource>();
-        services.AddSingleton<PersonaRanker>();
+        // IStationClockProvider is optional (null = the process zone); GetService, not auto-activation,
+        // because MS DI ignores the nullable annotation on a required parameter.
+        services.AddSingleton(sp => new PersonaRanker(
+            sp.GetRequiredService<IPersonaTasteReader>(),
+            sp.GetRequiredService<IRandomSource>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<PersonaRankerOptions>(),
+            sp.GetRequiredService<ILogger<PersonaRanker>>(),
+            sp.GetService<IStationClockProvider>()));
         services.AddSingleton<IPersonaPickProvider, RankerPersonaPickProvider>();
 
         return services;

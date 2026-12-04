@@ -90,7 +90,14 @@ public static class OrchestrationServiceCollectionExtensions
         // trust-but-verify, degradation ladder — TryAdd so a module that binds a different policy
         // wins; consumes the SAME IPersonaPickProvider/IRequestFulfillmentSource seams registered
         // above plus IMediaCatalog/IEnvelopeProvider from wherever the host wires those.
-        services.TryAddSingleton<MusicSelectionPolicy>();
+        // Explicit factory: MS DI ignores nullable annotations, so GetService keeps the three
+        // optional seams resolving to null when a host leaves them unregistered.
+        services.TryAddSingleton<MusicSelectionPolicy>(sp => new MusicSelectionPolicy(
+            sp.GetRequiredService<IMediaCatalog>(),
+            sp.GetRequiredService<ILogger<MusicSelectionPolicy>>(),
+            sp.GetService<IEnvelopeProvider>(),
+            sp.GetService<IPersonaPickProvider>(),
+            sp.GetService<IRequestFulfillmentSource>()));
 
         // SPEC F110.1/F110.3 (STORY-301/302, PLAN T230): the settings seam
         // ClockAnchoredImagingProducer reads — both-false is the correct fail-closed default (T230
@@ -119,7 +126,11 @@ public static class OrchestrationServiceCollectionExtensions
         // (PLAN T230); consumes the SAME SpeechDeferralQueue/TimeProvider this method already
         // registers plus whatever IStationClockProvider the Host wires (optional — see that
         // constructor parameter's own remarks).
-        services.AddSingleton<ClockAnchoredImagingProducer>();
+        services.AddSingleton(sp => new ClockAnchoredImagingProducer(
+            sp.GetRequiredService<SpeechDeferralQueue>(),
+            sp.GetRequiredService<IStationImagingSettingsProvider>(),
+            sp.GetRequiredService<TimeProvider>(),
+            stationClock: sp.GetService<IStationClockProvider>()));
 
         // PLAN T522 (SPEC F188): the plan-phase seam, one process-wide instance so the Orchestrator's
         // render phase and any IBreakPlanObserver see the SAME plans. TryAdd so a module/test wins.

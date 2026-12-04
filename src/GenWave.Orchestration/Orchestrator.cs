@@ -287,11 +287,11 @@ public sealed partial class Orchestrator(
     HandoffCeremonyProducer handoffCeremonyProducer,
     BreakRenderer breakRenderer,
     BreakDelivery breakDelivery,
+    IPatterDurationEstimator? patterEstimator,
+    IStationImagingSettingsProvider? imagingSettings,
+    IBreakPlanObserver? observer,
     CachingScheduleResolver? scheduleResolver = null,
-    IPatterDurationEstimator? patterEstimator = null,
-    IStationImagingSettingsProvider? imagingSettings = null,
-    CrosstalkPlanner? crosstalkPlanner = null,
-    IBreakPlanObserver? observer = null) : INextItemProvider, IBoundaryFitLog
+    CrosstalkPlanner? crosstalkPlanner = null) : INextItemProvider, IBoundaryFitLog
 {
     // gh-#254 — how far from the boundary a candidate may land and still count as a WIN ("±30s of
     // the boundary is a win"), widened as the gh-#253 estimate's confidence tier drops: the fit's
@@ -345,7 +345,7 @@ public sealed partial class Orchestrator(
     // estimator carries rolling state, and sharing one static instance across constructions would
     // bleed one test's (or one hypothetical second station's) observed history into another's
     // estimates.
-    readonly IPatterDurationEstimator patterEstimator = patterEstimator ?? new RollingPatterDurationEstimator();
+    readonly IPatterDurationEstimator patterEstimator = patterEstimator ?? new RollingPatterDurationEstimator(copyBounds: null);
 
     // SPEC F124.4 (PLAN T269): same null-coalesced-default idiom as patterEstimator above.
     // A host that has not yet wired the real IOptionsMonitor-backed implementation (every

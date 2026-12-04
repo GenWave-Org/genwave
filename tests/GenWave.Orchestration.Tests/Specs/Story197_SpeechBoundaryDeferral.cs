@@ -39,44 +39,19 @@ public static class FeatureSpeechBoundaryDeferral
 
     static Orchestrator BuildOrchestrator(CadenceConfig cadence, SpeechDeferralQueue deferralQueue, TimeProvider clock)
     {
-        var personaAccessor = new FakeActivePersonaAccessor();
-        var scopeProvider = new FakeStationScopeProvider(new LibraryScope([1L]));
-        var planner = new BreakPlanner(
-            personaAccessor,
-            NullLogger<BreakPlanner>.Instance,
-            new FakeRenderBudgetProvider(TimeSpan.FromSeconds(30)),
-            deferralQueue,
-            clock,
-            scopeProvider);
-        var boundaryBias = new FakeBoundaryBiasProvider(TimeSpan.Zero);
-        var handoffCeremonyProducer = new HandoffCeremonyProducer(
-            deferralQueue, boundaryBias, NullLogger<HandoffCeremonyProducer>.Instance);
-        var breakRenderer = new BreakRenderer(new FakeTtsSegmentSource(), clock);
-
-        // PLAN T536 review finding F5 — BreakDelivery's IStationEventSink/IPatterDurationEstimator
-        // are required constructor parameters now (no seam here defaults), so this helper shares ONE
-        // instance of each with the Orchestrator it also builds below, rather than letting the two
-        // classes silently resolve their own separate defaults.
-        var events = NoOpStationEventSink.Instance;
-        var patterEstimator = new RollingPatterDurationEstimator();
-        var breakDelivery = new BreakDelivery(NullLogger<BreakDelivery>.Instance, events, patterEstimator);
-
-        return new(
-            new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")),
-            scopeProvider,
-            new FakeCadenceProvider(cadence),
-            new FakeRotationSettingsProvider(new RotationSettings()),
-            new MusicSelectionPolicy(new FakeMediaCatalog(MakeRef("track")), NullLogger<MusicSelectionPolicy>.Instance),
-            personaAccessor,
-            NullLogger<Orchestrator>.Instance,
-            deferralQueue,
-            clock,
-            boundaryBias,
-            planner,
-            handoffCeremonyProducer,
-            breakRenderer,
-            breakDelivery,
-            patterEstimator: patterEstimator);
+        return new OrchestratorBuilder()
+            .WithPersonaAccessor(new FakeActivePersonaAccessor())
+            .WithRenderBudget(TimeSpan.FromSeconds(30))
+            .WithCatalog(new FakeMediaCatalog(MakeRef("track")))
+            .WithDeferralQueue(deferralQueue)
+            .WithTime(clock)
+            .WithLookahead(TimeSpan.Zero)
+            .WithCadence(cadence)
+            .WithTts(new FakeTtsSegmentSource())
+            .WithLogger(NullLogger<Orchestrator>.Instance)
+            .WithEvents(NoOpStationEventSink.Instance)
+            .Build()
+            .Orchestrator;
     }
 
     static bool IsStationId(MediaItem item) =>

@@ -392,7 +392,7 @@ public static class FeatureFormatClockGate
 
             Assert.All(SampledInstantsAcrossTheWeek(), instant =>
             {
-                var resolver = new ScheduleResolver(new FakeTimeProvider(instant), envelopeSource);
+                var resolver = new ScheduleResolver(new FakeTimeProvider(instant), envelopeSource, stationClock: null);
 
                 var onAir = resolver.Resolve(snapshot);
 

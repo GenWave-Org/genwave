@@ -88,7 +88,7 @@ public static class FeatureTheNudgeInTheRanker
             // genuinely scored.
             var ranker = new PersonaRanker(
                 new FakePersonaTasteReader([]), new StubRandomSource(0.99, 0.0), TimeProvider.System, options,
-                NullLogger<PersonaRanker>.Instance);
+                NullLogger<PersonaRanker>.Instance, stationClock: null);
             var range = new EnergyRange(0.0, 1.0);
 
             var result = await ranker.PickAsync(1, 0.0, range, [nudged, plain], CancellationToken.None);
@@ -157,9 +157,15 @@ public static class FeatureTheNudgeInTheRanker
         {
             var pool = new[] { MakeRef("a"), MakeRef("b"), MakeRef("c") };
             var policyWithNudges = new MusicSelectionPolicy(
-                new NudgeDecoratingMediaCatalog(pool, decorate: true), NullLogger<MusicSelectionPolicy>.Instance);
+                new NudgeDecoratingMediaCatalog(pool, decorate: true), NullLogger<MusicSelectionPolicy>.Instance,
+                envelopeProvider: null,
+                personaPickProvider: null,
+                requestFulfillmentSource: null);
             var policyWithoutNudges = new MusicSelectionPolicy(
-                new NudgeDecoratingMediaCatalog(pool, decorate: false), NullLogger<MusicSelectionPolicy>.Instance);
+                new NudgeDecoratingMediaCatalog(pool, decorate: false), NullLogger<MusicSelectionPolicy>.Instance,
+                envelopeProvider: null,
+                personaPickProvider: null,
+                requestFulfillmentSource: null);
             var scope = new LibraryScope([1L]);
 
             var pickedWithNudges = new List<string>();
@@ -218,7 +224,7 @@ public static class FeatureTheNudgeInTheRanker
             var randomSource = new CountingRandomSource();
             var ranker = new PersonaRanker(
                 new FakePersonaTasteReader([]), randomSource, TimeProvider.System, new PersonaRankerOptions(),
-                NullLogger<PersonaRanker>.Instance);
+                NullLogger<PersonaRanker>.Instance, stationClock: null);
             // FakeActivePersonaAccessor.Persona defaults to null — "the persona layer disabled."
             var personaAccessor = new FakeActivePersonaAccessor();
             var provider = new RankerPersonaPickProvider(catalog, personaAccessor, ranker, new PersonaRankerOptions());
@@ -276,7 +282,7 @@ public static class FeatureTheNudgeInTheRanker
 
         static PersonaRanker BuildRanker(int seed) => new(
             new FakePersonaTasteReader([]), new SeededRandomSource(seed), TimeProvider.System,
-            new PersonaRankerOptions { ExplorationRate = 0.0 }, NullLogger<PersonaRanker>.Instance);
+            new PersonaRankerOptions { ExplorationRate = 0.0 }, NullLogger<PersonaRanker>.Instance, stationClock: null);
 
         [Fact]
         public static async Task TheFavouredTracksShareStaysAtOrBelowTheExplorationAdjustedCap()
@@ -350,10 +356,10 @@ public static class FeatureTheNudgeInTheRanker
 
             var rankerPositive = new PersonaRanker(
                 new FakePersonaTasteReader([]), new SeededRandomSource(seed: 88), TimeProvider.System,
-                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
             var rankerZero = new PersonaRanker(
                 new FakePersonaTasteReader([]), new SeededRandomSource(seed: 88), TimeProvider.System,
-                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
 
             var pickedPositive = new List<string>();
             var pickedZero = new List<string>();
@@ -403,7 +409,7 @@ public static class FeatureTheNudgeInTheRanker
             // picks the highest-scored candidate — the fired rule plus nudge makes that "bc1".
             var ranker = new PersonaRanker(
                 new FakePersonaTasteReader([rule]), new StubRandomSource(0.99, 0.0), TimeProvider.System,
-                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance);
+                new PersonaRankerOptions(), NullLogger<PersonaRanker>.Instance, stationClock: null);
             var provider = new RankerPersonaPickProvider(catalog, personaAccessor, ranker, new PersonaRankerOptions());
 
             var identityProvider = new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default"));
@@ -417,7 +423,8 @@ public static class FeatureTheNudgeInTheRanker
             var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings { ArtistSeparation = 0 });
             var logger = new CapturingLogger<MusicSelectionPolicy>();
             var musicSelectionPolicy = new MusicSelectionPolicy(
-                catalog, logger, new FakeEnvelopeProvider(SegmentEnvelope.StationDefault), provider);
+                catalog, logger, new FakeEnvelopeProvider(SegmentEnvelope.StationDefault), provider,
+                requestFulfillmentSource: null);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(identityProvider)
                 .WithScope(scopeProvider)

@@ -73,44 +73,19 @@ public static class FeatureDeclineTheFinalUnit
         ILogger<Orchestrator> logger,
         CadenceConfig? cadence = null)
     {
-        var personaAccessor = new FakeActivePersonaAccessor();
-        var scopeProvider = new FakeStationScopeProvider(new LibraryScope([1L]));
-        var planner = new BreakPlanner(
-            personaAccessor,
-            NullLogger<BreakPlanner>.Instance,
-            new FakeRenderBudgetProvider(TimeSpan.FromSeconds(30)),
-            deferralQueue,
-            clock,
-            scopeProvider);
-        var boundaryBias = new FakeBoundaryBiasProvider(TimeSpan.FromMinutes(10));
-        var handoffCeremonyProducer = new HandoffCeremonyProducer(
-            deferralQueue, boundaryBias, NullLogger<HandoffCeremonyProducer>.Instance);
-        var breakRenderer = new BreakRenderer(tts, clock);
-
-        // PLAN T536 review finding F5 — BreakDelivery's IStationEventSink/IPatterDurationEstimator
-        // are required constructor parameters now (no seam here defaults), so this helper shares ONE
-        // instance of each with the Orchestrator it also builds below, rather than letting the two
-        // classes silently resolve their own separate defaults.
-        var events = NoOpStationEventSink.Instance;
-        var patterEstimator = new RollingPatterDurationEstimator();
-        var breakDelivery = new BreakDelivery(new ForwardingLogger<BreakDelivery>(logger), events, patterEstimator);
-
-        return new(
-            new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")),
-            scopeProvider,
-            new FakeCadenceProvider(cadence ?? CadenceOff),
-            new FakeRotationSettingsProvider(new RotationSettings()),
-            new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance),
-            personaAccessor,
-            logger,
-            deferralQueue,
-            clock,
-            boundaryBias,
-            planner,
-            handoffCeremonyProducer,
-            breakRenderer,
-            breakDelivery,
-            patterEstimator: patterEstimator);
+        return new OrchestratorBuilder()
+            .WithPersonaAccessor(new FakeActivePersonaAccessor())
+            .WithRenderBudget(TimeSpan.FromSeconds(30))
+            .WithCatalog(catalog)
+            .WithDeferralQueue(deferralQueue)
+            .WithTime(clock)
+            .WithLookahead(TimeSpan.FromMinutes(10))
+            .WithCadence(cadence ?? CadenceOff)
+            .WithTts(tts)
+            .WithLogger(logger)
+            .WithEvents(NoOpStationEventSink.Instance)
+            .Build()
+            .Orchestrator;
     }
 
     /// <summary>

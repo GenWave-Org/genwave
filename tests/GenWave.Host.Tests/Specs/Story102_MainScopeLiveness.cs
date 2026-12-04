@@ -210,7 +210,7 @@ public static class FeatureMainScopeLiveness
             var identityProvider = new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default"));
             var cadenceProvider = new FakeCadenceProvider(SilentCadence);
             var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings());
-            var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+            var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(identityProvider)
                 .WithScope(scopeProvider)
@@ -298,7 +298,7 @@ public static class FeatureMainScopeLiveness
             var identityProvider = new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default"));
             var cadenceProvider = new FakeCadenceProvider(SilentCadence);
             var rotationProvider = new FakeRotationSettingsProvider(new RotationSettings());
-            var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance);
+            var musicSelectionPolicy = new MusicSelectionPolicy(catalog, NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null);
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(identityProvider)
                 .WithScope(scopeProvider)

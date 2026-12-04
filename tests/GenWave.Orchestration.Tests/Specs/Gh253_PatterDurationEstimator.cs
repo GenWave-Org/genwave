@@ -21,7 +21,7 @@ public static class FeaturePatterDurationEstimator
         public static void An_unobserved_llm_kind_estimates_at_the_heuristic_tier()
         {
             // Given a cold estimator with no observations at all
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
 
             // When an LLM-authored kind is estimated
             var estimate = estimator.Estimate(SegmentKind.SignOff, "Flip", "af_heart");
@@ -67,7 +67,7 @@ public static class FeaturePatterDurationEstimator
         public static void Three_observed_renders_promote_the_key_to_a_historical_average()
         {
             // Given three measured sign-off durations for one persona
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.FromSeconds(10));
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.FromSeconds(20));
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.FromSeconds(30));
@@ -84,7 +84,7 @@ public static class FeaturePatterDurationEstimator
         public static void Fewer_than_three_samples_use_the_average_but_stay_at_the_heuristic_tier()
         {
             // Given a single measured sample — real data, but one point is not a trend
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(SegmentKind.LeadIn, "Flip", "af_heart", TimeSpan.FromSeconds(14));
 
             // When estimated
@@ -99,7 +99,7 @@ public static class FeaturePatterDurationEstimator
         public static void History_is_keyed_per_persona_and_kind()
         {
             // Given one persona's observed history
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.FromSeconds(10));
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.FromSeconds(10));
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.FromSeconds(10));
@@ -117,7 +117,7 @@ public static class FeaturePatterDurationEstimator
         public static void A_non_positive_observation_is_never_recorded()
         {
             // Given a zero-length "measurement" (F66.1: measured, never fabricated — zero is neither)
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(SegmentKind.SignOff, "Flip", "af_heart", TimeSpan.Zero);
 
             // When estimated
@@ -136,7 +136,7 @@ public static class FeaturePatterDurationEstimator
         {
             // Given one measured station-ID render — its copy is deterministic per (station, voice),
             // so the cached clip replays verbatim on every future airing
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(SegmentKind.StationId, personaName: null, "af_heart", TimeSpan.FromSeconds(7));
 
             // When the same voice's station ID is estimated
@@ -151,7 +151,7 @@ public static class FeaturePatterDurationEstimator
         public static void A_different_voice_never_reuses_another_voices_exact_clip()
         {
             // Given a station-ID measurement under one voice
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(SegmentKind.StationId, personaName: null, "af_heart", TimeSpan.FromSeconds(7));
 
             // When a DIFFERENT voice's station ID is estimated (a live Station:Voice edit re-keys
@@ -173,7 +173,7 @@ public static class FeaturePatterDurationEstimator
         public static void A_show_branded_observation_is_exact_only_for_that_shows_own_estimate()
         {
             // Given one measured show-branded station-ID render for "The Morning Mix"
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(
                 SegmentKind.StationId, personaName: null, "af_heart", TimeSpan.FromSeconds(9), showName: "The Morning Mix");
 
@@ -190,7 +190,7 @@ public static class FeaturePatterDurationEstimator
         {
             // Given two DIFFERENT shows' station-ID renders measured under the SAME voice, plus a
             // plain (showless) ident measured under that same voice too
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(
                 SegmentKind.StationId, personaName: null, "af_heart", TimeSpan.FromSeconds(9), showName: "The Morning Mix");
             estimator.ObserveRendered(
@@ -219,7 +219,7 @@ public static class FeaturePatterDurationEstimator
             // BuildBoundaryFit (gh-#463) reads its scheduleResolver's on-air show one expression away
             // and calls this SAME 4-arg overload with it, rather than the show-blind 3-arg call it used
             // to make
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             estimator.ObserveRendered(
                 SegmentKind.StationId, personaName: null, "af_heart", TimeSpan.FromSeconds(9), showName: "The Morning Mix");
 
@@ -255,7 +255,7 @@ public static class FeaturePatterDurationEstimator
         {
             // Given a cadence that renders a lead-in per unit, with measured 12s renders
             var clock = new FakeTimeProvider(DateTimeOffset.Parse("2030-01-01T00:00:00Z"));
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             var tts = new FakeTtsSegmentSource { DurationMs = 12_000 };
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")))
@@ -267,7 +267,7 @@ public static class FeaturePatterDurationEstimator
                     StationIdEveryNUnits = 0,
                 })
                 .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance))
+                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
                 .WithTts(tts)
                 .WithPersonaAccessor(new FakeActivePersonaAccessor())
                 .WithLogger(NullLogger<Orchestrator>.Instance)
@@ -294,7 +294,7 @@ public static class FeaturePatterDurationEstimator
         {
             // Given renders that complete WITHOUT a duration (cue analysis failed — F66.1 stays null)
             var clock = new FakeTimeProvider(DateTimeOffset.Parse("2030-01-01T00:00:00Z"));
-            var estimator = new RollingPatterDurationEstimator();
+            var estimator = new RollingPatterDurationEstimator(copyBounds: null);
             var tts = new FakeTtsSegmentSource { DurationMs = null };
             var orchestrator = new OrchestratorBuilder()
                 .WithIdentity(new FakeStationIdentityProvider(new StationIdentity("s1", "GenWave", "default")))
@@ -306,7 +306,7 @@ public static class FeaturePatterDurationEstimator
                     StationIdEveryNUnits = 0,
                 })
                 .WithRotation(new FakeRotationSettingsProvider(new RotationSettings()))
-                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance))
+                .WithMusicSelectionPolicy(new MusicSelectionPolicy(new FakeMediaCatalog(MakeTrack("m1")), NullLogger<MusicSelectionPolicy>.Instance, envelopeProvider: null, personaPickProvider: null, requestFulfillmentSource: null))
                 .WithTts(tts)
                 .WithPersonaAccessor(new FakeActivePersonaAccessor())
                 .WithLogger(NullLogger<Orchestrator>.Instance)

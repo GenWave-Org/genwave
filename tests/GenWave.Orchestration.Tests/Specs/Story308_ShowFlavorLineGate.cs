@@ -59,8 +59,8 @@ public static class FeatureShowFlavorLineGate
         var time = new FakeTimeProvider(now);
         var store = new FakeScheduleStore(snapshot);
         var stationDefault = new FakeStationDefaultEnvelopeSource(SegmentEnvelope.StationDefault);
-        var resolver = new ScheduleResolver(time, stationDefault);
-        var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore());
+        var resolver = new ScheduleResolver(time, stationDefault, stationClock: null);
+        var caching = new CachingScheduleResolver(store, resolver, new FakeScheduleSpecialStore(), showStore: null);
         await caching.ResolveAsync(CancellationToken.None); // Populates the cache TryGetCurrent reads.
 
         var cadence = new FakeShowPatterCadenceProvider(cadenceMinutes);
