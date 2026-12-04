@@ -10,6 +10,7 @@
 // must live here too.
 
 using GenWave.Core.Domain;
+using GenWave.Orchestration.Tests.Fakes;
 
 namespace GenWave.Orchestration.Tests.Specs;
 
@@ -197,6 +198,32 @@ public static partial class FeatureBreakContract
         }
     }
 
+    public sealed class ScenarioACeremonyOnlyUnitWithPendingAnnouncements
+    {
+        // Given: the AC15 ceremony-only shape (below-floor SignOff, next == null) with two claimable announcements
+        /// <summary>AC15/AC16 — gh-#806, ruled 2026-12-04: keep. A ceremony-only unit still claims and airs
+        /// pending announcements (F186.4 cell ii, as built); the announcement source is consulted and both
+        /// announcements air alongside the sign-off, with no track in the unit.</summary>
+        [Fact]
+        public async Task ClaimsAndAirsThePendingAnnouncements()
+        {
+            var source = new FakeAnnouncementSource();
+            source.Pending.Enqueue(new AnnouncementItem(1, "One", true, null));
+            source.Pending.Enqueue(new AnnouncementItem(2, "Two", true, null));
+            var cadence = Cadence(leadIn: false, backAnnounce: false, stationIdEvery: 0);
+            var chain = new OrchestratorBuilder().WithCadence(cadence).WithAnnouncementSource(source)
+                .WithAnnouncementRenderer(new FakeVerbatimSegmentRenderer()).WithLookahead(TimeSpan.FromMinutes(10)).Build();
+
+            chain.Queue.Enqueue(SpeechDeferralKind.SignOff, "test: ceremony-only decline", chain.Time.GetUtcNow() + TimeSpan.FromSeconds(30), Handoff);
+            var items = await PullManyAsync(chain.Orchestrator, 3, new PlayoutContext([], QueuedAheadMs: 200_000));
+
+            Assert.True(source.ClaimCallCount > 0);
+            Assert.Equal(2, items.Count(i => i.SegmentKind == SegmentKind.Announcement));
+            Assert.Contains(items, i => i.SegmentKind == SegmentKind.SignOff);
+            Assert.DoesNotContain(items, i => i.SegmentKind is null);
+        }
+    }
+
     public sealed class ScenarioAStraddlingTrackWithASignOffPending
     {
         // Given: the queued tail alone crosses the boundary (SPEC F186.2(a)) — same below-floor SignOff
@@ -222,6 +249,37 @@ public static partial class FeatureBreakContract
             var held = chain.Queue.Peek(SpeechDeferralKind.SignOn);
             Assert.NotNull(held);
             Assert.Equal(pullInstant + TimeSpan.FromSeconds(200), held.NotBefore);
+        }
+    }
+
+    public sealed class ScenarioADueAdInAStraddleBreak
+    {
+        // Given: a pending SignOff + SignOn at a straddle (a 9-minute pick crossing the boundary) and an ad cadence hit
+        /// <summary>AC17 — gh-#807, ruled 2026-12-04: keep as built — the ad airs before the sign-off, so the
+        /// hand-off is never split. The deferral queue drains by Due first: the ad (due now) precedes the SignOff
+        /// (due at the boundary), so the break is exactly [Ad, SignOff, crossing track] and the SignOn stays held.</summary>
+        [Fact]
+        public async Task TheDueAdAirsBeforeTheSignOffAndTheSignOnStaysHeld()
+        {
+            var spot = new MediaItem("ad-spot-1", "/ads/spot1.mp3", "Ad Spot", new Loudness(-16.0, -1.0, true));
+            var catalog = FakeMediaCatalog.WithPool([TestData.MakeTrackRef("crossing") with { DurationMs = 9 * 60_000 }]);
+            var chain = new OrchestratorBuilder().WithCadence(Cadence(leadIn: false, backAnnounce: false, stationIdEvery: 0))
+                .WithCatalog(catalog).WithAdCadence(new FakeAdCadenceProvider(1)).WithAdSpotVend(new FakeAdSpotVend { Answer = spot })
+                .WithLookahead(TimeSpan.FromMinutes(10)).Build();
+
+            await PullAsync(chain.Orchestrator); // unit 0 — the ad cadence has not hit yet
+            var signOffDue = chain.Time.GetUtcNow() + TimeSpan.FromMinutes(6);
+            chain.Queue.Enqueue(SpeechDeferralKind.SignOff, "test: straddle", signOffDue, Handoff);
+            chain.Queue.Enqueue(SpeechDeferralKind.SignOn, "test: straddle", signOffDue + TimeSpan.FromSeconds(15), Handoff);
+
+            var items = await PullManyAsync(chain.Orchestrator, 3); // unit 1 — the straddle break
+
+            Assert.Equal(SegmentKind.Ad, items[0].SegmentKind);
+            Assert.Equal("ad-spot-1", items[0].MediaId);
+            Assert.Equal(SegmentKind.SignOff, items[1].SegmentKind);
+            Assert.Null(items[2].SegmentKind);
+            Assert.Equal("crossing", items[2].MediaId);
+            Assert.NotNull(chain.Queue.Peek(SpeechDeferralKind.SignOn));
         }
     }
 
