@@ -1097,7 +1097,9 @@ sealed class MediaRepository(
     /// the conditionally-withheld DELETE all read the same snapshot, so a concurrent scan flip can
     /// never wedge itself between "counted" and "deleted". Postgres data-modifying CTEs run
     /// exactly once regardless of whether the primary query references them — the DELETE's own
-    /// WHERE (not C#) is what withholds it on a dry run or a tripped tripwire.
+    /// WHERE (not C#) is what withholds it on a dry run or a tripped tripwire. The gh-#656
+    /// operator override (<c>@confirmCount</c> equal to the candidate count) is part of that same
+    /// WHERE, so it is judged against the count at execution time, not the operator's earlier dry run.
     ///
     /// Deliberately unscoped, like <see cref="GetStatusCountsAsync"/>'s state counts: purging dead
     /// rows is library management, not rotation curation — and the tripwire's denominator must be
@@ -1107,11 +1109,13 @@ sealed class MediaRepository(
     /// consumer of a media id (booth log, requests) holds it as an opaque value across the schema
     /// boundary with no FK, exactly so a library-side delete never blocks (PRD §9).
     /// </summary>
-    public async Task<MediaPurgeOutcome> PurgeUnavailableAsync(int olderThanDays, bool dryRun, CancellationToken ct)
+    public async Task<MediaPurgeOutcome> PurgeUnavailableAsync(int olderThanDays, bool dryRun, int? confirmCount, CancellationToken ct)
     {
         // Fail-fast (csharp-best-practices): the endpoint 400s below 1 before calling; reaching
         // here with less is a programming error, never an operator input.
         ArgumentOutOfRangeException.ThrowIfLessThan(olderThanDays, 1);
+        if (confirmCount is { } confirm)
+            ArgumentOutOfRangeException.ThrowIfLessThan(confirm, 1);
 
         const string sql = """
             with candidates as (
@@ -1126,7 +1130,8 @@ sealed class MediaRepository(
               delete from library.media m
               where @dryRun = false
                 and m.id in (select id from candidates)
-                and (select n from counted) * 2 <= (select n from total)
+                and ((select n from counted) * 2 <= (select n from total)
+                     or (select n from counted) = @confirmCount)
               returning m.id
             )
             select (select n from counted)              as candidates,
@@ -1136,12 +1141,14 @@ sealed class MediaRepository(
 
         await using var conn = await dataSource.OpenConnectionAsync(ct);
         var (candidates, libraryTotal, deleted) = await conn.QuerySingleAsync<(int, int, int)>(
-            new CommandDefinition(sql, new { olderThanDays, dryRun }, cancellationToken: ct));
+            new CommandDefinition(sql, new { olderThanDays, dryRun, confirmCount }, cancellationToken: ct));
 
         if (deleted > 0)
             events.Publish(new MediaMutated("purge-unavailable", null, deleted));
 
-        return new MediaPurgeOutcome(candidates, libraryTotal, deleted);
+        // The SQL guard compared the same two numbers; a dry run never deletes, so it never counts as confirmed.
+        var confirmedByCount = !dryRun && confirmCount == candidates;
+        return new MediaPurgeOutcome(candidates, libraryTotal, deleted, confirmedByCount);
     }
 
     // ── Shared admin WHERE builder ───────────────────────────────────────────────────────────────────

@@ -22,11 +22,17 @@ public interface IMediaPurge
     /// flips most of the catalog unavailable must never be compounded by an operator purging it
     /// away before the mount comes back. Exactly half is allowed; "more than half" refuses.
     ///
+    /// Override (gh-#656): a non-null <paramref name="confirmCount"/> equal to the candidate count AT
+    /// EXECUTION TIME lets the delete through even over half the library — evaluated inside the same
+    /// SQL statement, so a count that grew since the operator's dry run still refuses. Null (or any
+    /// other number) keeps the tripwire as is. Ignored on a dry run.
+    ///
     /// <paramref name="dryRun"/> true counts (and trips the tripwire) without deleting — the
     /// confirm-dialog figure. The outcome's counts mean the same thing in both modes.
     /// </summary>
     /// <param name="olderThanDays">Minimum whole days a row must have been unavailable; at least 1 (fail-fast below).</param>
     /// <param name="dryRun">True counts candidates without deleting anything.</param>
+    /// <param name="confirmCount">The operator-typed candidate count that overrides the tripwire; at least 1 when given (fail-fast below).</param>
     /// <param name="ct">Cancellation token.</param>
-    Task<MediaPurgeOutcome> PurgeUnavailableAsync(int olderThanDays, bool dryRun, CancellationToken ct);
+    Task<MediaPurgeOutcome> PurgeUnavailableAsync(int olderThanDays, bool dryRun, int? confirmCount, CancellationToken ct);
 }

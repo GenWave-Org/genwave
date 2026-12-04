@@ -181,4 +181,74 @@ describe("Feature: purge hidden tracks (gh-#113)", () => {
       expect(await screen.findByText(detail)).toBeInTheDocument();
     });
   });
+  describe("Scenario: the over-half refusal can be overridden by typing the count (gh-#656)", () => {
+    const refusal = {
+      detail: "1532 of 2556 tracks would be deleted — more than half the library.",
+      candidates: 1532,
+      libraryTotal: 2556,
+    };
+
+    it("keeps the warning, and gates the destructive button on the exact count", async () => {
+      makeFetchMock({ status: 409, body: refusal });
+      await renderAction();
+
+      await clickPurge();
+
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(refusal.detail)).toBeInTheDocument();
+      const button = within(dialog).getByRole("button", { name: "Delete 1532 tracks" });
+      expect(button).toBeDisabled();
+
+      const input = within(dialog).getByLabelText("To delete them anyway, type 1532");
+      fireEvent.change(input, { target: { value: "1531" } });
+      expect(button).toBeDisabled();
+      fireEvent.change(input, { target: { value: "1532" } });
+      expect(button).toBeEnabled();
+    });
+
+    it("sends the typed count with the real purge and refreshes on success", async () => {
+      const mockFetch = makeFetchMock({ status: 409, body: refusal }, { status: 200, body: { deleted: 1532 } });
+      await renderAction();
+      await clickPurge();
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText("To delete them anyway, type 1532"), {
+        target: { value: "1532" },
+      });
+
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Delete 1532 tracks" }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+      expect(requestBody(mockFetch, 1)).toEqual({ olderThanDays: 7, dryRun: false, confirmCount: 1532 });
+      expect(await screen.findByText("Purged 1532 tracks.")).toBeInTheDocument();
+      await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    });
+
+    it("shows the count-changed message and asks again with the refreshed count", async () => {
+      const changed = {
+        detail: "You confirmed 1532 but 1540 tracks would now be deleted — check the mount, then try again.",
+        candidates: 1540,
+        libraryTotal: 2556,
+      };
+      makeFetchMock({ status: 409, body: refusal }, { status: 409, body: changed });
+      await renderAction();
+      await clickPurge();
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText("To delete them anyway, type 1532"), {
+        target: { value: "1532" },
+      });
+
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole("button", { name: "Delete 1532 tracks" }));
+        await Promise.resolve();
+      });
+
+      const again = await screen.findByRole("dialog");
+      expect(await within(again).findByText(changed.detail)).toBeInTheDocument();
+      expect(within(again).getByLabelText("To delete them anyway, type 1540")).toHaveValue("");
+      expect(within(again).getByRole("button", { name: "Delete 1540 tracks" })).toBeDisabled();
+    });
+  });
 });
