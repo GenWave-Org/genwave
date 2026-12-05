@@ -71,7 +71,7 @@ Itch scratched. 📻
 | [HARDWARE.md](HARDWARE.md) | Boxes it runs on, sizing, which LLM fits your hardware |
 | [PLUGINS.md](PLUGINS.md) | What a plugin is and how to write one |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, and the architecture rules |
-| [SECURITY.md](SECURITY.md) | Reporting a security problem |
+| [SECURITY.md](SECURITY.md) | Reporting a security problem, and how the containers are locked down |
 
 ## 🧱 Built with
 
