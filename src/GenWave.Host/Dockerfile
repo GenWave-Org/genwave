@@ -57,5 +57,8 @@ WORKDIR /app
 COPY --from=build /app ./
 # Starter voice clips (SPEC F219.14): seeded into the clips volume on boot by StarterClipSeeder (Tts:StarterClipsRoot).
 COPY chatterbox/clips/ ./starter-clips/
+# Not root (gh-#272 step 2). Nothing writes under /app (published output + starter clips are only read);
+# compose.yaml can still override the uid/gid (GENWAVE_UID/GENWAVE_GID) and hands the data volumes over.
+USER app
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "GenWave.Host.dll"]

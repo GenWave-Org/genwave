@@ -73,7 +73,7 @@ public static class FeatureComposePiperOnlyOverride
             // roster unnoticed.
             var services = Base.Value.RootElement.GetProperty("services")
                 .EnumerateObject().Select(p => p.Name).Order().ToArray();
-            Assert.Equal(new[] { "api", "db", "dockerproxy", "engine", "icecast", "kokoro", "voice-seed" }, services);
+            Assert.Equal(new[] { "api", "api-perms", "db", "dockerproxy", "engine", "icecast", "kokoro", "voice-seed" }, services);
         }
 
         [Fact]
@@ -82,7 +82,7 @@ public static class FeatureComposePiperOnlyOverride
         {
             // No "engine" entry (gh-#879/F213.1, PLAN T598): the api no longer waits on the
             // engine being healthy on any topology.
-            Assert.Equal(new[] { "db", "kokoro", "voice-seed" }, DependsOnNames(Base.Value, "api"));
+            Assert.Equal(new[] { "api-perms", "db", "kokoro", "voice-seed" }, DependsOnNames(Base.Value, "api"));
             var dependsOn = Base.Value.RootElement.GetProperty("services").GetProperty("api").GetProperty("depends_on");
             Assert.Equal("service_healthy", dependsOn.GetProperty("kokoro").GetProperty("condition").GetString());
             // SPEC F166.2 — the voices volume's seed container; api's own boot tolerates it
