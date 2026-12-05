@@ -368,7 +368,7 @@ public static class FeatureRequestsArtworkGate
             // them are reworded for a home station; T646 then drops the "ollama" mention from the
             // kokoro comment (comment-only). No other service's behaviour changed. EngineScriptSha256
             // unchanged — this task does not touch engine/genwave.liq.
-            const string ComposeYamlSha256  = "6d6eef5270bdd36145ebf2a2b591d1cd594a76890ba08f3a6c96c8a1d4325a23";
+            const string ComposeYamlSha256  = "a18412db7ee888fed1852e42419623ae13051d029a626c3fbee7cdb437138b50";
 
             Assert.Equal(EngineScriptSha256, Sha256Hex(Path.Combine("engine", "genwave.liq")));
             Assert.Equal(ComposeYamlSha256, Sha256Hex("compose.yaml"));
