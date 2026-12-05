@@ -35,6 +35,8 @@
 # Test seams (preflight-only; each defaults to the real path/command; a probe tool missing
 # from PATH degrades its check to a WARN naming what went unchecked, it never hard-fails):
 #   * GW_CMDLINE_FILE         — Pi kernel cmdline (default /boot/firmware/cmdline.txt)
+#   * GW_PICONFIG_FILE        — Pi boot config (default /boot/firmware/config.txt)
+#   * GW_VCGENCMD_CMD         — Pi firmware query command name (default vcgencmd)
 #   * GW_MEMINFO_FILE         — RAM source (default /proc/meminfo)
 #   * GW_MOUNTS_FILE          — mount table for the MEDIA_DIR NFS check (default /proc/mounts)
 #   * GW_SS_CMD               — port-probe command name (default ss)
@@ -323,6 +325,7 @@ preflight_resources() {
   preflight_voice_cpus
   preflight_ram_headroom
   preflight_pi_cgroup_memory
+  preflight_pi_overclock
 }
 
 # Docker writes images/volumes under its own storage root, not necessarily the filesystem this
@@ -452,6 +455,39 @@ preflight_pi_cgroup_memory() {
   else
     preflight_record WARN "Pi memory cgroup" \
       "cgroup_enable=memory is missing from ${cmdline} — every mem_limit is silently discarded until you add it and reboot. See the Pi rows in HARDWARE.md."
+  fi
+}
+
+# An overclock in config.txt shows up as undervoltage crashes that look like a bad power supply,
+# a bad NVMe drive or a GenWave bug (gh-#591: a Pi 5 at arm_freq=2900 was chased for days as all
+# three). WARN, never block: the clock is the operator's choice. Two read-only probes:
+#   1. uncommented clock/voltage overrides in config.txt (force_turbo=0 is the default, not one);
+#   2. `vcgencmd get_throttled` nonzero = undervoltage or throttling seen since boot.
+# No config.txt = not a Pi boot layout: nothing checked, nothing recorded (same as the cgroup row).
+# vcgencmd missing or unreadable = that half is skipped silently.
+preflight_pi_overclock() {
+  local config="${GW_PICONFIG_FILE:-/boot/firmware/config.txt}"
+  [ -f "$config" ] || return 0
+
+  local overrides throttled="" vcgencmd="${GW_VCGENCMD_CMD:-vcgencmd}" problems=()
+  overrides="$(grep -E '^[[:space:]]*(arm_freq|over_voltage|over_voltage_delta|force_turbo|gpu_freq)[[:space:]]*=' "$config" 2>/dev/null \
+    | sed -E 's/[[:space:]]+//g' | grep -v '^force_turbo=0$' | paste -sd ' ' -)" || true
+  [ -n "$overrides" ] && problems+=("overclock settings in ${config}: ${overrides} — remove them and reboot")
+
+  if command -v "$vcgencmd" >/dev/null 2>&1; then
+    throttled="$("$vcgencmd" get_throttled 2>/dev/null | sed -nE 's/^throttled=(0x[0-9a-fA-F]+)$/\1/p')" || true
+    if [ -n "$throttled" ] && [ "$((throttled))" -ne 0 ]; then
+      problems+=("vcgencmd get_throttled reports ${throttled} (undervoltage or throttling since boot)")
+    fi
+  fi
+
+  if [ "${#problems[@]}" -gt 0 ]; then
+    local joined
+    joined="$(printf '%s; ' "${problems[@]}")"
+    preflight_record WARN "Pi clock" \
+      "${joined%; }. Instability from this tends to look like a bad power supply, NVMe drive or GenWave itself. See the Pi rows in HARDWARE.md."
+  else
+    preflight_record PASS "Pi clock" "stock clock${throttled:+, get_throttled ${throttled}}"
   fi
 }
 
