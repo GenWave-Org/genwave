@@ -60,6 +60,7 @@ Limits come from `compose.yaml`, except the ollama fence, which was measured on 
 | Docker Compose | **v2.24 or newer** (the compose files use the `!override` merge tag) | 🟢 |
 | Architecture | x86-64 or arm64 (images are multi-arch since `home-v2.8.8`) | 🟢 |
 | Raspberry Pi kernel | `cgroup_enable=memory cgroup_memory=1` in `cmdline.txt` | 🟢 |
+| Raspberry Pi clock | Stock: no `arm_freq`, `over_voltage` or `force_turbo` in `config.txt`. Launch warns if it finds one, or if `vcgencmd get_throttled` isn't `0x0` | 🟢 |
 | GPU | None; nothing uses one | 🟢 |
 
 ## 🧠 LLM model table
