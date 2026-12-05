@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
 WORKDIR /app
 COPY requirements-torch.txt requirements.txt ./
 RUN pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-torch.txt \
- && pip install -r requirements.txt
+ && pip install --no-deps -r requirements.txt
 
 RUN useradd --system --uid 10001 --home-dir /app genwave && mkdir /models /clips && chown genwave /models
 COPY app.py ./
