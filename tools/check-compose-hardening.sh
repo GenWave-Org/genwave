@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# check-compose-hardening.sh — gh-#272 container-hardening guard (step 1).
+# check-compose-hardening.sh — gh-#272 container-hardening guard (steps 1 and 2).
 #
 # Every service in every render this repo produces must carry:
 #   * security_opt containing "no-new-privileges:true" — no setuid/file-cap escalation inside
 #   * cap_drop containing ALL — every Linux capability dropped; a service that genuinely needs
 #     one gets a commented `cap_add:` line in compose.yaml saying why
+#
+# Step 2 adds two rules about root:
+#   * `api` must set `user` to a non-root uid — a missing `user` (the image default may be root)
+#     or uid 0 / root fails
+#   * a service that explicitly runs as uid 0 AND carries `cap_add` is only allowed if it is the
+#     known one-shot `api-perms` (chowns the data volumes for api); anything else fails
 #
 # Same render matrix as tools/check-compose-socket.sh: every file set x every profile
 # combination, dummy secrets, `docker compose config --format json`. Fails naming the
@@ -49,14 +55,17 @@ done
 
 command -v jq >/dev/null 2>&1 || { echo "check-compose-hardening: jq is required" >&2; exit 2; }
 
-# One TSV row per service: name, has no-new-privileges:true, has cap_drop ALL.
+# One TSV row per service: name, has no-new-privileges:true, has cap_drop ALL, the uid part of
+# `user` (`unset` when absent — never empty, tab-IFS `read` would collapse it; `root` normalised to 0), has any cap_add.
 # `config --format json` renders security_opt/cap_drop as arrays; compare case-insensitively on
 # cap_drop (ALL/all) and tolerate the `no-new-privileges=true` spelling Docker also accepts.
 HARDENING_ROWS_FILTER='
   (.services // {}) | to_entries[] |
   [ .key,
     ((.value.security_opt // []) | any(. == "no-new-privileges:true" or . == "no-new-privileges=true") | tostring),
-    ((.value.cap_drop // []) | any(ascii_upcase == "ALL") | tostring)
+    ((.value.cap_drop // []) | any(ascii_upcase == "ALL") | tostring),
+    ((.value.user // "unset") | tostring | split(":")[0] | ascii_downcase | if . == "root" then "0" else . end),
+    (((.value.cap_add // []) | length) > 0 | tostring)
   ] | @tsv
 '
 
@@ -65,18 +74,24 @@ checked=0
 
 check_render() {
   local label="$1" config_json="$2"
-  local rows service no_new_privs cap_drop_all
+  local rows service no_new_privs cap_drop_all run_uid has_cap_add
 
   jq -e '(.services // {}) | type == "object" and length > 0' <<<"$config_json" >/dev/null 2>&1 \
     || { echo "check-compose-hardening: no services in render: $label" >&2; exit 2; }
 
   rows="$(jq -r "$HARDENING_ROWS_FILTER" <<<"$config_json")"
 
-  while IFS=$'\t' read -r service no_new_privs cap_drop_all; do
+  while IFS=$'\t' read -r service no_new_privs cap_drop_all run_uid has_cap_add; do
     [ -n "$service" ] || continue
     checked=$((checked + 1))
     [ "$no_new_privs" = "true" ] || offenders+=("$label: $service lacks security_opt no-new-privileges:true")
     [ "$cap_drop_all" = "true" ] || offenders+=("$label: $service lacks cap_drop: [ALL]")
+    if [ "$service" = "api" ] && { [ "$run_uid" = "unset" ] || [ "$run_uid" = "0" ]; }; then
+      offenders+=("$label: api runs as root (user unset or uid 0)")
+    fi
+    if [ "$run_uid" = "0" ] && [ "$has_cap_add" = "true" ] && [ "$service" != "api-perms" ]; then
+      offenders+=("$label: $service runs as root with cap_add (only api-perms may)")
+    fi
   done <<<"$rows"
 }
 
@@ -152,12 +167,12 @@ else
 fi
 
 if [ "${#offenders[@]}" -gt 0 ]; then
-  echo "check-compose-hardening: FAIL — services missing no-new-privileges:true or cap_drop: [ALL]:"
+  echo "check-compose-hardening: FAIL — hardening violations (missing no-new-privileges/cap_drop ALL, api as root, or root with cap_add):"
   for offender in "${offenders[@]}"; do
     echo "  $offender"
   done
   exit 1
 fi
 
-echo "check-compose-hardening: OK — $checked service renders all carry no-new-privileges:true + cap_drop: [ALL]"
+echo "check-compose-hardening: OK — $checked service renders all carry no-new-privileges:true + cap_drop: [ALL], api is non-root"
 exit 0
