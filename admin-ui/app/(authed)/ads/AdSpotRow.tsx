@@ -16,6 +16,7 @@ import {
   retryAdSpot,
   type AdSpotDto,
 } from "@/lib/ads-api";
+import { shortfallMessage } from "@/lib/ad-script-length";
 
 interface AdSpotRowProps {
   spot: AdSpotDto;
@@ -161,6 +162,11 @@ export function AdSpotRow({ spot, onChanged, onEdit, timeZone }: AdSpotRowProps)
         {spot.state === "ready" && spot.autoRerender && (
           <p className="mt-1 text-[0.78rem] text-mute">
             Re-rendered automatically on {spot.autoRerender.onVersion} · {formatDateStamp(spot.autoRerender.at, { timeZone })}
+          </p>
+        )}
+        {spot.scriptShortfall && spot.state !== "retired" && (
+          <p className="mt-1 text-[0.78rem] text-caution">
+            {shortfallMessage(spot.scriptShortfall.readSeconds, spot.scriptShortfall.minimumSeconds, spot.spotSeconds)}
           </p>
         )}
         {spot.state === "failed" && spot.failReason !== null && (

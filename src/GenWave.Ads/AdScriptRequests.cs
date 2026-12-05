@@ -63,7 +63,8 @@ internal static class AdScriptRequests
 
     static Func<string, AdScriptValidationOutcome> BuildValidateDelegate(
         AdScriptValidationRequest validationRequest, IPatterDurationEstimator durationEstimator) =>
-        rawScript => AdScriptValidator.Validate(rawScript, validationRequest, durationEstimator) switch
+        // ValidateGenerated, not Validate: a generated draft far under its length is re-asked too (gh-#1139).
+        rawScript => AdScriptValidator.ValidateGenerated(rawScript, validationRequest, durationEstimator) switch
         {
             AdScriptValidationResult.Accepted => new AdScriptValidationOutcome.Accepted(),
             AdScriptValidationResult.Refused refused =>

@@ -29,7 +29,13 @@ internal static class AdSpotWorkerHarness
     public const string WellFormedReply =
         "ANNOUNCER: Cravin's Diner has a deal so good it's almost illegal.\n" +
         "VOICE1: Almost. Stop by and taste the difference tonight.\n" +
+        FillerLine + "\n" +
         "ANNOUNCER: Call 555-0142 - that's 555-0142 - Cravin's Diner.";
+
+    /// <summary>gh-#1139: one more line so a generated 30 s script reads past the 15 s floor (half its length); the
+    /// three lines above read in about 10 s.</summary>
+    public const string FillerLine =
+        "VOICE1: Bring a friend or the whole family, there is room at every table and a warm seat by the window for you, every night of the week.";
 
     /// <summary>The one <c>Station:Ads:*</c> key a stock-count scenario most commonly varies, as the
     /// SAME raw-<see cref="IConfiguration"/> shape <see cref="Build"/>'s own stationSettings takes —
