@@ -330,7 +330,10 @@ public static class FeatureFormatClockGate
         // them are reworded for a home station; T646 then drops the "ollama" mention from the
         // kokoro comment (comment-only). No other service's behaviour changed. EngineScriptSha256
         // unchanged — this task does not touch engine/genwave.liq.
-        const string ComposeYamlSha256  = "cfaed71418868da453bc541a193bae55a39cec293725ba768417a39ce804047b";
+        // ComposeYamlSha256 re-pinned 2026-12-04 (gh-#272 step 1): every service gains
+        // `security_opt: no-new-privileges` + `cap_drop: [ALL]` (+ commented cap_add where needed).
+        // No other behaviour changed. EngineScriptSha256 unchanged.
+        const string ComposeYamlSha256  = "f801f87098211dad0ab7b17c555d41455a2f28eb0a089f153e2d5520fa8a83c8";
 
         [Fact]
         public static void EngineScriptByteMatchesMain()
