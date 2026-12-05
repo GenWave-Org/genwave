@@ -82,3 +82,19 @@ updates:
     schedule:
       interval: weekly
     labels: [dependencies]
+  - package-ecosystem: pip
+    directory: /chatterbox
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    # requirements.txt is a full freeze installed with --no-deps. Version-update PRs are off (limit 0);
+    # security PRs still come and honour the ignores below. chatterbox-tts pins torch/torchaudio,
+    # transformers and diffusers exactly: lone bumps broke the image build (11-29) or the model.
+    # Move those only with a chatterbox-tts upgrade and a re-lock (recipe in requirements.txt).
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: torch
+      - dependency-name: torchaudio
+      - dependency-name: transformers
+      - dependency-name: diffusers
+      - dependency-name: gradio
