@@ -166,7 +166,7 @@ public static class FeatureAcceptanceGatePersonaVisibility
         // them are reworded for a home station; T646 then drops the "ollama" mention from the
         // kokoro comment (comment-only). No other service's behaviour changed. EngineScriptSha256
         // unchanged — this task does not touch engine/genwave.liq.
-        const string ComposeYamlSha256  = "452a4e36c8cc92f510d9afe8eff9221cfd9edfd2b891556ca9d8dabd40656d52";
+        const string ComposeYamlSha256  = "6d6eef5270bdd36145ebf2a2b591d1cd594a76890ba08f3a6c96c8a1d4325a23";
 
         [Fact]
         public static void EngineScriptByteMatchesMain()

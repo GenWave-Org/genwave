@@ -14,9 +14,11 @@
 #     known one-shots `api-perms` / `piper-perms` (chown the data volumes for api / piper);
 #     anything else fails
 #
-# Step 3: `admin_ui` and `piper` run as non-root via their image's USER, so compose leaves `user`
-# unset; the guard fails if either is forced to uid 0 there. (That the images really do set a
-# non-root USER is a runtime fact, not visible in a render.)
+# Step 3: `admin_ui` runs as non-root via its image's USER, so compose leaves `user` unset; the
+# guard fails if it is forced to uid 0. (That the image really sets a non-root USER is a runtime
+# fact, not visible in a render.) `piper` must say `user: 10002` in compose, the uid piper-perms
+# chowns to: an older USER-less image would otherwise run as capability-less root and fail to
+# write its model volume.
 #
 # Same render matrix as tools/check-compose-socket.sh: every file set x every profile
 # combination, dummy secrets, `docker compose config --format json`. Fails naming the
@@ -98,8 +100,11 @@ check_render() {
     if [ "$run_uid" = "0" ] && [ "$has_cap_add" = "true" ] && [ "$service" != "api-perms" ] && [ "$service" != "piper-perms" ]; then
       offenders+=("$label: $service runs as root with cap_add (only api-perms and piper-perms may)")
     fi
-    if { [ "$service" = "admin_ui" ] || [ "$service" = "piper" ]; } && [ "$run_uid" = "0" ]; then
+    if [ "$service" = "admin_ui" ] && [ "$run_uid" = "0" ]; then
       offenders+=("$label: $service is forced to run as root (user uid 0)")
+    fi
+    if [ "$service" = "piper" ] && [ "$run_uid" != "10002" ]; then
+      offenders+=("$label: piper must run as uid 10002, the owner piper-perms chowns to (got $run_uid)")
     fi
   done <<<"$rows"
 
@@ -187,12 +192,12 @@ else
 fi
 
 if [ "${#offenders[@]}" -gt 0 ]; then
-  echo "check-compose-hardening: FAIL — hardening violations (missing no-new-privileges/cap_drop ALL, api/admin_ui/piper as root, root with cap_add, or api/piper not waiting for their perms one-shot):"
+  echo "check-compose-hardening: FAIL — hardening violations (missing no-new-privileges/cap_drop ALL, api/admin_ui as root, piper not uid 10002, root with cap_add, or api/piper not waiting for their perms one-shot):"
   for offender in "${offenders[@]}"; do
     echo "  $offender"
   done
   exit 1
 fi
 
-echo "check-compose-hardening: OK — $checked service renders all carry no-new-privileges:true + cap_drop: [ALL], api is non-root, admin_ui and piper are not forced to root"
+echo "check-compose-hardening: OK — $checked service renders all carry no-new-privileges:true + cap_drop: [ALL], api is non-root, admin_ui is not forced to root, piper runs as 10002"
 exit 0

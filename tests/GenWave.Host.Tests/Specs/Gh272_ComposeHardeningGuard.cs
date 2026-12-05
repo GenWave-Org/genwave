@@ -154,7 +154,6 @@ public static class FeatureComposeHardeningGuard
 
         [Theory]
         [InlineData("admin_ui")]
-        [InlineData("piper")]
         public static void A_service_forced_to_root_in_compose_fails(string service)
         {
             var (exitCode, output) = RunAgainstFixture(Render(
@@ -163,6 +162,24 @@ public static class FeatureComposeHardeningGuard
 
             Assert.True(exitCode == 1 && output.Contains($"{service} is forced to run as root", StringComparison.Ordinal),
                 $"expected failure naming {service} (exit {exitCode}):\n{output}");
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData(", \"user\": \"0\"")]
+        [InlineData(", \"user\": \"1654:1654\"")]
+        public static void A_piper_not_running_as_10002_fails(string user)
+        {
+            // Given a piper whose user is unset, root, or not the uid piper-perms chowns to (gh-#272)
+            // When  the guard runs in --config-file mode
+            // Then  it fails: an older USER-less image would run as capability-less root and
+            //       could not write its model volume (nightly chaos red 2026-12-05)
+            var (exitCode, output) = RunAgainstFixture(Render(
+                $"\"api\": {{{ApiAsUser}}}",
+                $"\"piper\": {{{Hardened}{user}, \"depends_on\": {{\"piper-perms\": {WaitsFor}}}}}"));
+
+            Assert.True(exitCode == 1 && output.Contains("piper must run as uid 10002", StringComparison.Ordinal),
+                $"expected failure naming piper (exit {exitCode}):\n{output}");
         }
 
         [Theory]
@@ -189,7 +206,7 @@ public static class FeatureComposeHardeningGuard
         {
             var (exitCode, output) = RunAgainstFixture(Render(
                 $"\"api\": {{{ApiAsUser}}}",
-                $"\"piper\": {{{Hardened}, \"depends_on\": {{\"piper-perms\": {WaitsFor}}}}}"));
+                $"\"piper\": {{{Hardened}, \"user\": \"10002:10002\", \"depends_on\": {{\"piper-perms\": {WaitsFor}}}}}"));
 
             Assert.True(exitCode == 0, $"expected exit 0 (exit {exitCode}):\n{output}");
         }
