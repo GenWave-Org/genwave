@@ -237,6 +237,7 @@ public static class FeatureOwnerSponsorsAreRealPackSponsorsStayParody
         const string ScriptNamingTheSponsor =
             $"ANNOUNCER: {SponsorName} has a deal so good it's almost illegal.\n" +
             "VOICE1: Almost. Stop by and taste the difference tonight.\n" +
+            AdSpotWorkerHarness.FillerLine + "\n" +
             "ANNOUNCER: Call 555-0142 - that's 555-0142 - the deal of the year.";
 
         // The SAME shape as ScriptNamingTheSponsor, with the sponsor's own (non-555) phone number in
@@ -245,6 +246,7 @@ public static class FeatureOwnerSponsorsAreRealPackSponsorsStayParody
         const string ScriptSpeakingTheSponsorsPhone =
             $"ANNOUNCER: {SponsorName} has a deal so good it's almost illegal.\n" +
             "VOICE1: Almost. Stop by and taste the difference tonight.\n" +
+            AdSpotWorkerHarness.FillerLine + "\n" +
             $"ANNOUNCER: Call {SponsorPhone} - that's {SponsorPhone} - the deal of the year.";
 
         [Fact]

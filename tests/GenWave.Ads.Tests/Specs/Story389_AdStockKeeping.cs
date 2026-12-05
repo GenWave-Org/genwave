@@ -14,6 +14,7 @@ public static class FeatureAdStockKeeping
     const string WellFormedReply =
         "ANNOUNCER: Cravin's Diner has a deal so good it's almost illegal.\n" +
         "VOICE1: Almost. Stop by and taste the difference tonight.\n" +
+        AdSpotWorkerHarness.FillerLine + "\n" +
         "ANNOUNCER: Call 555-0142 - that's 555-0142 - Cravin's Diner.";
 
     static Dictionary<string, string?> Settings(int? targetCount = null, int? refreshDays = null, bool? autoApprove = null)

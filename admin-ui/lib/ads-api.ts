@@ -143,6 +143,15 @@ export interface AdSpotDto {
   /** gh-#865 — set only when the ad worker re-rendered this spot on its own after a release changed
    * how ads are rendered; `null` otherwise. Optional so older fixtures stay valid. */
   autoRerender?: AdSpotAutoRerenderDto | null;
+  /** gh-#1139 — set only when the saved script reads in under half the spot's length; `null` otherwise.
+   * Optional so older fixtures stay valid. */
+  scriptShortfall?: AdScriptShortfallDto | null;
+}
+
+/** `AdSpotDto.scriptShortfall`'s wire shape (gh-#1139): about how long the script reads, and the least it should. */
+export interface AdScriptShortfallDto {
+  readSeconds: number;
+  minimumSeconds: number;
 }
 
 /** `AdSpotDto.autoRerender`'s wire shape (gh-#865): the release the re-render ran on, and when. */

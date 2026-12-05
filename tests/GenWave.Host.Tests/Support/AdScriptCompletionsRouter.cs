@@ -25,7 +25,8 @@ namespace GenWave.Host.Tests.Support;
 /// </summary>
 internal sealed class AdScriptCompletionsRouter
 {
-    /// <summary>A short two-voice script that passes the real <c>AdScriptValidator</c> for a 30s spot
+    /// <summary>A two-voice script that passes the real <c>AdScriptValidator</c> for a 30s spot, long
+    /// enough to clear the AI-draft floor of half the spot (gh-#1139)
     /// (the <c>AdSpotWorkerHarness.WellFormedReply</c>/Story412's own short ANNOUNCER/VOICE1 precedent)
     /// — proven end to end against the real <c>RollingPatterDurationEstimator</c>, never a fake
     /// duration estimator. Deliberately carries NO phone-shaped digit run (PLAN T550, SPEC F199.2):
@@ -36,6 +37,7 @@ internal sealed class AdScriptCompletionsRouter
     public const string WellFormedReply =
         "ANNOUNCER: Cravin's Diner has a deal so good it's almost illegal.\n" +
         "VOICE1: Almost. Stop by and taste the difference tonight.\n" +
+        "VOICE1: Bring a friend or the whole family, there is room at every table and a warm seat by the window for you.\n" +
         "ANNOUNCER: That's Cravin's Diner, right on Main Street.";
 
     // A route is appended by RouteSponsor on whichever thread the Arc's own arrangement runs on, and

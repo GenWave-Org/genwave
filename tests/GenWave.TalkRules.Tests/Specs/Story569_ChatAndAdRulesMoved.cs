@@ -205,13 +205,17 @@ public static class FeatureChatAndAdRulesMoved
         private static readonly Fixtures.AdParityCase[] AdCases =
         [
             // 0 — 750 characters of plain text over a 42 second ceiling: 50 seconds, on text length alone
-            new(AdLines(250, 250, 250), AdParity.Request(), AdParity.Heuristic),
+            new(AdLines(250, 250, 250), AdParity.Request(spotSeconds: 30), AdParity.Heuristic),
             // 1 — short text, but a recorded-before estimate of 20 seconds a line, three lines: 60 seconds
-            new(AdLines(40, 40, 40), AdParity.Request(), Measured(20)),
-            // 2 — a short ad with only the untrusted estimate
-            new(AdLines(40, 40), AdParity.Request(), AdParity.Heuristic),
-            // 3 — short text and a recorded-before estimate of 5 seconds a line: 10 seconds
-            new(AdLines(40, 40), AdParity.Request(), Measured(5)),
+            new(AdLines(40, 40, 40), AdParity.Request(spotSeconds: 30), Measured(20)),
+            // 2 — 300 characters with only the untrusted estimate: 20 seconds, inside 15 to 42
+            new(AdLines(150, 150), AdParity.Request(spotSeconds: 30), AdParity.Heuristic),
+            // 3 — short text and a recorded-before estimate of 10 seconds a line: 20 seconds
+            new(AdLines(40, 40), AdParity.Request(spotSeconds: 30), Measured(10)),
+            // 4 — gh-#1139: 80 characters with only the untrusted estimate: about 5 seconds, under half of 30
+            new(AdLines(40, 40), AdParity.Request(spotSeconds: 30), AdParity.Heuristic),
+            // 5 — gh-#1139: short text and a recorded-before estimate of 5 seconds a line: 10 seconds, still under 15
+            new(AdLines(40, 40), AdParity.Request(spotSeconds: 30), Measured(5)),
         ];
 
         private List<bool> legacyChat = [];
@@ -244,15 +248,22 @@ public static class FeatureChatAndAdRulesMoved
         public void TheChatVerdictsAgreeWithTheCrosstalkParser() => Assert.Equal(legacyChat, ruleChat);
 
         [Fact]
-        public void ALongAdIsFlagged() => Assert.Equal([true, true, false, false], ruleAd);
+        public void ALongOrFarTooShortAdIsFlagged() => Assert.Equal([true, true, false, false, true, true], ruleAd);
 
         [Fact]
         public void TheAdVerdictsAgreeWithTheDurationCheck() =>
-            Assert.Equal(legacyAd.Select(id => id == GenWave.Ads.AdScriptRuleIds.Duration).ToList(), ruleAd);
+            Assert.Equal(
+                legacyAd.Select(id => id is GenWave.Ads.AdScriptRuleIds.Duration or GenWave.Ads.AdScriptRuleIds.TooShort).ToList(),
+                ruleAd);
 
         [Fact]
         public void TodaysValidatorRefusesTheAdsOnlyForTheirLength() =>
-            Assert.Equal([GenWave.Ads.AdScriptRuleIds.Duration, GenWave.Ads.AdScriptRuleIds.Duration, null, null], legacyAd);
+            Assert.Equal(
+                [
+                    GenWave.Ads.AdScriptRuleIds.Duration, GenWave.Ads.AdScriptRuleIds.Duration, null, null,
+                    GenWave.Ads.AdScriptRuleIds.TooShort, GenWave.Ads.AdScriptRuleIds.TooShort,
+                ],
+                legacyAd);
 
         [Fact]
         public void NoAdCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
@@ -409,6 +420,7 @@ public static class FeatureChatAndAdRulesMoved
     {
         private static readonly Fixtures.AdParityCase[] Cases =
         [
+            // A 2 second spot (gh-#1139 floor 1 s, ceiling 2.8 s) so each one-sentence case trips only the brand family.
             // 0 — an owner sponsor named like a listed brand says its own name
             Case("ANNOUNCER: Visit Coca Cola today.", packOwned: false),
             // 1 — the same name from a pack-owned sponsor gets no exemption
@@ -432,7 +444,7 @@ public static class FeatureChatAndAdRulesMoved
 
         private static Fixtures.AdParityCase Case(string reply, bool packOwned) =>
             new(reply, new GenWave.Ads.AdScriptValidationRequest(
-                GenWave.Core.Domain.AudiencePosture.Everyone, 400, 30, 0.4, "Coca Cola", AdParity.SponsorPhone, packOwned),
+                GenWave.Core.Domain.AudiencePosture.Everyone, 400, 2, 0.4, "Coca Cola", AdParity.SponsorPhone, packOwned),
                 AdParity.Heuristic);
 
         [Fact]
