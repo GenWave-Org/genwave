@@ -423,7 +423,10 @@ services:
     build:
       context: ./piper
     networks: [core]                                    # internal only; no host ports
-    # Not root (gh-#272 step 3): the image's own user (uid 10002). piper-perms hands it the model volume first.
+    # Not root (gh-#272 step 3): uid 10002, set here as well as in the image so an older image
+    # (USER-less, e.g. a pinned v5.16.x) still runs as the owner piper-perms hands the model volume
+    # to; as root with no capabilities it cannot write there (nightly chaos red 2026-12-05).
+    user: "10002:10002"
     depends_on:
       piper-perms:
         condition: service_completed_successfully

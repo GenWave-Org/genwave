@@ -333,7 +333,7 @@ public static class FeatureFormatClockGate
         // ComposeYamlSha256 re-pinned 2026-12-04 (gh-#272 step 1): every service gains
         // `security_opt: no-new-privileges` + `cap_drop: [ALL]` (+ commented cap_add where needed).
         // No other behaviour changed. EngineScriptSha256 unchanged.
-        const string ComposeYamlSha256  = "3af08ede3fc5128154164b03fa9050d39a3935f7acfa87dcfadb5d95c91a40c9";
+        const string ComposeYamlSha256  = "a18412db7ee888fed1852e42419623ae13051d029a626c3fbee7cdb437138b50";
 
         [Fact]
         public static void EngineScriptByteMatchesMain()
