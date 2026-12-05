@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-compose-hardening.sh — gh-#272 container-hardening guard (steps 1 and 2).
+# check-compose-hardening.sh — gh-#272 container-hardening guard (steps 1 to 3).
 #
 # Every service in every render this repo produces must carry:
 #   * security_opt containing "no-new-privileges:true" — no setuid/file-cap escalation inside
@@ -7,10 +7,16 @@
 #     one gets a commented `cap_add:` line in compose.yaml saying why
 #
 # Step 2 adds two rules about root:
+#   * `api` / `piper` must depend on `api-perms` / `piper-perms` (service_completed_successfully).
 #   * `api` must set `user` to a non-root uid — a missing `user` (the image default may be root)
 #     or uid 0 / root fails
 #   * a service that explicitly runs as uid 0 AND carries `cap_add` is only allowed if it is the
-#     known one-shot `api-perms` (chowns the data volumes for api); anything else fails
+#     known one-shots `api-perms` / `piper-perms` (chown the data volumes for api / piper);
+#     anything else fails
+#
+# Step 3: `admin_ui` and `piper` run as non-root via their image's USER, so compose leaves `user`
+# unset; the guard fails if either is forced to uid 0 there. (That the images really do set a
+# non-root USER is a runtime fact, not visible in a render.)
 #
 # Same render matrix as tools/check-compose-socket.sh: every file set x every profile
 # combination, dummy secrets, `docker compose config --format json`. Fails naming the
@@ -89,10 +95,24 @@ check_render() {
     if [ "$service" = "api" ] && { [ "$run_uid" = "unset" ] || [ "$run_uid" = "0" ]; }; then
       offenders+=("$label: api runs as root (user unset or uid 0)")
     fi
-    if [ "$run_uid" = "0" ] && [ "$has_cap_add" = "true" ] && [ "$service" != "api-perms" ]; then
-      offenders+=("$label: $service runs as root with cap_add (only api-perms may)")
+    if [ "$run_uid" = "0" ] && [ "$has_cap_add" = "true" ] && [ "$service" != "api-perms" ] && [ "$service" != "piper-perms" ]; then
+      offenders+=("$label: $service runs as root with cap_add (only api-perms and piper-perms may)")
+    fi
+    if { [ "$service" = "admin_ui" ] || [ "$service" = "piper" ]; } && [ "$run_uid" = "0" ]; then
+      offenders+=("$label: $service is forced to run as root (user uid 0)")
     fi
   done <<<"$rows"
+
+  # A non-root service must start after the one-shot that hands it its volumes: an overlay that
+  # resets depends_on (compose.piper-only.yaml does) could otherwise drop the wait silently.
+  local pair svc perms
+  for pair in api:api-perms piper:piper-perms; do
+    svc="${pair%%:*}"; perms="${pair#*:}"
+    jq -e --arg s "$svc" --arg p "$perms" \
+      '(.services[$s] == null) or (.services[$s].depends_on[$p].condition == "service_completed_successfully")' \
+      <<<"$config_json" >/dev/null \
+      || offenders+=("$label: $svc does not wait for $perms (depends_on condition service_completed_successfully)")
+  done
 }
 
 if [ -n "$CONFIG_FILE" ]; then
@@ -167,12 +187,12 @@ else
 fi
 
 if [ "${#offenders[@]}" -gt 0 ]; then
-  echo "check-compose-hardening: FAIL — hardening violations (missing no-new-privileges/cap_drop ALL, api as root, or root with cap_add):"
+  echo "check-compose-hardening: FAIL — hardening violations (missing no-new-privileges/cap_drop ALL, api/admin_ui/piper as root, root with cap_add, or api/piper not waiting for their perms one-shot):"
   for offender in "${offenders[@]}"; do
     echo "  $offender"
   done
   exit 1
 fi
 
-echo "check-compose-hardening: OK — $checked service renders all carry no-new-privileges:true + cap_drop: [ALL], api is non-root"
+echo "check-compose-hardening: OK — $checked service renders all carry no-new-privileges:true + cap_drop: [ALL], api is non-root, admin_ui and piper are not forced to root"
 exit 0

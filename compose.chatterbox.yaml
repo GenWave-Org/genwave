@@ -23,6 +23,8 @@ services:
 
   api:
     depends_on: !override
+      api-perms:
+        condition: service_completed_successfully   # gh-#272: the data volumes belong to api's user before it starts
       db:
         condition: service_healthy              # schema must exist before first query
     environment:

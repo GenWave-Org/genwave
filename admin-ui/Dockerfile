@@ -29,5 +29,8 @@ ENV PORT=3000
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
+# Not root (gh-#272 step 3): the base image's `node` user (uid 1000). The app files stay root-owned and
+# read-only to it; nothing writes at runtime (no image optimisation or ISR cache is configured).
+USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

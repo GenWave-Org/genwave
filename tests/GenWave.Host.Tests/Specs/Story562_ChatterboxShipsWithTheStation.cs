@@ -95,7 +95,7 @@ public static class FeatureChatterboxShipsWithTheStation
         [Trait("Category", "Integration")]
         public void TheServiceListIsUnchanged() =>
             Assert.Equal(
-                new HashSet<string> { "api", "db", "dockerproxy", "engine", "icecast", "kokoro", "voice-seed" },
+                new HashSet<string> { "api", "api-perms", "db", "dockerproxy", "engine", "icecast", "kokoro", "voice-seed" },
                 LaunchServiceList());
     }
 }

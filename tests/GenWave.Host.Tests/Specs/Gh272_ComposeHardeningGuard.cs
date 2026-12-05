@@ -42,8 +42,10 @@ public static class FeatureComposeHardeningGuard
     {
         const string Hardened = "\"security_opt\": [\"no-new-privileges:true\"], \"cap_drop\": [\"ALL\"]";
 
-        // api must name a non-root user (step 2); every other fixture's api uses this.
-        const string ApiAsUser = Hardened + ", \"user\": \"1654:1654\"";
+        const string WaitsFor = "{\"condition\": \"service_completed_successfully\"}";
+
+        // api must name a non-root user (step 2) and wait for api-perms; every other fixture's api uses this.
+        const string ApiAsUser = Hardened + ", \"user\": \"1654:1654\", \"depends_on\": {\"api-perms\": " + WaitsFor + "}";
 
         static string Render(params string[] services) => "{\"services\": {" + string.Join(", ", services) + "}}";
 
@@ -138,6 +140,58 @@ public static class FeatureComposeHardeningGuard
             Assert.True(okExit == 0, $"api-perms as root + cap_add should pass (exit {okExit}):\n{okOutput}");
             Assert.True(badExit == 1 && badOutput.Contains("voice-seed runs as root with cap_add", StringComparison.Ordinal),
                 $"expected failure naming voice-seed (exit {badExit}):\n{badOutput}");
+        }
+
+        [Fact]
+        public static void Piper_perms_may_be_root_with_a_cap_add_too()
+        {
+            var (exitCode, output) = RunAgainstFixture(Render(
+                $"\"api\": {{{ApiAsUser}}}",
+                $"\"piper-perms\": {{{Hardened}, \"user\": \"0:0\", \"cap_add\": [\"CHOWN\"]}}"));
+
+            Assert.True(exitCode == 0, $"piper-perms as root + cap_add should pass (exit {exitCode}):\n{output}");
+        }
+
+        [Theory]
+        [InlineData("admin_ui")]
+        [InlineData("piper")]
+        public static void A_service_forced_to_root_in_compose_fails(string service)
+        {
+            var (exitCode, output) = RunAgainstFixture(Render(
+                $"\"api\": {{{ApiAsUser}}}",
+                $"\"{service}\": {{{Hardened}, \"user\": \"0\"}}"));
+
+            Assert.True(exitCode == 1 && output.Contains($"{service} is forced to run as root", StringComparison.Ordinal),
+                $"expected failure naming {service} (exit {exitCode}):\n{output}");
+        }
+
+        [Theory]
+        [InlineData("api", "api-perms", "")]
+        [InlineData("api", "api-perms", ", \"depends_on\": {\"db\": {\"condition\": \"service_healthy\"}}")]
+        [InlineData("api", "api-perms", ", \"depends_on\": {\"api-perms\": {\"condition\": \"service_started\"}}")]
+        [InlineData("piper", "piper-perms", "")]
+        public static void A_service_that_does_not_wait_for_its_perms_one_shot_fails(string service, string perms, string dependsOn)
+        {
+            // Given a render where an overlay's `depends_on: !override` dropped the wait (gh-#272 step 3)
+            // When  the guard runs in --config-file mode
+            // Then  it exits non-zero naming the service and the one-shot it must wait for
+            var subject = service == "api"
+                ? $"\"api\": {{{Hardened}, \"user\": \"1654:1654\"{dependsOn}}}"
+                : $"\"api\": {{{ApiAsUser}}}, \"{service}\": {{{Hardened}{dependsOn}}}";
+            var (exitCode, output) = RunAgainstFixture(Render(subject));
+
+            Assert.True(exitCode == 1 && output.Contains($"{service} does not wait for {perms}", StringComparison.Ordinal),
+                $"expected failure naming {service} (exit {exitCode}):\n{output}");
+        }
+
+        [Fact]
+        public static void A_piper_that_waits_for_piper_perms_passes()
+        {
+            var (exitCode, output) = RunAgainstFixture(Render(
+                $"\"api\": {{{ApiAsUser}}}",
+                $"\"piper\": {{{Hardened}, \"depends_on\": {{\"piper-perms\": {WaitsFor}}}}}"));
+
+            Assert.True(exitCode == 0, $"expected exit 0 (exit {exitCode}):\n{output}");
         }
 
         [Theory]

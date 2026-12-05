@@ -71,12 +71,13 @@ For Standard mode, set `Station__SpectatorMode: "true"` and point a browser at `
 | `admin_ui` | The Admin UI on `:3000`. Runs only under the `admin` profile |
 | `kokoro` | The main voice. Voice files come from the `voices` volume |
 | `api-perms` | One-shot: hands the data volumes to the user the api runs as, so the api needs no root. Quick on repeat starts |
+| `piper-perms` | One-shot, same idea for the `piper_models` volume: hands it to the user Piper runs as. Starts with Piper |
 | `voice-seed` | One-shot: copies Kokoro's stock voices into the `voices` volume on first start |
 | `piper` | Backup or (in `--piper-only`) primary voice. Runs under the `fallback` profile or `--piper-only` |
 | `dockerproxy` | Read-only view of container stats for the Health page. Never published |
 | `alloy` | Optional log shipper under the `logging` profile; needs `LOKI_PUSH_URL` |
 
-Named volumes: `pgdata` (database), `tts` (rendered speech), `authored` (generated segments and jingle packs), `voices` (voice files), `piper_models`, `dp_keys` (keeps your admin login across restarts), `alloy_data`. Your music is bound read-only at `/media`. The api runs as a normal user (id `1654` by default), not as root; `GENWAVE_UID` and `GENWAVE_GID` in `.env` change that. If you turn on the Gardener's file actions (below), set both to the owner of your music folder (`id -u` and `id -g` on the host, or `stat -c '%u:%g' /your/music`), or the api cannot write there.
+Named volumes: `pgdata` (database), `tts` (rendered speech), `authored` (generated segments and jingle packs), `voices` (voice files), `piper_models`, `dp_keys` (keeps your admin login across restarts), `alloy_data`. Your music is bound read-only at `/media`. The api runs as a normal user (id `1654` by default), not as root; so do the Admin UI (the image's `node` user) and Piper (id `10002`); `GENWAVE_UID` and `GENWAVE_GID` in `.env` change that. If you turn on the Gardener's file actions (below), set both to the owner of your music folder (`id -u` and `id -g` on the host, or `stat -c '%u:%g' /your/music`), or the api cannot write there.
 
 The language model is any OpenAI-compatible endpoint you set live as `Llm:Endpoint` and `Llm:Model`. Without one the station still talks, using template patter. `Llm:TimeoutSeconds` defaults to `10`; raise it for a slow model. On an endpoint that is not Ollama, set `Llm:ContextTokens` live to the model's context window (blank = unknown); the DJ's memory needs 8192 or more, and Ollama reports its own. `Llm:ReasoningEffort` defaults to `none`, which stops thinking-style models from spending the whole budget on reasoning and returning empty lines. Use `omit` for a backend that rejects the field.
 
