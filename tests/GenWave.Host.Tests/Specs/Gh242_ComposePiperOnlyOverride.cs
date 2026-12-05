@@ -127,13 +127,14 @@ public static class FeatureComposePiperOnlyOverride
 
         [Fact]
         [Trait("Category", "Integration")]
-        public static void Api_depends_on_db_and_piper()
+        public static void Api_depends_on_api_perms_db_and_piper()
         {
             // The `depends_on: !override` reset — without it the merged render is invalid
             // ("api depends on undefined service kokoro") and nothing would boot at all. No
             // "engine" entry either (gh-#879/F213.1, PLAN T598): the base render already dropped
             // it, so this overlay's reset has nothing left to carry forward for engine.
-            Assert.Equal(new[] { "db", "piper" }, DependsOnNames(BasePiperOnly.Value, "api"));
+            // api-perms (gh-#272) must survive the reset: api runs non-root and needs its volumes handed over first.
+            Assert.Equal(new[] { "api-perms", "db", "piper" }, DependsOnNames(BasePiperOnly.Value, "api"));
         }
 
         [Fact]
@@ -197,6 +198,8 @@ public static class FeatureComposePiperOnlyOverride
             // primary FallbackTtsSynthesizer resolves in the first place.
             var render = BasePiperOnly.Value;
             Assert.True(render.RootElement.GetProperty("services").TryGetProperty("piper", out _));
+            // gh-#272 step 3: piper waits for its model-volume chown, so that one-shot runs here too.
+            Assert.True(render.RootElement.GetProperty("services").TryGetProperty("piper-perms", out _));
             var env = render.RootElement.GetProperty("services").GetProperty("api").GetProperty("environment");
             Assert.False(env.TryGetProperty("Tts__Fallback__Endpoint", out _));
             Assert.False(env.TryGetProperty("Tts__Fallback__Voice", out _));

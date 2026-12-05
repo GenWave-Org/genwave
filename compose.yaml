@@ -372,6 +372,33 @@ services:
       # gh-#283: utility container — excluded from the Health page's dockerproxy stats.
       genwave.role: utility
 
+  # piper-perms (gh-#272 step 3): hands the piper_models volume to the user the piper image runs as
+  # (uid 10002, fixed in piper/Dockerfile). A fresh volume copies the image's ownership on first
+  # mount, but an existing install has it root-owned with the voice model inside. Same shape as
+  # api-perms (root, one capability pair, no network, idempotent `find`), kept separate so the
+  # volume is only created and touched where piper runs: same `fallback` profile as piper, and
+  # compose.piper-only.yaml resets both. The uid here must match piper/Dockerfile.
+  piper-perms:
+    profiles: ["fallback"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN                                   # change the owner of the volume contents
+      - DAC_READ_SEARCH                         # `find` must list directories whatever their mode
+    image: postgres:16.4                        # same pin as db and api-perms
+    network_mode: none
+    user: "0:0"
+    entrypoint: ["sh", "-c"]                    # replaces postgres's own entrypoint
+    command:
+      - |
+        set -e
+        find /v \( ! -uid 10002 -o ! -gid 10002 \) -exec chown -h 10002:10002 {} +
+    volumes:
+      - piper_models:/v
+    restart: "no"
+    labels:
+      genwave.role: utility
+
   piper:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
@@ -396,6 +423,10 @@ services:
     build:
       context: ./piper
     networks: [core]                                    # internal only; no host ports
+    # Not root (gh-#272 step 3): the image's own user (uid 10002). piper-perms hands it the model volume first.
+    depends_on:
+      piper-perms:
+        condition: service_completed_successfully
     environment:
       # Downloads this ONNX voice model (+ its .onnx.json config) to /app/models on first boot
       # (persisted in the piper_models volume below) and serves it for the container's lifetime —

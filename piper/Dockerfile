@@ -19,6 +19,13 @@ RUN apt-get update -qq \
 # deliberate bump. piper-tts is the maintained piper1-gpl line (rhasspy/piper is archived).
 RUN pip install --no-cache-dir --root-user-action=ignore piper-tts==1.6.0
 
+# Not root (gh-#272 step 3): fixed uid 10002 (chatterbox is 10001), owner of the model folder.
+# compose.yaml's piper-perms one-shot chowns an existing piper_models volume to the same uid.
+RUN groupadd --system --gid 10002 piper \
+    && useradd --system --uid 10002 --gid 10002 --no-create-home --shell /usr/sbin/nologin piper \
+    && mkdir -p /app/models \
+    && chown -R piper:piper /app
+
 WORKDIR /app
 COPY server.py /app/server.py
 
@@ -29,5 +36,6 @@ ENV MODEL_DOWNLOAD_LINK="https://huggingface.co/rhasspy/piper-voices/resolve/v1.
     MODEL_TARGET_FOLDER="/app/models" \
     SPEAKER="0"
 
+USER piper
 EXPOSE 5000
 CMD ["python", "-u", "/app/server.py"]
