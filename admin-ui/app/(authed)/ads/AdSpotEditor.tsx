@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useRestoreFocus } from "@/lib/use-restore-focus";
 import { updateAdSpot, type AdSpotDto, type AdSpotClearField, type AdSpotSaveBody, type AdVoicePlanEntry } from "@/lib/ads-api";
 import { parseScriptTags } from "@/lib/ad-script-tags";
+import { shortScriptWarning } from "@/lib/ad-script-length";
 import type { SponsorRefDto } from "@/lib/sponsors-api";
 import { BedPicker, type BedCandidate } from "../safe-content/BedPicker";
 import { VoiceControl } from "../safe-content/VoiceControl";
@@ -80,6 +81,7 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
   const [status, setStatus] = useState<SaveStatus>({ kind: "idle" });
 
   const tags = useMemo(() => parseScriptTags(script), [script]);
+  const shortWarning = useMemo(() => shortScriptWarning(script, spotSeconds), [script, spotSeconds]);
   const isPending = status.kind === "pending";
 
   function handleVoiceChange(tag: string, voiceId: string): void {
@@ -205,6 +207,11 @@ export function AdSpotEditor({ initial, sponsors, onSaved, onCancel }: AdSpotEdi
                 placeholder={"ANNOUNCER: ..."}
                 className={`${FIELD_INPUT_CLASSES} resize-y py-2 font-mono`}
               />
+              {shortWarning !== null && (
+                <p role="status" className="text-[0.78rem] text-caution">
+                  {shortWarning}
+                </p>
+              )}
               {status.kind === "error" && status.field === "script" && (
                 <p role="alert" aria-live="assertive" className="text-[0.78rem] text-danger">
                   {status.detail}

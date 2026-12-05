@@ -54,17 +54,24 @@ public sealed class ShadowWeekRig(
     /// <summary>The phone number the ad sponsor has on file.</summary>
     public const string SponsorPhone = "812-555-0199";
 
+    /// <summary>The lines every ad reply opens with: long enough that the ad reads in over half its 30s
+    /// spot, so the too-short check (gh-#1139) never refuses it.</summary>
+    const string AdOpening =
+        "ANNOUNCER: Cravin's Diner has the best pie in town.\n" +
+        "VOICE1: Bring a friend or the whole family, there is room at every table and a warm seat by the window for you, every night of the week.\n" +
+        "ANNOUNCER: Pie by the slice or the whole thing, apple, cherry and lemon, all baked fresh this morning.\n";
+
     /// <summary>An ad reply that says a number which is not the sponsor's, so the phone rewrite changes it.</summary>
     public const string AdSayingAStrayNumber =
-        "ANNOUNCER: Cravin's Diner has the best pie in town. Call 406-555-0100 today.";
+        AdOpening + "ANNOUNCER: Call 406-555-0100 today.";
 
     /// <summary>What <see cref="AdSayingAStrayNumber"/> airs once the phone rewrite put the sponsor's own number in.</summary>
     public const string AdAired =
-        "ANNOUNCER: Cravin's Diner has the best pie in town. Call " + SponsorPhone + " today.";
+        AdOpening + "ANNOUNCER: Call " + SponsorPhone + " today.";
 
     /// <summary>An ad reply that says the sponsor's own number, so the phone rewrite leaves it alone.</summary>
     public const string AdSayingTheSponsorsNumber =
-        "ANNOUNCER: Cravin's Diner has the best pie in town. Call " + SponsorPhone + " today.";
+        AdOpening + "ANNOUNCER: Call " + SponsorPhone + " today.";
 
     // Alberta keeps -06:00 all year, so a fixed-offset zone matches the local time (America/Edmonton would not in summer).
     static readonly TimeZoneInfo StationZone = TimeZoneInfo.CreateCustomTimeZone("station-minus-6", TimeSpan.FromHours(-6), "Station UTC-6", "Station UTC-6");

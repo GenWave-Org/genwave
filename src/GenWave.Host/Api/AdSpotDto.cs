@@ -30,7 +30,9 @@ namespace GenWave.Host.Api;
 /// (<c>"unknown-tag:{TAG}"</c>, <c>GenWave.Ads.AdScriptParseNotes.For</c>'s own re-parse) — empty, never
 /// a validator failure, when every tag was already known or <see cref="Script"/> is null/unparseable.
 /// <see cref="AutoRerender"/> (gh-#865) is <see langword="null"/> unless the stale pass swapped this
-/// spot's take — see <see cref="AdSpotAutoRerenderDto"/>.
+/// spot's take — see <see cref="AdSpotAutoRerenderDto"/>. <see cref="ScriptShortfall"/> (gh-#1139) is
+/// <see langword="null"/> unless <see cref="Script"/> reads in under half of <see cref="SpotSeconds"/> — the ads
+/// page's warning for an owner's short script, which still saves.
 /// </summary>
 public sealed record AdSpotDto(
     long Id,
@@ -57,4 +59,5 @@ public sealed record AdSpotDto(
     AdSpotPreviewDto? Preview,
     int? RenderWithinMinutes,
     IReadOnlyList<string> ParseNotes,
-    AdSpotAutoRerenderDto? AutoRerender);
+    AdSpotAutoRerenderDto? AutoRerender,
+    AdScriptShortfall? ScriptShortfall);

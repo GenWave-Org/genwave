@@ -29,4 +29,8 @@ public static class AdScriptRuleIds
     /// <summary>A parenthetical, bracketed beat, or asterisked aside survived hygiene and still
     /// appears in a line's spoken text (SPEC F201.2, STORY-468).</summary>
     public const string StageDirection = "stage_direction";
+
+    /// <summary>gh-#1139: a script that reads in under half its spot's length. Only a generated script is refused for it
+    /// (<see cref="AdScriptValidator.ValidateGenerated"/>); an owner's script gets a warning instead.</summary>
+    public const string TooShort = "too_short";
 }

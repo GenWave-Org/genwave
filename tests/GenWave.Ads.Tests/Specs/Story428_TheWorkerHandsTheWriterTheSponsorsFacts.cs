@@ -30,6 +30,7 @@ public static class FeatureTheWorkerHandsTheWriterTheSponsorsFacts
     const string WellFormedReply =
         $"ANNOUNCER: {SponsorName} has a deal so good it's almost illegal.\n" +
         "VOICE1: Almost. Stop by and taste the difference tonight.\n" +
+        AdSpotWorkerHarness.FillerLine + "\n" +
         "ANNOUNCER: Call 555-0142 - that's 555-0142 - the deal of the year.";
 
     /// <summary>A <see cref="FakeHttpMessageHandler"/> that always accepts with

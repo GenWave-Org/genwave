@@ -21,8 +21,8 @@ public sealed class FitsTimeRule : IJudgingTalkRule
 
     public TalkRuleDescription Describe() => new(
         "Fits the time",
-        $"Flags a chat or an ad that would take longer to say than the time it has. Reading time is the number of characters, spaces and punctuation included, divided by {AdScriptValidator.CharsPerSecond:0} a second. A chat may run to its target length. An ad may run to its spot length plus the extra allowance set for ads (40 percent unless changed), and a line of an ad that has been recorded before counts as long as that recording took if it was longer.",
-        "Talk that runs over its time gets cut off or pushes the music back.",
+        $"Flags a chat or an ad that would take longer to say than the time it has, or an ad far shorter. Reading time is the number of characters, spaces and punctuation included, divided by {AdScriptValidator.CharsPerSecond:0} a second. A chat may run to its target length. An ad may run to its spot length plus the extra allowance set for ads (40 percent unless changed), and a line of an ad that has been recorded before counts as long as that recording took if it was longer. An ad that would take less than half its spot length to say is flagged too.",
+        "Talk that runs over its time gets cut off or pushes the music back. An ad far shorter than its spot sounds cut off.",
         "A 30 second ad whose words take 50 seconds to read.");
 
     public RuleFlag? Judge(TalkSnapshot after) => after.Kind switch
@@ -53,8 +53,18 @@ public sealed class FitsTimeRule : IJudgingTalkRule
         var seconds = after.Lines.Select((line, index) => AdScriptValidator.LineSeconds(
             line.Text.Length, ad.CharsPerSecond, index < ad.ObservedLineSeconds.Count ? ad.ObservedLineSeconds[index] : 0)).Sum();
         var ceiling = AdScriptValidator.CeilingSeconds(ad.SpotSeconds, ad.ToleranceRatio);
-        return seconds > ceiling ? Flag("ad", seconds, ceiling) : null;
+        if (seconds > ceiling)
+            return Flag("ad", seconds, ceiling);
+
+        // gh-#1139: the same floor AdScriptValidator.ValidateGenerated refuses below, so shadow mode keeps agreeing with it.
+        var floor = AdScriptValidator.FloorSeconds(ad.SpotSeconds);
+        return seconds < floor ? TooShortFlag(seconds, floor) : null;
     }
+
+    static RuleFlag TooShortFlag(double seconds, double minimumSeconds) => new(
+        $"The ad would take about {Seconds(seconds)} seconds to say, and it needs at least {Seconds(minimumSeconds)}.",
+        $"Make it longer so it takes at least {Seconds(minimumSeconds)} seconds to say.",
+        $"{Seconds(seconds)}s under {Seconds(minimumSeconds)}s");
 
     static RuleFlag Flag(string what, double seconds, double allowedSeconds) => new(
         $"The {what} would take about {Seconds(seconds)} seconds to say, and it has {Seconds(allowedSeconds)}.",

@@ -46,6 +46,11 @@ public sealed class Story467Arc : IAsyncLifetime
 
     public IReadOnlyList<string> ParseNotes { get; private set; } = [];
 
+    /// <summary>gh-#1139 rides this arc's database: the wire's <c>scriptShortfall</c> for a 30 s owner spot long enough
+    /// (so null) and for a one-sentence one that saved anyway.</summary>
+    public System.Text.Json.JsonElement LongEnoughShortfall { get; private set; }
+    public System.Text.Json.JsonElement OneSentenceShortfall { get; private set; }
+
     public async Task InitializeAsync()
     {
         await using var database = await Story467Database.StartAsync();
@@ -62,6 +67,13 @@ public sealed class Story467Arc : IAsyncLifetime
 
         var body = await AdSpotJobTestHelpers.GetSpotAsync(client, spotId);
         ParseNotes = body.GetProperty("parseNotes").EnumerateArray().Select(note => note.GetString() ?? "").ToList();
+        var (longId, _) = await AdSpotJobTestHelpers.CreateDraftSpotWithScriptAsync(
+            client, sponsorId, "Long enough spot", Gh1139_OwnerShortScriptSaves.LongEnough);
+        LongEnoughShortfall = (await AdSpotJobTestHelpers.GetSpotAsync(client, longId)).GetProperty("scriptShortfall").Clone();
+
+        var (shortId, _) = await AdSpotJobTestHelpers.CreateDraftSpotWithScriptAsync(
+            client, sponsorId, "One sentence spot", Gh1139_OwnerShortScriptSaves.OneSentence);
+        OneSentenceShortfall = (await AdSpotJobTestHelpers.GetSpotAsync(client, shortId)).GetProperty("scriptShortfall").Clone();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

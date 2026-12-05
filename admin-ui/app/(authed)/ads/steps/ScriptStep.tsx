@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { inFlightJob, updateAdSpot, type AdSpotDto } from "@/lib/ads-api";
 import { parseScriptTags } from "@/lib/ad-script-tags";
+import { shortScriptWarning } from "@/lib/ad-script-length";
 import { FieldRow, FIELD_INPUT_CLASSES } from "../FieldRow";
 import { JobRunner } from "./JobRunner";
 import { StepActions } from "./StepActions";
@@ -44,6 +45,7 @@ export function ScriptStep({ spot, onSpotUpdated, onError, onNext, onWrite, onCa
   }, [jobActive, spot.script]);
 
   const tags = useMemo(() => parseScriptTags(script), [script]);
+  const shortWarning = useMemo(() => shortScriptWarning(script, spot.spotSeconds), [script, spot.spotSeconds]);
 
   async function handleNext(): Promise<void> {
     if (script.trim() === "") {
@@ -96,6 +98,11 @@ export function ScriptStep({ spot, onSpotUpdated, onError, onNext, onWrite, onCa
           placeholder={"ANNOUNCER: ..."}
           className={`${FIELD_INPUT_CLASSES} resize-y py-2 font-mono`}
         />
+        {shortWarning !== null && (
+          <p role="status" className="text-[0.78rem] text-caution">
+            {shortWarning}
+          </p>
+        )}
       </FieldRow>
 
       {tags.length > 0 && (

@@ -126,8 +126,53 @@ public static partial class AdScriptValidator
 
     static AdScriptValidationResult.Refused Refused(AdScriptViolation violation) => new(violation);
 
-    static AdScriptViolation? CheckDuration(
-        AdScript script, AdScriptValidationRequest request, IPatterDurationEstimator durationEstimator)
+    /// <summary>
+    /// <see cref="Validate"/>, then the too-short floor (gh-#1139, Dean 2026-12-05): the check a GENERATED script must pass,
+    /// so the writer re-asks a one-sentence draft for a 30 s spot the same way it re-asks an over-long one. Owner saves and
+    /// pack installs keep calling <see cref="Validate"/>, which never refuses a short script; the owner gets
+    /// <see cref="ShortfallOf"/> as a warning instead.
+    /// </summary>
+    public static AdScriptValidationResult ValidateGenerated(
+        string rawScript, AdScriptValidationRequest request, IPatterDurationEstimator durationEstimator)
+    {
+        var result = Validate(rawScript, request, durationEstimator);
+        if (result is not AdScriptValidationResult.Accepted(var script))
+            return result;
+
+        var seconds = EstimatedSeconds(script, durationEstimator);
+        var floor = FloorSeconds(request.SpotSeconds);
+        return seconds < floor
+            ? Refused(new AdScriptViolation(
+                AdScriptRuleIds.TooShort,
+                $"estimated {seconds:F1}s is too short for the {request.SpotSeconds}s target (at least {floor:F1}s)"))
+            : result;
+    }
+
+    /// <summary>
+    /// The owner-facing half of gh-#1139: how long <paramref name="rawScript"/> reads and the least it should, when it reads
+    /// under that; <see langword="null"/> when it is long enough, empty, or does not parse (the format rule speaks for that).
+    /// </summary>
+    public static AdScriptShortfall? ShortfallOf(string? rawScript, int spotSeconds, IPatterDurationEstimator durationEstimator)
+    {
+        ArgumentNullException.ThrowIfNull(durationEstimator);
+        if (string.IsNullOrWhiteSpace(rawScript) ||
+            AdScriptParser.Parse(rawScript, int.MaxValue) is not AdScriptValidationResult.Accepted(var script))
+        {
+            return null;
+        }
+
+        var seconds = EstimatedSeconds(script, durationEstimator);
+        var floor = FloorSeconds(spotSeconds);
+        return seconds < floor ? new AdScriptShortfall(seconds, floor) : null;
+    }
+
+    /// <summary>gh-#1139: the share of a spot's length its script must read for, at the least.</summary>
+    internal const double MinimumReadRatio = 0.5;
+
+    /// <summary>The shortest estimate a spot's script may read for before it counts as too short (gh-#1139).</summary>
+    internal static double FloorSeconds(int spotSeconds) => spotSeconds * MinimumReadRatio;
+
+    static double EstimatedSeconds(AdScript script, IPatterDurationEstimator durationEstimator)
     {
         var totalSeconds = 0.0;
         foreach (var line in script.Lines)
@@ -141,9 +186,16 @@ public static partial class AdScriptValidator
             totalSeconds += LineSeconds(line.Text.Length, CharsPerSecond, observedSeconds);
         }
 
-        // SPEC F160.3's literal rule is "refuse over" only — an under-length script is never refused
-        // here, even though the tolerance is framed as "±" (the ratified spec text wins over the
-        // broader "±" framing).
+        return totalSeconds;
+    }
+
+    static AdScriptViolation? CheckDuration(
+        AdScript script, AdScriptValidationRequest request, IPatterDurationEstimator durationEstimator)
+    {
+        var totalSeconds = EstimatedSeconds(script, durationEstimator);
+
+        // SPEC F160.3's literal rule is "refuse over" only. A too-short script is refused only for a
+        // generated script, by ValidateGenerated (gh-#1139); every caller of this method keeps the ceiling alone.
         var ceilingSeconds = CeilingSeconds(request.SpotSeconds, request.ToleranceRatio);
         if (totalSeconds <= ceilingSeconds)
             return null;
