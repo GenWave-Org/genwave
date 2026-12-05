@@ -10,6 +10,13 @@ WORKDIR /app
 COPY requirements-torch.txt requirements.txt ./
 RUN pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-torch.txt \
  && pip install --no-deps -r requirements.txt
+# --no-deps skips the resolver, so re-check here: any clash fails the build, except the one known gap
+# (gradio, chatterbox-tts's demo UI, left out on purpose). Then import the model code we actually run.
+RUN out="$(pip check 2>&1 || true)"; echo "$out"; \
+    bad="$(echo "$out" | grep -v -e '^chatterbox-tts .* requires gradio' -e '^No broken requirements' || true)"; \
+    [ -z "$bad" ] || { echo "pip check failed:"; echo "$bad"; exit 1; } \
+ && HF_HOME=/tmp/hf-check NUMBA_CACHE_DIR=/tmp/numba-check python -c "import fastapi, uvicorn, soundfile, torch, torchaudio; from chatterbox.tts_turbo import ChatterboxTurboTTS" \
+ && rm -rf /tmp/hf-check /tmp/numba-check
 
 RUN useradd --system --uid 10001 --home-dir /app genwave && mkdir /models /clips && chown genwave /models
 COPY app.py ./
