@@ -46,8 +46,20 @@ volumes:
   # Chatterbox Turbo weights (HF_HOME=/models) — persisted so a restart never re-downloads.
   chatterbox_models: {}
 
+# Container hardening (gh-#272 step 1): EVERY service drops all Linux capabilities and sets
+# no-new-privileges. A service that genuinely needs one gets a `cap_add:` line saying why —
+# found by starting it with ALL dropped and reading its logs. tools/check-compose-hardening.sh
+# pins this across every render; a new service must carry both lines or CI fails.
 services:
   db:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN                                   # entrypoint chowns the (fresh) data dir to postgres
+      - FOWNER                                  # entrypoint chmods dirs it does not own (data dir, /var/run/postgresql)
+      - DAC_OVERRIDE                            # entrypoint `find`s the mode-0700 postgres-owned data dir as root
+      - SETUID                                  # entrypoint drops root -> postgres via gosu
+      - SETGID
     image: postgres:16.4
     networks: [data]                          # NOT on core; no published ports
     environment:
@@ -68,6 +80,8 @@ services:
     restart: unless-stopped
 
   icecast:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     build:
       context: ./icecast
     networks: [core]
@@ -84,6 +98,8 @@ services:
     restart: unless-stopped
 
   engine:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     build:
       context: ./engine                        # engine/Dockerfile extends savonet/liquidsoap:v2.4.5 with curl + entrypoint.sh
     networks: [core]                            # control port 1234 deliberately NOT published
@@ -123,6 +139,12 @@ services:
     restart: unless-stopped
 
   api:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add:
+      - DAC_OVERRIDE                            # api still runs as root (gh-#272 step 2 moves it to a user): the voices
+                                                 # volume is kokoro's appuser (uid 1000) 755 on existing installs, so
+                                                 # voice-pack installs need it until step 2 hands the volume over
     build:
       context: .
       dockerfile: src/GenWave.Host/Dockerfile
@@ -235,6 +257,8 @@ services:
     restart: unless-stopped
 
   kokoro:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.6.0   # PIN — do not use latest
     networks: [core]                                    # internal only; control port 8880 NEVER published
     # kokoro-fastapi leaks RSS under load (upstream #453 fixed in v0.3.0; #262 still open as of
@@ -280,6 +304,11 @@ services:
   # otherwise sit empty until this container explicitly seeds it. Harmless either way once
   # kokoro's own (later, read-only) mount also touches the volume — same files, same names.
   voice-seed:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add:
+      - DAC_OVERRIDE                            # copies into the voices volume, which is appuser (uid 1000) 755 on
+                                                 # existing installs — a kokoro upgrade adding a voice would fail set -e
     image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.6.0   # PIN — same as kokoro, see its own note
     network_mode: none                          # a local file copy needs no network at all
     user: "0:0"                                 # kokoro-fastapi's image runs as non-root
@@ -308,6 +337,8 @@ services:
       genwave.role: utility
 
   piper:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     # Repo-built (gh-#241): the artibex/piper-http digest this service used to pin is amd64-only
     # (single-arch manifest, re-verified 2026-07-29) and wraps an UNPINNED git clone of the
     # now-archived rhasspy/piper. piper/ owns the image instead — pinned piper-tts (the maintained
@@ -362,6 +393,8 @@ services:
   # published (tools/check-compose-publish.sh). api deliberately does NOT depend_on this service:
   # first start downloads the weights (up to ~30 min) and music must play meanwhile (F219.27).
   chatterbox:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     profiles: ["chatterbox"]
     build:
       context: ./chatterbox
@@ -378,6 +411,8 @@ services:
     restart: unless-stopped
 
   admin_ui:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     build:
       context: ./admin-ui
     profiles: ["admin"]                           # F61.4/STORY-166: Headless boxes clear
@@ -403,6 +438,10 @@ services:
     restart: unless-stopped
 
   alloy:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add:
+      - DAC_OVERRIDE                            # runs as root; its state dir (alloy_data) is alloy:alloy mode 0770
     # OPTIONAL log shipper (SPEC F78.1/F78.3/F78.4/F78.5, STORY-202, PLAN T49) — tails every
     # genwave container's stdout/stderr and pushes to Loki (observability/alloy/config.alloy
     # owns the pipeline; observability/LABELS.md owns the label contract). Off by default —
@@ -480,6 +519,8 @@ services:
     restart: unless-stopped
 
   dockerproxy:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     # Container stats for the admin Health page (gh-#148): tecnativa's HAProxy-based socket proxy
     # in front of /var/run/docker.sock, allowlisted down to container reads. The api never touches
     # the socket itself — it asks this proxy over the `stats` network for GET /containers/json +

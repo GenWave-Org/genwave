@@ -10,6 +10,8 @@
 #     (icecast 8000, api 8080/8081, admin_ui 3000) publishes a 0.0.0.0 host port.
 #   socket guard (SPEC F78.2, STORY-203): fails the build if /var/run/docker.sock is bind-mounted
 #     anywhere but `alloy`, or into `alloy` without read_only — the docker-socket carve-out.
+#   hardening guard (gh-#272): fails the build if any service lacks no-new-privileges:true or
+#     cap_drop: [ALL].
 name: compose config guards
 
 on:
@@ -21,6 +23,7 @@ on:
       - 'compose.piper-only.yaml'
       - 'tools/check-compose-publish.sh'
       - 'tools/check-compose-socket.sh'
+      - 'tools/check-compose-hardening.sh'
       - '.github/workflows/compose-publish-guard.yml'
   pull_request:
     paths:
@@ -29,6 +32,7 @@ on:
       - 'compose.piper-only.yaml'
       - 'tools/check-compose-publish.sh'
       - 'tools/check-compose-socket.sh'
+      - 'tools/check-compose-hardening.sh'
       - '.github/workflows/compose-publish-guard.yml'
 
 permissions:
@@ -43,3 +47,5 @@ jobs:
         run: bash tools/check-compose-publish.sh
       - name: Guard docker-socket carve-out
         run: bash tools/check-compose-socket.sh
+      - name: Guard container hardening (no-new-privileges + cap_drop ALL)
+        run: bash tools/check-compose-hardening.sh
