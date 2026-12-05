@@ -594,9 +594,16 @@ services:
     # GET /containers/{id}/stats?stream=false (+ inspect for health/restart count), and HAProxy
     # 403s every path the env grants below don't name. This is read-only carve-out #2 for
     # docker.sock (after alloy's above) — tools/check-compose-socket.sh pins both shut.
-    image: tecnativa/docker-socket-proxy:v0.4.2   # PIN — pulled + allowlist probed live 2026-07-29.
-                                                   # v0.5.0 was pushed 2 days before this pin; not
-                                                   # soaked — re-verify and bump deliberately.
+    # PIN by digest: since v0.6.0 upstream retired version tags; `3.4` (its HAProxy line) is rebuilt
+    # weekly, so only the digest is reproducible. This one is 3.4 as of 2026-11-17 (HAProxy 3.4.7),
+    # allowlist probed live 2026-12-05 with the grant below: /_ping, /version, /containers/json,
+    # inspect, one-shot stats 200; /images/json, /info, POST create, POST stop 403. Re-probe on bump.
+    image: tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
+    # Runs as root on purpose (gh-#272 step 4). A non-root user can only reach the socket by joining
+    # the host's `docker` group, whose gid differs per host (983 on the dev box): a wrong gid leaves
+    # the proxy up but answering 503, and the Health page loses its stats. What guards the host is
+    # the allowlist above, not the uid: root here has no capabilities (cap_drop ALL), cannot gain
+    # any (no-new-privileges), and only api can reach it (the `stats` network).
     networks: [stats]                              # api <-> dockerproxy ONLY. Not on core: no other
                                                    # service, admin_ui included,
                                                    # has a route to it — same posture as db on `data`.
@@ -621,5 +628,7 @@ services:
       timeout: 5s
       retries: 6
       start_period: 5s
-    mem_limit: 64m   # one HAProxy process; same backstop idiom as alloy above
+    mem_limit: 192m  # one HAProxy process, one thread per host CPU: ~19 MiB on 4 CPUs; on the 112-CPU dev box
+                     # ~80 MiB idle, ~97 after a 33-request stats burst (HAProxy 3.4; v0.4.2 sat at ~46).
+                     # 64m pinned it at the cap. Same backstop idiom as alloy above.
     restart: unless-stopped
