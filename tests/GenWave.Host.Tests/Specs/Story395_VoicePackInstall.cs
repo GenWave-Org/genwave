@@ -192,12 +192,23 @@ public static class FeatureVoicePackInstallGoesLiveWithoutARestart
     static (int ExitCode, string StdOut, string StdErr) RunSeed(VoiceSeedSpec spec, string volumeName, bool readOnlyMount) =>
         DockerRun(spec.Image, spec.User, volumeName, spec.VolumeTarget, readOnlyMount, spec.Command);
 
+    /// <summary>gh-#272 step 2: voice-seed no longer runs as root; in the stack `api-perms` hands the
+    /// (fresh, root-owned) volume to its user first. This stands in for that step.</summary>
+    static void HandVolumeToSeedUser(string image, string? user, string volumeName, string mountTarget)
+    {
+        var (exitCode, _, stdErr) = DockerRun(image, "0:0", volumeName, mountTarget, readOnly: false,
+            ["chown", user ?? "0:0", mountTarget]);
+        if (exitCode != 0)
+            throw new InvalidOperationException($"hand-over of the scratch volume failed (exit {exitCode}): {stdErr}");
+    }
+
     /// <summary>Runs the voice-seed image/command against a scratch volume mounted read-write —
     /// the happy path the seed is meant to succeed at. Throws with the captured stderr if the run
     /// fails, since that always indicates a broken test fixture rather than the behaviour under
     /// test.</summary>
     static void RunSeedOnce(VoiceSeedSpec spec, string volumeName)
     {
+        HandVolumeToSeedUser(spec.Image, spec.User, volumeName, spec.VolumeTarget);
         var (exitCode, _, stdErr) = RunSeed(spec, volumeName, readOnlyMount: false);
         if (exitCode != 0)
             throw new InvalidOperationException($"voice-seed container run failed (exit {exitCode}): {stdErr}");
@@ -243,6 +254,7 @@ public static class FeatureVoicePackInstallGoesLiveWithoutARestart
     /// named volume is root-owned).</summary>
     static void CopyFileIntoVolume(string image, string? user, string sourcePath, string scratchVolume, string mountTarget)
     {
+        HandVolumeToSeedUser(image, user, scratchVolume, mountTarget);
         var (exitCode, _, stdErr) = DockerRun(
             image, user, scratchVolume, mountTarget, readOnly: false,
             command: ["sh", "-c", $"cp \"{sourcePath}\" \"{mountTarget}/\""]);

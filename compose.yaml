@@ -138,13 +138,48 @@ services:
                                                    # (gh-#879/F213.3) so a slow api never marks engine unhealthy
     restart: unless-stopped
 
-  api:
+  # api-perms (gh-#272 step 2): hands the api's five data volumes to the user api runs as, so api
+  # itself needs no root and no capability. Existing installs have them root-owned (voices:
+  # kokoro's appuser, uid 1000); fresh volumes are root-owned too. Runs as root, but only this
+  # one-shot, with no network and only the capabilities chown needs on root-owned trees:
+  # CHOWN to change owner, and DAC_READ_SEARCH so `find` can walk any directory whatever its mode.
+  # Idempotent and cheap on repeat boots: `find` only hands chown the paths that are not already
+  # owned by the target user (a walk of ~14k files is a stat each; nothing is written).
+  # Uses the postgres image `db` already pulls (pinned, has sh/find/chown) so no new image is
+  # fetched and compose.pinned.yaml needs no change. `$$` for the same reason as voice-seed below.
+  api-perms:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     cap_add:
-      - DAC_OVERRIDE                            # api still runs as root (gh-#272 step 2 moves it to a user): the voices
-                                                 # volume is kokoro's appuser (uid 1000) 755 on existing installs, so
-                                                 # voice-pack installs need it until step 2 hands the volume over
+      - CHOWN                                   # change the owner of the volume contents
+      - DAC_READ_SEARCH                         # `find` must list directories whatever their mode
+    image: postgres:16.4                        # same pin as db
+    network_mode: none
+    user: "0:0"
+    entrypoint: ["sh", "-c"]                    # replaces postgres's own entrypoint
+    command:
+      - |
+        set -e
+        for d in /v/tts /v/dp_keys /v/authored /v/voices /v/voice-clips; do
+          find "$$d" \( ! -uid ${GENWAVE_UID:-1654} -o ! -gid ${GENWAVE_GID:-1654} \) \
+            -exec chown -h ${GENWAVE_UID:-1654}:${GENWAVE_GID:-1654} {} +
+        done
+    volumes:
+      - tts:/v/tts
+      - dp_keys:/v/dp_keys
+      - authored:/v/authored
+      - voices:/v/voices
+      - voice-clips:/v/voice-clips
+    restart: "no"
+    labels:
+      genwave.role: utility
+
+  api:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    # Not root (gh-#272 step 2): the image's own `app` user (uid 1654) unless GENWAVE_UID/GENWAVE_GID
+    # say otherwise (.env.example). api-perms below hands the five data volumes to that user first.
+    user: "${GENWAVE_UID:-1654}:${GENWAVE_GID:-1654}"
     build:
       context: .
       dockerfile: src/GenWave.Host/Dockerfile
@@ -154,6 +189,8 @@ services:
       - "8081:8081"                             # spectator listener (SPEC F64.1/F64.2, STORY-172) —
                                                  # reachable on the LAN, same as 8080.
     depends_on:
+      api-perms:
+        condition: service_completed_successfully   # the data volumes belong to api's user before it starts
       db:
         condition: service_healthy              # schema must exist before first query
       # No engine entry (gh-#879/F213.1): the api no longer waits on the engine being healthy —
@@ -306,15 +343,14 @@ services:
   voice-seed:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    cap_add:
-      - DAC_OVERRIDE                            # copies into the voices volume, which is appuser (uid 1000) 755 on
-                                                 # existing installs — a kokoro upgrade adding a voice would fail set -e
     image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.6.0   # PIN — same as kokoro, see its own note
     network_mode: none                          # a local file copy needs no network at all
-    user: "0:0"                                 # kokoro-fastapi's image runs as non-root
-                                                 # `appuser`, which cannot write to a freshly
-                                                 # created (root-owned) empty named volume —
-                                                 # root here is scoped to this one-shot copy.
+    user: "${GENWAVE_UID:-1654}:${GENWAVE_GID:-1654}"   # same user as api: api-perms (above) hands it the voices
+                                                 # volume, which is root- or appuser-owned on older installs,
+                                                 # so the copy needs no root and no capability at all.
+    depends_on:
+      api-perms:
+        condition: service_completed_successfully
     command:
       # `$$` (not `$`): compose interpolates the raw YAML before the shell ever sees it, so a
       # bare `$f` here is read as an (unset) compose variable and silently blanks to "" —
