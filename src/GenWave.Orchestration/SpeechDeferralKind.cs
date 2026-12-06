@@ -65,7 +65,7 @@ public enum SpeechDeferralKind
     /// <summary>
     /// A pre-rendered ad-spot vend (SPEC F158.3, STORY-388, PLAN T397) — enqueued by
     /// <see cref="Orchestrator"/>'s own unit-count cadence check (<c>Station:Ads:EveryNUnits</c>,
-    /// the <see cref="StationId"/> trigger's twin: <c>unitCount % EveryNUnits == 0</c>, unit 0
+    /// the <see cref="StationId"/> trigger's twin: N units since it last fired (gh-#1061 — <c>UnitCadence</c>), unit 0
     /// never fires), due immediately (the <see cref="StationId"/> shape — trigger and boundary
     /// decision are the same per-unit planning pass). Discriminator is always
     /// <see langword="null"/> — one-pending-per-station, the same pre-F107 supersede shape.
