@@ -212,7 +212,7 @@
     <value>Station name frequency (station ID)</value>
   </data>
   <data name="Station:Cadence:StationIdEveryNUnits.Help" xml:space="preserve">
-    <value>Set to 0 to turn station IDs off entirely — no station ID ever airs.</value>
+    <value>Says the station name every N songs, counted from the last station ID. A change takes effect from the break after the song playing now. Set to 0 to turn station IDs off entirely — no station ID ever airs.</value>
   </data>
 
   <!-- ── Scope ────────────────────────────────────────────────────────────────────────────── -->
@@ -745,7 +745,7 @@
     <value>Ad frequency</value>
   </data>
   <data name="Station:Ads:EveryNUnits.Help" xml:space="preserve">
-    <value>A ready ad spot airs every N units, the same cadence shape as the station-ID count above — 0 (the default) disables ad spots entirely.</value>
+    <value>Plays a ready ad every N songs, counted from the last ad. A change takes effect from the break after the song playing now. Set to 0 (the default) to turn ads off.</value>
   </data>
   <data name="Station:Ads:TargetCount.Label" xml:space="preserve">
     <value>Ad stock target</value>

@@ -695,7 +695,7 @@ public sealed partial class Orchestrator(
         var preMusicPatter = TimeSpan.Zero;
         if (cadence.BackAnnounceAfterEachTrack && previousTrack is not null)
             preMusicPatter += Estimate(SegmentKind.BackAnnounce, unitDjName, identity.Voice);
-        if (cadence.StationIdEveryNUnits > 0 && unitCount > 0 && unitCount % cadence.StationIdEveryNUnits == 0)
+        if (planner.StationIdDue(unitCount, cadence.StationIdEveryNUnits))
             preMusicPatter += Estimate(SegmentKind.StationId, personaName: null, identity.Voice);
         if (cadence.LeadInBeforeEachTrack)
             preMusicPatter += Estimate(SegmentKind.LeadIn, unitDjName, identity.Voice);

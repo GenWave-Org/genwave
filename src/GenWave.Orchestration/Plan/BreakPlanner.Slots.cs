@@ -84,15 +84,22 @@ public sealed partial class BreakPlanner
         return slots;
     }
 
+    // gh-#1061: units since the last fire, not "a multiple of N" — a live cadence save lands on the
+    // next planned break instead of the next multiple. See UnitCadence.
+    readonly UnitCadence stationIdCadence = new();
+    readonly UnitCadence adCadence = new();
+
+    /// <summary>Whether the station-id trigger would fire at <paramref name="ordinal"/> — the
+    /// boundary fit's patter estimate reads the same rule the trigger uses (gh-#1061).</summary>
+    internal bool StationIdDue(int ordinal, int everyN) => stationIdCadence.IsDue(ordinal, everyN);
+
     // Step 2 — SPEC F186's StationId cadence trigger (verbatim copy of EnqueuePatterAsync's own step
     // 2, reading BreakContext.UnitOrdinal in place of Orchestrator's own unitCount field): claims no
     // slot itself, only arms the drain below.
     void EnqueueStationIdCadence(BreakContext context)
     {
         if (context.Next is not null
-            && context.Cadence.StationIdEveryNUnits > 0
-            && context.UnitOrdinal > 0
-            && context.UnitOrdinal % context.Cadence.StationIdEveryNUnits == 0)
+            && stationIdCadence.TryFire(context.UnitOrdinal, context.Cadence.StationIdEveryNUnits))
         {
             deferralQueue.Enqueue(SpeechDeferralKind.StationId, "cadence: Station:Cadence:StationIdEveryNUnits");
         }
@@ -104,9 +111,7 @@ public sealed partial class BreakPlanner
     {
         var adEveryNUnits = adCadenceProvider.Current;
         if (context.Next is not null
-            && adEveryNUnits > 0
-            && context.UnitOrdinal > 0
-            && context.UnitOrdinal % adEveryNUnits == 0)
+            && adCadence.TryFire(context.UnitOrdinal, adEveryNUnits))
         {
             deferralQueue.Enqueue(SpeechDeferralKind.Ad, "cadence: Station:Ads:EveryNUnits");
         }
