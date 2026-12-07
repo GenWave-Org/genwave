@@ -18,19 +18,28 @@ sealed class OpenerHistoryRepository(Lazy<NpgsqlDataSource> dataSource, ILogger<
     static readonly TimeSpan UsualWindow = TimeSpan.FromDays(7);
     static readonly TimeSpan NoShiftWindow = TimeSpan.FromMinutes(60);
 
-    public async Task<TalkOpeners?> ReadAsync(long personaId, string? shiftKey, DateTimeOffset now, CancellationToken ct)
-    {
-        // Npgsql refuses a timestamptz parameter with a non-zero offset (the station clock carries its time zone's offset).
-        now = now.ToUniversalTime();
-        try
+    public Task<UsualOpeners?> ReadUsualAsync(long personaId, string? shiftKey, DateTimeOffset now, CancellationToken ct) =>
+        ReadAsync(async conn =>
         {
-            await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+            // Npgsql refuses a timestamptz parameter with a non-zero offset (the station clock carries its time zone's offset).
+            now = now.ToUniversalTime();
             var shiftStart = shiftKey is null
                 ? now - NoShiftWindow
                 : await ShiftStartAsync(conn, personaId, shiftKey, now, ct);
-            var usual = await UsualTextsAsync(conn, personaId, shiftStart, ct);
-            var recent = await RecentTextsAsync(conn, personaId, shiftKey, now - NoShiftWindow, ct);
-            return Build(usual, recent);
+            return UsualOf(await UsualTextsAsync(conn, personaId, shiftStart, ct));
+        }, ct);
+
+    public Task<TalkList<string>?> ReadRecentAsync(long personaId, string? shiftKey, DateTimeOffset now, CancellationToken ct) =>
+        ReadAsync(async conn =>
+            RecentOf(await RecentTextsAsync(conn, personaId, shiftKey, now.ToUniversalTime() - NoShiftWindow, ct)), ct);
+
+    async Task<T?> ReadAsync<T>(Func<NpgsqlConnection, Task<T>> read, CancellationToken ct)
+        where T : class
+    {
+        try
+        {
+            await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
+            return await read(conn);
         }
         // ArgumentException: no station connection string is configured, so the lazy data source cannot be built.
         catch (Exception ex) when (ex is NpgsqlException or ArgumentException)
@@ -40,12 +49,14 @@ sealed class OpenerHistoryRepository(Lazy<NpgsqlDataSource> dataSource, ILogger<
         }
     }
 
-    static TalkOpeners Build(IReadOnlyList<string> usualTexts, IReadOnlyList<string> recentTexts)
+    static TalkList<string> RecentOf(IReadOnlyList<string> recentTexts) =>
+        new(recentTexts.Select(TalkOpener.Of).OfType<string>());
+
+    static UsualOpeners UsualOf(IReadOnlyList<string> usualTexts)
     {
-        var recent = recentTexts.Select(TalkOpener.Of).OfType<string>();
         if (usualTexts.Count < MinimumLines)
         {
-            return new TalkOpeners(TalkList<string>.Empty, new TalkList<string>(recent), true);
+            return new UsualOpeners(TalkList<string>.Empty, true);
         }
 
         var usual = usualTexts
@@ -55,7 +66,7 @@ sealed class OpenerHistoryRepository(Lazy<NpgsqlDataSource> dataSource, ILogger<
             .Where(group => group.Count() * UsualDivisor >= usualTexts.Count)
             .Select(group => group.Key)
             .Order(StringComparer.Ordinal);
-        return new TalkOpeners(new TalkList<string>(usual), new TalkList<string>(recent), false);
+        return new UsualOpeners(new TalkList<string>(usual), false);
     }
 
     static async Task<DateTimeOffset> ShiftStartAsync(

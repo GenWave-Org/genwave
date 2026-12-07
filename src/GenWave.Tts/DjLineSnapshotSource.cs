@@ -37,6 +37,7 @@ public sealed class DjLineSnapshotSource(
             null,
             MemosOf(input.Legacy),
             Preview: input.Preview,
+            Openers: input.Openers,
             ShiftKey: request.ShiftKeyText));
     }
 

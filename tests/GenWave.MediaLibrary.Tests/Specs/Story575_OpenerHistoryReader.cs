@@ -38,10 +38,15 @@ public static class FeatureOpenerHistoryReader
         return persona;
     }
 
-    static async Task<TalkOpeners?> ReadAsync(DatabaseFixture db, int persona, string? shiftKey, DateTimeOffset? at = null) =>
-        await new OpenerHistoryRepository(
-            new Lazy<Npgsql.NpgsqlDataSource>(() => db.StationDataSource), NullLogger<OpenerHistoryRepository>.Instance)
-            .ReadAsync(persona, shiftKey, at ?? Now, CancellationToken.None);
+    // The port reads the two halves apart (the writer caches the usual one); the facts judge them together.
+    static async Task<TalkOpeners?> ReadAsync(DatabaseFixture db, int persona, string? shiftKey, DateTimeOffset? at = null)
+    {
+        var history = new OpenerHistoryRepository(
+            new Lazy<Npgsql.NpgsqlDataSource>(() => db.StationDataSource), NullLogger<OpenerHistoryRepository>.Instance);
+        var usual = await history.ReadUsualAsync(persona, shiftKey, at ?? Now, CancellationToken.None);
+        var recent = await history.ReadRecentAsync(persona, shiftKey, at ?? Now, CancellationToken.None);
+        return usual is null || recent is null ? null : new TalkOpeners(usual.Usual, recent, usual.TooFewLines);
+    }
 
     // AC1 — 100 lines in the 7 days before the shift: 60 "oh gang", 4 "hey there"
     [Collection(DatabaseCollection.Name)]
