@@ -1,46 +1,199 @@
 // STORY-575 AC1–AC5 — The opener history reader over station.utterance (SPEC F220.33 · PLAN T811)
 //
-// BDD specification — xUnit. Pending: each fact is activated by the task its Skip names.
+// BDD specification — xUnit. Postgres-backed (Category=Integration, shared DatabaseFixture); T811 activated every fact.
+
+using Dapper;
+using GenWave.Core.TalkRules;
+using GenWave.MediaLibrary.Station;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GenWave.MediaLibrary.Tests.Specs;
 
 public static class FeatureOpenerHistoryReader
 {
-    // AC1 — 100 lines in the 7 days before the shift: 60 "oh gang", 4 "hey there"
-    public sealed class ScenarioUsualOpeners
+    const string ShiftKey = "1|Monday|360|2026-12-07";
+
+    static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+
+    sealed record Line(string Text, TimeSpan Ago, bool Fallback = false, string Key = ShiftKey);
+
+    static IEnumerable<Line> Many(int count, string text, TimeSpan ago, bool fallback = false, string key = ShiftKey) =>
+        Enumerable.Range(0, count).Select(i => new Line($"{text} number {i}", ago, fallback, key));
+
+    static async Task<int> SeedAsync(DatabaseFixture db, IEnumerable<Line> lines)
     {
-        [Fact(Skip = "pending: T811")]
-        public void OnlyTheFivePercentOpenerIsUsual() { }
+        await db.ResetStationAsync();
+        await using var conn = await db.StationDataSource.OpenConnectionAsync();
+        var persona = await conn.QuerySingleAsync<int>("insert into station.persona (name) values ('Flip') returning id");
+        foreach (var line in lines)
+        {
+            await conn.ExecuteAsync(
+                """
+                insert into station.utterance (persona_id, kind, segment_kind, shift_key, text, fallback, written_at)
+                values (@persona, 'patter', 'LeadIn', @key, @text, @fallback, @writtenAt)
+                """,
+                new { persona, key = line.Key, text = line.Text, fallback = line.Fallback, writtenAt = Now - line.Ago });
+        }
+
+        return persona;
+    }
+
+    static async Task<TalkOpeners?> ReadAsync(DatabaseFixture db, int persona, string? shiftKey, DateTimeOffset? at = null) =>
+        await new OpenerHistoryRepository(
+            new Lazy<Npgsql.NpgsqlDataSource>(() => db.StationDataSource), NullLogger<OpenerHistoryRepository>.Instance)
+            .ReadAsync(persona, shiftKey, at ?? Now, CancellationToken.None);
+
+    // AC1 — 100 lines in the 7 days before the shift: 60 "oh gang", 4 "hey there"
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioUsualOpeners(DatabaseFixture db)
+    {
+        [Fact]
+        public async Task OnlyTheFivePercentOpenerIsUsual()
+        {
+            var before = TimeSpan.FromDays(2);
+            var lines = Many(60, "Oh, gang", before, key: "old")
+                .Concat(Many(4, "Hey there", before, key: "old"))
+                .Concat(Enumerable.Range(0, 36).Select(i => new Line($"Unique{i} opener{i} here", before, Key: "old")))
+                .Append(new Line("Starting the shift now", TimeSpan.FromHours(1)));
+            var persona = await SeedAsync(db, lines);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.False(openers.TooFewLines);
+            Assert.Equal(["oh gang"], openers.Usual);
+        }
     }
 
     // AC2 — 30 "ah 2026" lines, all inside the current shift
-    public sealed class ScenarioBeforeTheShiftOnly
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioBeforeTheShiftOnly(DatabaseFixture db)
     {
-        [Fact(Skip = "pending: T811")]
-        public void ItIsNotAUsualOpener() { }
+        [Fact]
+        public async Task ItIsNotAUsualOpener()
+        {
+            var lines = Many(25, "Oh gang", TimeSpan.FromDays(2), key: "old")
+                .Concat(Many(30, "Ah 2026 is", TimeSpan.FromMinutes(30)));
+            var persona = await SeedAsync(db, lines);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.DoesNotContain("ah 2026", openers.Usual);
+            Assert.Equal(["oh gang"], openers.Usual);
+        }
     }
 
     // AC3 — fewer than 20 lines in the window
-    public sealed class ScenarioTooFewLines
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioTooFewLines(DatabaseFixture db)
     {
-        [Fact(Skip = "pending: T811")]
-        public void TheHistorySaysTooFew() { }
+        [Fact]
+        public async Task TheHistorySaysTooFew()
+        {
+            var persona = await SeedAsync(db, Many(19, "Oh gang", TimeSpan.FromDays(2), key: "old"));
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.True(openers.TooFewLines);
+            Assert.Empty(openers.Usual);
+        }
     }
 
     // AC4 — six accepted lines this shift
-    public sealed class ScenarioRecentOpeners
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioRecentOpeners(DatabaseFixture db)
     {
-        [Fact(Skip = "pending: T811")]
-        public void TheLastFourAreReturnedNewestFirst() { }
+        static IEnumerable<Line> SixThisShift() =>
+            new[] { "alpha one x", "bravo two x", "charlie three x", "delta four x", "echo five x", "foxtrot six x" }
+                .Select((text, i) => new Line(text, TimeSpan.FromMinutes(60 - i * 10)));
 
-        [Fact(Skip = "pending: T811")]
-        public void TemplateFallbackLinesAreLeftOut() { }
+        [Fact]
+        public async Task TheLastFourAreReturnedNewestFirst()
+        {
+            var persona = await SeedAsync(db, SixThisShift());
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.Equal(["foxtrot six", "echo five", "delta four", "charlie three"], openers.Recent);
+        }
+
+        [Fact]
+        public async Task LinesFromAnotherShiftAreLeftOut()
+        {
+            var lines = SixThisShift().Append(
+                new Line("Zulu other shift", TimeSpan.FromMinutes(2), Key: "1|Monday|360|2026-11-30"));
+            var persona = await SeedAsync(db, lines);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.DoesNotContain("zulu other", openers.Recent);
+            Assert.Equal(["foxtrot six", "echo five", "delta four", "charlie three"], openers.Recent);
+        }
+
+        [Fact]
+        public async Task TemplateFallbackLinesAreLeftOut()
+        {
+            var lines = SixThisShift().Append(new Line("Template line here", TimeSpan.FromMinutes(1), Fallback: true));
+            var persona = await SeedAsync(db, lines);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.Equal(["foxtrot six", "echo five", "delta four", "charlie three"], openers.Recent);
+        }
+    }
+
+    // A station clock carries a UTC-6 offset; Npgsql rejects that as a timestamptz parameter unless normalised
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioNonUtcClock(DatabaseFixture db)
+    {
+        [Fact]
+        public async Task TheResultMatchesTheUtcRead()
+        {
+            var lines = Many(25, "Oh gang", TimeSpan.FromDays(2), key: "old")
+                .Concat(Many(3, "This shift line", TimeSpan.FromMinutes(30)));
+            var persona = await SeedAsync(db, lines);
+
+            var utc = await ReadAsync(db, persona, ShiftKey);
+            var local = await ReadAsync(db, persona, ShiftKey, Now.ToOffset(TimeSpan.FromHours(-6)));
+
+            Assert.NotNull(utc);
+            Assert.NotNull(local);
+            Assert.Equal(utc.Usual, local.Usual);
+            Assert.Equal(utc.Recent, local.Recent);
+            Assert.Equal(["oh gang"], local.Usual);
+        }
     }
 
     // AC5 — a break with no shift
-    public sealed class ScenarioNoShift
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioNoShift(DatabaseFixture db)
     {
-        [Fact(Skip = "pending: T811")]
-        public void TheRecentOpenersComeFromTheLastSixtyMinutes() { }
+        [Fact]
+        public async Task TheRecentOpenersComeFromTheLastSixtyMinutes()
+        {
+            var lines = new[]
+            {
+                new Line("Ancient lines here", TimeSpan.FromMinutes(90), Key: "x"),
+                new Line("Older line here", TimeSpan.FromMinutes(50), Key: "y"),
+                new Line("Newer line here", TimeSpan.FromMinutes(10), Key: "z"),
+            };
+            var persona = await SeedAsync(db, lines);
+
+            var openers = await ReadAsync(db, persona, null);
+
+            Assert.NotNull(openers);
+            Assert.Equal(["newer line", "older line"], openers.Recent);
+        }
     }
 }
