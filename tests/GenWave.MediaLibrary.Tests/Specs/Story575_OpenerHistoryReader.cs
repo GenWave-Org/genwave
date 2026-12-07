@@ -20,11 +20,23 @@ public static class FeatureOpenerHistoryReader
     static IEnumerable<Line> Many(int count, string text, TimeSpan ago, bool fallback = false, string key = ShiftKey) =>
         Enumerable.Range(0, count).Select(i => new Line($"{text} number {i}", ago, fallback, key));
 
-    static async Task<int> SeedAsync(DatabaseFixture db, IEnumerable<Line> lines)
+    static async Task<int> SeedAsync(DatabaseFixture db, IEnumerable<Line> lines, IEnumerable<Line>? anotherDjsLines = null)
     {
         await db.ResetStationAsync();
         await using var conn = await db.StationDataSource.OpenConnectionAsync();
         var persona = await conn.QuerySingleAsync<int>("insert into station.persona (name) values ('Flip') returning id");
+        await InsertAsync(conn, persona, lines);
+        if (anotherDjsLines is not null)
+        {
+            var another = await conn.QuerySingleAsync<int>("insert into station.persona (name) values ('Tony') returning id");
+            await InsertAsync(conn, another, anotherDjsLines);
+        }
+
+        return persona;
+    }
+
+    static async Task InsertAsync(Npgsql.NpgsqlConnection conn, int persona, IEnumerable<Line> lines)
+    {
         foreach (var line in lines)
         {
             await conn.ExecuteAsync(
@@ -34,8 +46,6 @@ public static class FeatureOpenerHistoryReader
                 """,
                 new { persona, key = line.Key, text = line.Text, fallback = line.Fallback, writtenAt = Now - line.Ago });
         }
-
-        return persona;
     }
 
     // The port reads the two halves apart (the writer caches the usual one); the facts judge them together.
@@ -68,6 +78,41 @@ public static class FeatureOpenerHistoryReader
             Assert.NotNull(openers);
             Assert.False(openers.TooFewLines);
             Assert.Equal(["oh gang"], openers.Usual);
+        }
+    }
+
+    // AC1 (another DJ) — a second persona's prior-week lines neither make an opener usual nor count toward the minimum
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioAnotherDjsWeek(DatabaseFixture db)
+    {
+        [Fact]
+        public async Task TheirOpenerIsNotUsualForThisDj()
+        {
+            var own = Many(25, "Oh gang", TimeSpan.FromDays(2), key: "old");
+            var another = Many(10, "Ah 2026 is", TimeSpan.FromDays(2), key: "old");
+            var persona = await SeedAsync(db, own, another);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.False(openers.TooFewLines);
+            Assert.DoesNotContain("ah 2026", openers.Usual);
+            Assert.Equal(["oh gang"], openers.Usual);
+        }
+
+        [Fact]
+        public async Task TheirLinesDoNotCountTowardTheTwentyLineMinimum()
+        {
+            var own = Many(10, "Oh gang", TimeSpan.FromDays(2), key: "old");
+            var another = Many(15, "Ah 2026 is", TimeSpan.FromDays(2), key: "old");
+            var persona = await SeedAsync(db, own, another);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.True(openers.TooFewLines);
+            Assert.Empty(openers.Usual);
         }
     }
 
@@ -140,6 +185,20 @@ public static class FeatureOpenerHistoryReader
 
             Assert.NotNull(openers);
             Assert.DoesNotContain("zulu other", openers.Recent);
+            Assert.Equal(["foxtrot six", "echo five", "delta four", "charlie three"], openers.Recent);
+        }
+
+        [Fact]
+        public async Task AnotherDjsLinesInTheSameShiftAreLeftOut()
+        {
+            var another = new[] { new Line("Zulu another dj", TimeSpan.FromMinutes(2)), new Line("Yankee another dj", TimeSpan.FromMinutes(1)) };
+            var persona = await SeedAsync(db, SixThisShift(), another);
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.DoesNotContain("zulu another", openers.Recent);
+            Assert.DoesNotContain("yankee another", openers.Recent);
             Assert.Equal(["foxtrot six", "echo five", "delta four", "charlie three"], openers.Recent);
         }
 
