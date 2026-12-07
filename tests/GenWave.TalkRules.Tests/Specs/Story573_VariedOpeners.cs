@@ -1,4 +1,4 @@
-// STORY-573 — Varied openers (SPEC F220 · PLAN F220)
+// STORY-573 — Varied openers (SPEC F220.31, amended 2026-12-06 · PLAN T807)
 //
 // BDD specification — xUnit. Pending: each fact is activated by the task its Skip names.
 
@@ -6,8 +6,8 @@ namespace GenWave.TalkRules.Tests.Specs;
 
 public static class FeatureVariedOpeners
 {
-    // AC1 — three of a DJ's lines in the last hour open "Ah, 2026"
-    public sealed class ScenarioTheSameOpenerAgain
+    // AC1 — an unusual opener already opens 2 of the DJ's last 4 lines this shift
+    public sealed class ScenarioTheSameUnusualOpenerAgain
     {
         [Fact(Skip = "pending: T807")]
         public void TheNextLineIsFlagged() { }
@@ -17,21 +17,35 @@ public static class FeatureVariedOpeners
     public sealed class ScenarioThePromptIsShaped
     {
         [Fact(Skip = "pending: T807")]
-        public void ItListsTheDjsRecentOpenersAsDontStartWithThese() { }
+        public void ItSaysDontStartWithTheRepeatingUnusualOpener() { }
+
+        [Fact(Skip = "pending: T807")]
+        public void ItNeverListsAUsualOpener() { }
+
+        [Fact(Skip = "pending: T807")]
+        public void WithNoUnusualRepeatItAddsNothing() { }
     }
 
-    // AC3 — the shadow week's records, replayed
-    public sealed class ScenarioTheShadowWeekReplayed
+    // AC3 — a week shaped like 11-28→12-05, replayed
+    public sealed class ScenarioAWeekReplayed
     {
         [Fact(Skip = "pending: T807")]
         public void UnderFivePercentOfDjLinesAreFlagged() { }
 
         [Fact(Skip = "pending: T807")]
-        public void TheNovember22RunIsFlagged() { }
+        public void AnAhTwentyTwentySixRunIsFlagged() { }
     }
 
     // Sad path
-    // AC5 — another DJ used that opener
+    // AC5 — a signature greeting opens five lines in a row
+    public sealed class ScenarioASignatureGreeting
+    {
+        [Fact(Skip = "pending: T807")]
+        public void NoFlag() { }
+    }
+
+    // Sad path
+    // AC6 — another DJ used that opener
     public sealed class ScenarioAnotherDjsOpener
     {
         [Fact(Skip = "pending: T807")]
@@ -39,8 +53,24 @@ public static class FeatureVariedOpeners
     }
 
     // Sad path
-    // AC6 — the same opener only in lines over an hour old
-    public sealed class ScenarioAnOldOpener
+    // AC7 — the same opener only in an earlier shift
+    public sealed class ScenarioAnEarlierShift
+    {
+        [Fact(Skip = "pending: T807")]
+        public void NoFlag() { }
+    }
+
+    // Sad path
+    // AC8 — a snapshot with no opener inputs
+    public sealed class ScenarioNoOpenerInputs
+    {
+        [Fact(Skip = "pending: T807")]
+        public void NoFlag() { }
+    }
+
+    // Sad path
+    // AC9 — a one-word line
+    public sealed class ScenarioAOneWordLine
     {
         [Fact(Skip = "pending: T807")]
         public void NoFlag() { }
