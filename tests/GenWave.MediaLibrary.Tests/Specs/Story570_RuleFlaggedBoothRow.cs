@@ -42,15 +42,15 @@ public static class FeatureRuleFlaggedBoothRow
 
         [Fact]
         public void TheSummaryNamesTheRuleTheDjAndTheOutcome() =>
-            Assert.Equal("No repeated phrases flagged DJ Nova's line — re-asked", row.Summary);
+            Assert.Equal("DJ Nova's line broke the rule \"No repeated phrases\" — re-asked", row.Summary);
     }
 
     public sealed class ScenarioTheRowEndsWithTheOutcome
     {
         [Theory]
-        [InlineData(RuleFlagOutcome.ReAsked, "No repeated phrases flagged DJ Nova's line — re-asked")]
-        [InlineData(RuleFlagOutcome.Template, "No repeated phrases flagged DJ Nova's line — template")]
-        [InlineData(RuleFlagOutcome.Dropped, "No repeated phrases flagged DJ Nova's line — dropped")]
+        [InlineData(RuleFlagOutcome.ReAsked, "DJ Nova's line broke the rule \"No repeated phrases\" — re-asked")]
+        [InlineData(RuleFlagOutcome.Template, "DJ Nova's line broke the rule \"No repeated phrases\" — template")]
+        [InlineData(RuleFlagOutcome.Dropped, "DJ Nova's line broke the rule \"No repeated phrases\" — dropped")]
         public async Task TheSummaryEndsWithTheOutcome(RuleFlagOutcome outcome, string expected)
         {
             var row = await PublishAndCaptureAsync(new RuleFlagged(7, "No repeated phrases", "DJ Nova", outcome));
@@ -71,7 +71,7 @@ public static class FeatureRuleFlaggedBoothRow
 
         [Fact]
         public void TheSummaryNamesTheRuleTheHostAndTheChat() =>
-            Assert.Equal("No repeated phrases flagged DJ Nova's chat — re-asked", row.Summary);
+            Assert.Equal("DJ Nova's chat broke the rule \"No repeated phrases\" — re-asked", row.Summary);
 
         [Fact]
         public void TheRowKindIsRuleFlagged() => Assert.Equal("rule-flagged", row.Kind);
@@ -89,7 +89,7 @@ public static class FeatureRuleFlaggedBoothRow
 
         [Fact]
         public void TheSummaryEndsWithDropped() =>
-            Assert.Equal("No repeated phrases flagged DJ Nova's chat — dropped", row.Summary);
+            Assert.Equal("DJ Nova's chat broke the rule \"No repeated phrases\" — dropped", row.Summary);
     }
 
     public sealed class ScenarioAFailedAd : IAsyncLifetime
@@ -104,7 +104,7 @@ public static class FeatureRuleFlaggedBoothRow
 
         [Fact]
         public void TheSummaryNamesTheRuleTheSponsorAndTheAd() =>
-            Assert.Equal("The right phone number flagged Cravin's Diner's ad — failed", row.Summary);
+            Assert.Equal("Cravin's Diner's ad broke the rule \"The right phone number\" — failed", row.Summary);
 
         [Fact]
         public void TheRowIsKeyedOnNoPersona() => Assert.Null(row.PersonaId);
@@ -121,8 +121,8 @@ public static class FeatureRuleFlaggedBoothRow
         public Task DisposeAsync() => Task.CompletedTask;
 
         [Theory]
-        [InlineData(RuleBrokenStep.Shape, RuleFlagTalk.Line, "Fresh taste notes could not prepare DJ Nova's line")]
-        [InlineData(RuleBrokenStep.Record, RuleFlagTalk.Chat, "Fresh taste notes could not save DJ Nova's chat")]
+        [InlineData(RuleBrokenStep.Shape, RuleFlagTalk.Line, "The rule \"Fresh taste notes\" could not prepare DJ Nova's line")]
+        [InlineData(RuleBrokenStep.Record, RuleFlagTalk.Chat, "The rule \"Fresh taste notes\" could not save DJ Nova's chat")]
         public async Task TheSummaryNamesTheRuleTheStepTheDjAndTheTalk(RuleBrokenStep step, RuleFlagTalk talk, string expected)
         {
             var row = await PublishAndCaptureAsync(new RuleBroken(7, "Fresh taste notes", "DJ Nova", step) { Talk = talk });
@@ -149,7 +149,7 @@ public static class FeatureRuleFlaggedBoothRow
 
         [Fact]
         public void TheSummaryNamesTheSponsorAndTheAd() =>
-            Assert.Equal("Fresh taste notes could not save Cravin's Diner's ad", row.Summary);
+            Assert.Equal("The rule \"Fresh taste notes\" could not save Cravin's Diner's ad", row.Summary);
 
         [Fact]
         public void TheRowIsKeyedOnNoPersona() => Assert.Null(row.PersonaId);
