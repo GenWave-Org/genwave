@@ -80,14 +80,47 @@ public sealed class DjLineRulesFlow(
     internal void RecordUnaired(DjLineAcceptedTalk accepted) =>
         Write(accepted.Request, accepted.Raw, accepted.Cleaned, accepted.Snapshot, accepted.Verdicts, TalkOutcome.Accepted);
 
-    /// <summary>The shapers' pass, over a snapshot with no line yet. A bare persona is offered no recent lines, as legacy offers none.</summary>
+    /// <summary>
+    /// The shapers' pass, over a snapshot with no line yet. A bare persona is offered no recent lines, as legacy offers none.
+    /// With varied-openers on and an opener repeating, the snapshot carries <see cref="TalkSnapshot.HiddenOpeners"/> so the recent-lines
+    /// block leaves out lines opening with it (F220.31, 12-07). Every shaper still sees every row (F220.7), so no other rule's ledger
+    /// moves; the judged and stored snapshots never carry the field.
+    /// </summary>
     private async ValueTask<TalkShaping> ShapeAsync(DjLineRulesRender render, CancellationToken ct)
     {
         var input = render.OffersRecentLines
             ? render.Input
             : render.Input with { NewestRows = [], TaglineWindowRows = [], LastHourRows = [] };
-        var before = Carry(await snapshots.BuildAsync(input, ct), render, TalkMemos.Empty) with { Lines = TalkList<TalkLine>.Empty };
+        var before = Carry(await snapshots.BuildAsync(input, ct), render, TalkMemos.Empty) with
+        {
+            Lines = TalkList<TalkLine>.Empty,
+            HiddenOpeners = render.OffersRecentLines ? await HiddenOpenersAsync(input, ct) : null,
+        };
         return await ruleBook.ShapeAsync(before, ct);
+    }
+
+    private async ValueTask<TalkList<string>?> HiddenOpenersAsync(DjLineSnapshotInput input, CancellationToken ct)
+    {
+        var repeating = input.Openers?.RepeatingUnusual() ?? [];
+        return repeating.Count > 0 && await VariedOpenersIsOnAsync(ct) ? new TalkList<string>(repeating) : null;
+    }
+
+    /// <summary>
+    /// The live switch. A store that cannot be read leaves the prompt unfiltered, on purpose, even though the rule book then falls back
+    /// to defaults and still runs the rule: the line is never failed for it, and the second-try change alone already stops the template loop.
+    /// </summary>
+    private async ValueTask<bool> VariedOpenersIsOnAsync(CancellationToken ct)
+    {
+        try
+        {
+            var switched = await ruleBook.SwitchesAsync(TalkKinds.DjLine, ct);
+            return switched.TryGetValue(TalkOpeners.RuleId, out var on) && on;
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "Could not read the talk rule switches; the DJ line's recent lines are offered unfiltered");
+            return false;
+        }
     }
 
     private async Task<Attempt> AttemptAsync(

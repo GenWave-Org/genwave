@@ -32,6 +32,24 @@ public static class FeatureVariedOpeners
         }
     }
 
+    // F220.31 amended 12-07 — the second try is never flagged
+    public sealed class ScenarioTheSecondTry
+    {
+        [Fact]
+        public void ARepeatingOpenerOnTheReAskIsNotFlagged() =>
+            Assert.Null(Judge(Line("Ah, 2026 is humming along.", ["ah 2026", "ah 2026", "ah 2026", "ah 2026"]) with { Attempt = 2 }));
+
+        [Fact]
+        public void TheSameOpenerOnTheFirstTryIsStillFlagged() =>
+            Assert.NotNull(Judge(Line("Ah, 2026 is humming along.", ["ah 2026", "ah 2026", "ah 2026", "ah 2026"]) with { Attempt = 1 }));
+
+        [Fact]
+        public async Task TheReAskPromptIsStillShaped() =>
+            Assert.Equal(
+                "Don't start with: ah 2026",
+                await NoteAsync(Line(string.Empty, ["ah 2026", "ah 2026", "so here"]) with { Attempt = 2 }));
+    }
+
     // AC2 — the prompt
     public sealed class ScenarioThePromptIsShaped
     {

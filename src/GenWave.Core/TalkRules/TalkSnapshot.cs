@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace GenWave.Core.TalkRules;
 
@@ -17,6 +18,8 @@ namespace GenWave.Core.TalkRules;
 /// crosstalk airs this break), so a rule that would offer a show-flavour line must not ask for one.
 /// <paramref name="Openers"/> are the DJ's usual openers and their latest openers (F220.33), for a rule that flags a fresh opener
 /// the DJ keeps reusing; null when the talk is not a DJ line, the DJ has no lines, or the snapshot predates the field.
+/// <paramref name="HiddenOpeners"/> are openers whose lines the DJ's recent-lines prompt block leaves out (F220.31, 12-07). Set only on the
+/// pre-prompt shaping snapshot by the flow, never read by a judge and never stored (not serialized), so stored JSON is unchanged.
 /// </summary>
 public sealed record TalkSnapshot(
     TalkKinds Kind,
@@ -40,7 +43,8 @@ public sealed record TalkSnapshot(
     TalkList<string>? TasteNotes = null,
     bool ExtraLineTaken = false,
     TalkList<string>? PreviousTasteNotes = null,
-    TalkOpeners? Openers = null)
+    TalkOpeners? Openers = null,
+    [property: JsonIgnore] TalkList<string>? HiddenOpeners = null)
 {
     /// <summary>The memo this rule left, or null. A rule reads only its own (F220.8).</summary>
     public JsonElement? MemoOf(ITalkRule rule) => Memos.Find(rule.Id);

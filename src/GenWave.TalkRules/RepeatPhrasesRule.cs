@@ -23,6 +23,7 @@ namespace GenWave.TalkRules;
 /// included, as <see cref="LlmPromptBuilder.BuildRecentLinesBlock"/> builds them for the legacy prompt too. A preview gets the block as well
 /// (F218.37). A chat prompt has no such block today, so a chat gets no note. The "Said lately" skip list is not here: it comes from the
 /// tagline ledger and the quirks picked, so it belongs to <c>catchphrase-limits</c>, and this rule never reads that rule's memo.
+/// The block leaves out lines whose opener is in <see cref="TalkSnapshot.HiddenOpeners"/> (F220.31, 12-07); the judge half still sees every line.
 /// </summary>
 public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalkRule, IShapingTalkRule
 {
@@ -45,12 +46,17 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
 
         var newest = before.RecentLines
             .Where(row => row.PersonaId == speaker.PersonaId)
+            .Where(row => !IsHidden(before, row.Text))
             .Take(LlmPromptBuilder.RecentLinesInPrompt)
             .Select(row => row.Text)
             .ToList();
         return ValueTask.FromResult<RuleShaping?>(
             newest.Count == 0 ? null : new RuleShaping(string.Join('\n', LlmPromptBuilder.BuildRecentLinesBlock(newest)), null));
     }
+
+    /// <summary>True when the flow asked for lines opening with this text's opener to be left out of the prompt block (F220.31, 12-07).</summary>
+    private static bool IsHidden(TalkSnapshot before, string text) =>
+        before.HiddenOpeners is { Count: > 0 } hidden && TalkOpener.Of(text) is { } opener && hidden.Contains(opener, StringComparer.Ordinal);
 
     public RuleFlag? Judge(TalkSnapshot after)
     {
