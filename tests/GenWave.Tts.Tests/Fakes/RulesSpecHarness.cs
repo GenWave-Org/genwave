@@ -82,9 +82,11 @@ public sealed class RulesSpecHarness
         string[] replies, IReadOnlyList<ITalkRule> rules, PersonaCard? card = null, SegmentKind kind = SegmentKind.LeadIn,
         ITalkRuleSwitches? switches = null, IMemoryRecallSource? memoryRecall = null, BreakCallbacks? callbacks = null,
         string mode = "rules", SegmentRequest? request = null,
-        IOptionsMonitor<TalkRulesOptions>? modeMonitor = null, TimeProvider? time = null)
+        IOptionsMonitor<TalkRulesOptions>? modeMonitor = null, TimeProvider? time = null, IOpenerHistory? openerHistory = null,
+        RecordingUtteranceStore? utterances = null)
     {
         Rules = rules;
+        Utterances = utterances ?? new RecordingUtteranceStore();
         var ruleBookLogger = new CapturingLogger<TalkRuleBook>();
         RuleBookLog = ruleBookLogger;
         var flow = new DjLineRulesFlow(
@@ -102,7 +104,8 @@ public sealed class RulesSpecHarness
             new LlmCopyStatusHolder(), new FakeActivePersonaAccessor { Card = card ?? QuirkSpecHarness.Card([], null) },
             NullLogger<LlmCopyWriter>.Instance, time ?? TimeProvider.System, Recorder, new FakeDegradationModeReader(),
             utteranceStore: Utterances, quirkSelector: new NoQuirks(), events: Events, memoryRecall: memoryRecall,
-            callbacks: callbacks, contextWindow: new FixedContextWindow(MemoryBudget.Standard), rulesFlow: flow);
+            callbacks: callbacks, contextWindow: new FixedContextWindow(MemoryBudget.Standard), rulesFlow: flow,
+            openerHistory: openerHistory);
     }
 
     public IReadOnlyList<ITalkRule> Rules { get; }
@@ -119,7 +122,7 @@ public sealed class RulesSpecHarness
 
     public RecordingStationEventSink Events { get; } = new();
 
-    public RecordingUtteranceStore Utterances { get; } = new();
+    public RecordingUtteranceStore Utterances { get; }
 
     public LlmCallCauseCounters Counters { get; } = new(TimeProvider.System);
 

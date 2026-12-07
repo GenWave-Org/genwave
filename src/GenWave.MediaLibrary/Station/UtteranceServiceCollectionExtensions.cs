@@ -1,4 +1,5 @@
 using GenWave.Core.Abstractions;
+using GenWave.Core.TalkRules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,7 +16,7 @@ public static class UtteranceServiceCollectionExtensions
     /// <see cref="PersonaServiceCollectionExtensions.AddPersonaStore"/> registers <see cref="IPersonaStore"/>, and binds/validates
     /// <see cref="UtteranceOptions"/> (<c>Memory:UtteranceRetentionDays</c>) from
     /// <paramref name="configuration"/>. Also registers <see cref="IRepeatNumbersReader"/> (SPEC F218.29,
-    /// STORY-542), the read side over the same utterance and booth data, and <see cref="ICallbackRateReader"/> (F218.47).
+    /// STORY-542), the read side over the same utterance and booth data, and <see cref="ICallbackRateReader"/> (F218.47) and <see cref="IOpenerHistory"/> (F220.33).
     /// </summary>
     public static IServiceCollection AddUtteranceStore(
         this IServiceCollection services, string connectionString, IConfiguration configuration)
@@ -35,6 +36,11 @@ public static class UtteranceServiceCollectionExtensions
             new CallbackRateRepository(
                 new Lazy<NpgsqlDataSource>(() => new NpgsqlDataSourceBuilder(connectionString).Build()),
                 sp.GetRequiredService<ILogger<CallbackRateRepository>>()));
+
+        services.AddSingleton<IOpenerHistory>(sp =>
+            new OpenerHistoryRepository(
+                new Lazy<NpgsqlDataSource>(() => new NpgsqlDataSourceBuilder(connectionString).Build()),
+                sp.GetRequiredService<ILogger<OpenerHistoryRepository>>()));
 
         return services.AddSingleton<IUtteranceStore>(sp =>
             new UtteranceRepository(

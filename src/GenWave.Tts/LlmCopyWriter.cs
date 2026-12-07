@@ -146,10 +146,13 @@ public sealed class LlmCopyWriter(
     ISoundTagOfferProvider? soundTagOffers = null, // T760: absent means no sound tags in the prompt, exactly the pre-tag behaviour
     DjLineShadowCheck? shadowCheck = null, // T788: absent means no shadow week, exactly the pre-shadow behaviour
     DjLineRulesFlow? rulesFlow = null, // T800: absent means no rules mode, exactly the legacy behaviour
+    IOpenerHistory? openerHistory = null, // T812: absent means no opener inputs on the stored snapshot
     Random? selfNameRoll = null) // T787: the golden-prompt specs pin the self-name roll; absent means Random.Shared, as before
     : ISegmentCopyWriter, IPersonaPreviewWriter, IAnnouncementCopyWriter
 {
     readonly Random selfNameRandom = selfNameRoll ?? Random.Shared;
+
+    readonly DjLineOpenerReader? openerReader = openerHistory is null ? null : new DjLineOpenerReader(openerHistory, logger);
 
     readonly IStationEventSink events = events ?? NoOpStationEventSink.Instance;
 
@@ -1102,6 +1105,15 @@ public sealed class LlmCopyWriter(
                 text => check(text).Passed);
 
     /// <summary>
+    /// T812 (F220.33): the opener inputs for the snapshot of this DJ line, on the station clock. Null for a persona-less
+    /// render or when no history is wired; a failed read is the reader's Warning and null, never a failed line.
+    /// </summary>
+    Task<TalkOpeners?> ReadOpenersAsync(SegmentRequest request, long personaId, CancellationToken ct) =>
+        openerReader is null
+            ? Task.FromResult<TalkOpeners?>(null)
+            : openerReader.ReadAsync(personaId, request.ShiftKeyText, request.LocalNow, ct);
+
+    /// <summary>
     /// T800: the writer-side inputs of one rules-mode render (SPEC F220.7, F220.21): the rows the judges read, the taste notes the
     /// vary-taste rule compares, and whether the break's one extra line is spoken for. Recent lines are shown to the shapers only
     /// where legacy offers them, a persona with a soul or quirks (Dean 11-25). Runs inside the single-flight section.
@@ -1112,11 +1124,13 @@ public sealed class LlmCopyWriter(
     {
         var recentEntries = await ReadRecentEntriesAsync(request, needHistory: spendQuirks, ct);
         var taglineEntries = await ReadTaglineEntriesAsync(request, recentEntries, spendQuirks && taglineLedger is not null, ct);
+        var personaId = request.PersonaId ?? persona?.Id ?? 0;
         var input = new DjLineSnapshotInput(
-            request, 1, string.Empty, request.PersonaId ?? persona?.Id ?? 0, personaName ?? string.Empty,
+            request, 1, string.Empty, personaId, personaName ?? string.Empty,
             card, factBlock, ownerMessageCore, (stationClock?.Zone ?? timeProvider.LocalTimeZone).Id,
             recentEntries, taglineEntries, [], // the tagline window already holds the last hour's rows
-            Preview: !spendQuirks);
+            Preview: !spendQuirks,
+            Openers: await ReadOpenersAsync(request, personaId, ct));
 
         // The taste line's own conditions (LlmPromptBuilder.BuildTasteLine): a pick that is not an exploration, with notes to say.
         var notes = request.Track?.PersonaPick is { IsExploration: false } pick
@@ -1470,13 +1484,15 @@ public sealed class LlmCopyWriter(
                     return;
 
                 var cleanedText = TextOf(cleanup);
+                var openers = await ReadOpenersAsync(request, request.PersonaId ?? persona?.Id ?? 0, ct);
                 // Built inside the check's fault boundary: a throw while shaping the input must never reach the writer.
                 DjLineSnapshotInput BuildInput() => new(
                     request, 1, cleanedText ?? string.Empty, request.PersonaId ?? persona?.Id ?? 0, personaName ?? string.Empty,
                     card, factBlock, requiredCore, (stationClock?.Zone ?? timeProvider.LocalTimeZone).Id,
                     recentEntries, taglineEntries, [], // the tagline window already holds the last hour's rows
                     quirkSelection is null ? null : LegacyCatchphraseResult.From(card, quirkSelection, taglines),
-                    Preview: !spendQuirks);
+                    Preview: !spendQuirks,
+                    Openers: openers);
                 await shadowCheck.CheckAsync(request, BuildInput, text, cleanedText, legacyOutcome, ct);
             }
 

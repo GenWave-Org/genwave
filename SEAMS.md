@@ -44,7 +44,7 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **186 seams across 10 projects.**
+> **187 seams across 10 projects.**
 
 ## GenWave.Ads (5 seams)
 
@@ -126,7 +126,7 @@
 | `GenWave.Core.Abstractions.IEnergyAnalyzer` | `GenWave.Loudness.FfmpegEnergyAnalyzer` | Singleton | — |
 | `GenWave.Core.Abstractions.ILoudnessAnalyzer` | `GenWave.Loudness.FfmpegLoudnessAnalyzer` | Singleton | — |
 
-## GenWave.MediaLibrary (78 seams)
+## GenWave.MediaLibrary (79 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -204,6 +204,7 @@
 | `GenWave.Core.Abstractions.IVoiceClipStore` | `GenWave.MediaLibrary.Station.VoiceClipRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IVoicePackStore` | `GenWave.MediaLibrary.Station.VoicePackRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IYearLookup` | `GenWave.MediaLibrary.YearLookup.MusicBrainzYearLookup` | Singleton | — |
+| `GenWave.Core.TalkRules.IOpenerHistory` | `GenWave.MediaLibrary.Station.OpenerHistoryRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkCheckLog` | `GenWave.MediaLibrary.Station.TalkCheckLog` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkCheckStore` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkFlagReader` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
@@ -240,7 +241,7 @@
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
-| `GenWave.Core.TalkRules.ITalkRule` | `GenWave.TalkRules.VaryTasteRule` | Singleton | also registered: `GenWave.TalkRules.CallbacksRule` (GenWave.TalkRules), `GenWave.TalkRules.CatchphraseLimitsRule` (GenWave.TalkRules), `GenWave.TalkRules.CleanLanguageRule` (GenWave.TalkRules), `GenWave.TalkRules.DayAndTimeRule` (GenWave.TalkRules), `GenWave.TalkRules.FitsTimeRule` (GenWave.TalkRules), `GenWave.TalkRules.NeverMentionRule` (GenWave.TalkRules), `GenWave.TalkRules.OfferedFactsRule` (GenWave.TalkRules), `GenWave.TalkRules.OtherBrandsRule` (GenWave.TalkRules), `GenWave.TalkRules.OwnerMessageRule` (GenWave.TalkRules), `GenWave.TalkRules.PhoneNumberRule` (GenWave.TalkRules), `GenWave.TalkRules.RepeatPhrasesRule` (GenWave.TalkRules), `GenWave.TalkRules.SelfNameRule` (GenWave.TalkRules), `GenWave.TalkRules.ShowFlavourRule` (GenWave.TalkRules), `GenWave.TalkRules.StationDetailsRule` (GenWave.TalkRules) |
+| `GenWave.Core.TalkRules.ITalkRule` | `GenWave.TalkRules.YearsBelongRule` | Singleton | also registered: `GenWave.TalkRules.CallbacksRule` (GenWave.TalkRules), `GenWave.TalkRules.CatchphraseLimitsRule` (GenWave.TalkRules), `GenWave.TalkRules.CleanLanguageRule` (GenWave.TalkRules), `GenWave.TalkRules.DayAndTimeRule` (GenWave.TalkRules), `GenWave.TalkRules.FitsTimeRule` (GenWave.TalkRules), `GenWave.TalkRules.NeverMentionRule` (GenWave.TalkRules), `GenWave.TalkRules.OfferedFactsRule` (GenWave.TalkRules), `GenWave.TalkRules.OtherBrandsRule` (GenWave.TalkRules), `GenWave.TalkRules.OwnerMessageRule` (GenWave.TalkRules), `GenWave.TalkRules.PhoneNumberRule` (GenWave.TalkRules), `GenWave.TalkRules.RepeatPhrasesRule` (GenWave.TalkRules), `GenWave.TalkRules.SelfNameRule` (GenWave.TalkRules), `GenWave.TalkRules.ShowFlavourRule` (GenWave.TalkRules), `GenWave.TalkRules.StationDetailsRule` (GenWave.TalkRules), `GenWave.TalkRules.VariedOpenersRule` (GenWave.TalkRules), `GenWave.TalkRules.VaryTasteRule` (GenWave.TalkRules) |
 | `GenWave.Core.TalkRules.ITalkRuleBook` | `GenWave.TalkRules.TalkRuleBook` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleReplay` | `GenWave.TalkRules.TalkRuleReplay` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleSwitchboard` | `GenWave.TalkRules.TalkRuleSwitchboard` | Singleton | — |
