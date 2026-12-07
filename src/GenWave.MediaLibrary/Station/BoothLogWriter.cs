@@ -210,7 +210,7 @@ sealed class BoothLogWriter(
         };
 
     static string Summarize(RuleFlagged f) =>
-        $"{f.RuleName} flagged {f.Speaker}'s {TalkWord(f.Talk)} — " + f.Outcome switch
+        $"{f.Speaker}'s {TalkWord(f.Talk)} broke the rule \"{f.RuleName}\" — " + f.Outcome switch
         {
             RuleFlagOutcome.ReAsked => "re-asked",
             RuleFlagOutcome.Template => "template",
@@ -220,7 +220,7 @@ sealed class BoothLogWriter(
         };
 
     static string Summarize(RuleBroken b) =>
-        $"{b.RuleName} could not {(b.Step == RuleBrokenStep.Record ? "save" : "prepare")} {b.Speaker}'s {TalkWord(b.Talk)}";
+        $"The rule \"{b.RuleName}\" could not {(b.Step == RuleBrokenStep.Record ? "save" : "prepare")} {b.Speaker}'s {TalkWord(b.Talk)}";
 
     static string TalkWord(RuleFlagTalk talk) => talk switch
     {
