@@ -1,3 +1,4 @@
+using GenWave.Core;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.TalkRules;
@@ -16,9 +17,13 @@ namespace GenWave.TalkRules;
 /// so a repeated quirk phrase is flagged today and not here (PLAN T784; the shadow report must explain it).</item>
 /// <item>In a chat no card phrase is skipped, matching <c>CrosstalkLineMemory.FindRepeats</c>, which passes no allowed phrases: chats have no
 /// tagline limiter, so a speaker repeating their own tagline across recent chats is flagged, as today (Dean 2026-11-23).</item>
+/// <item>On a DJ line a repeated run that holds the DJ's whole name or the station's name is a sign-in, not a repeat, and a DJ line is judged on its
+/// first attempt only, so a repeat alone never sends a re-asked line to template copy (F220.35, gh-#1146). A chat is judged as before.</item>
 /// <item>The spent-quirk and over-quota halves of the legacy check belong to <c>catchphrase-limits</c>, not here.</item>
 /// <item>A preview render is never judged: legacy runs the repeat check on air only.</item>
 /// </list>
+/// <see cref="RepetitionCheck"/> merges a tic glued to a sign-in into one run ("Sunrise Sal here, ladies and gents we've just started"); that whole run
+/// holds the name and is exempt, by F220.35's wording.
 /// The shaping half (T796) offers a DJ line's writer the speaker's newest <see cref="LlmPromptBuilder.RecentLinesInPrompt"/> lines, templates
 /// included, as <see cref="LlmPromptBuilder.BuildRecentLinesBlock"/> builds them for the legacy prompt too. A preview gets the block as well
 /// (F218.37). A chat prompt has no such block today, so a chat gets no note. The "Said lately" skip list is not here: it comes from the
@@ -35,7 +40,7 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
 
     public TalkRuleDescription Describe() => new(
         "No repeated phrases",
-        $"Flags a line that repeats a run of {RepetitionCheck.MinRunWords} or more words in a row from one of that speaker's last {LlmCopyWriter.RepetitionWindow} lines (a chat looks at their last {CrosstalkLineMemory.Window}). A line that was a stand-in template is not counted, and neither are the speaker's and station's names, or the track details. On a single-DJ line the speaker's own catchphrases are skipped too, but in a chat they are not.",
+        $"Flags a line that repeats a run of {RepetitionCheck.MinRunWords} or more words in a row from one of that speaker's last {LlmCopyWriter.RepetitionWindow} lines (a chat looks at their last {CrosstalkLineMemory.Window}). A line that was a stand-in template is not counted, and neither are the track details. On a single-DJ line a repeated run that holds the DJ's name or the station's name (a sign-in like \"Morning GenWave, Sunrise Sal here\") is not counted, the speaker's own catchphrases are skipped too, and only the first try is flagged, so a repeat alone never sends a re-asked line to a stand-in template. In a chat the names and catchphrases are not skipped, and every try is checked.",
         "Hearing the same sentence again and again makes the station sound like a loop.",
         "The speaker said \"that was a really great song\" earlier, and the new line says it again.");
 
@@ -61,6 +66,10 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
     public RuleFlag? Judge(TalkSnapshot after)
     {
         if (after.Preview || after.Kind is not (TalkKinds.DjLine or TalkKinds.Chat))
+            return null;
+
+        // F220.35, gh-#1146: a re-asked DJ line is never flagged by this rule; a chat keeps judging every attempt.
+        if (after.Kind == TalkKinds.DjLine && after.Attempt > 1)
             return null;
 
         var repeated = after.Lines
@@ -91,8 +100,17 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
             track?.Title, track?.Artist, track?.Album, track?.Year,
             track?.Crossing?.Title, track?.Crossing?.Artist,
             AllowedPhrases: after.Kind == TalkKinds.Chat ? [] : [.. speaker.CardPhrases]);
-        return sharedRun.Check(SoundTags.Strip(line.Text), context).Hits.Select(hit => hit.Phrase);
+        var phrases = sharedRun.Check(SoundTags.Strip(line.Text), context).Hits.Select(hit => hit.Phrase);
+        return after.Kind == TalkKinds.DjLine ? phrases.Where(phrase => !IsSignIn(phrase, speaker.Name, after.Station.Name)) : phrases;
     }
+
+    /// <summary>
+    /// F220.35: a run is a sign-in when it holds the speaker's name or the station's name as a whole word sequence. Never one word of a name:
+    /// "Captain Flip" must not exempt "flip it over to side two". A blank name never matches. Words are tokenised as the shared check does,
+    /// so "GenWave's" and "genwave" agree.
+    /// </summary>
+    static bool IsSignIn(string phrase, string speakerName, string stationName) =>
+        WordTokens.ContainsPhrase(phrase, stationName) || WordTokens.ContainsPhrase(phrase, speakerName);
 
     /// <summary>A DJ line has one speaker. A chat line maps its role label to a side's persona; a side with no persona id is not judged, as legacy skips it.</summary>
     static TalkSpeaker? SpeakerOf(TalkSnapshot after, TalkLine line)
