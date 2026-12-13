@@ -62,6 +62,7 @@ file sealed class QuirkPreviewWebFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", AdminPassword);
+        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
         builder.UseSetting("Llm:Endpoint", "http://llm.test");
         builder.UseSetting("Llm:Model", "stub");
 

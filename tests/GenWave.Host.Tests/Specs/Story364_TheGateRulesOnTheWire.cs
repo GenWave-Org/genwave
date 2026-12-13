@@ -427,6 +427,7 @@ file sealed class GateRulesWebFactory(GateRulesTestDatabase db, string llmEndpoi
         builder.UseSetting("ConnectionStrings:Library", db.LibraryConnectionString);
         builder.UseSetting("ConnectionStrings:Station", db.StationConnectionString);
         builder.UseSetting("Admin:Password", Password);
+        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
 
         // The exact four Station:* keys compose.yaml itself overrides in production (Story345_PaWire-
         // Proof.cs's own remarks) — every other Station:* leaf rides appsettings.json's own shipped
@@ -464,6 +465,7 @@ file sealed class LeadInPreviewWebFactory(string llmEndpoint) : WebApplicationFa
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", Password);
+        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
 
         builder.UseSetting("Station:Id", "genwave-1");
         builder.UseSetting("Station:Name", "GWAV 108.8");
