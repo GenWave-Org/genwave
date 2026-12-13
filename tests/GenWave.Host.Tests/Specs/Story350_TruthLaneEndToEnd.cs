@@ -97,6 +97,7 @@ file sealed class TruthLaneStatusWebFactory(string llmEndpoint) : WebApplication
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", LlmCompletionsWebFactory.Password);
+        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
         builder.UseSetting("Llm:Endpoint", llmEndpoint);
         builder.UseSetting("Llm:Model", LlmCompletionsWebFactory.Model);
         builder.ConfigureTestServices(services =>

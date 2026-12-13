@@ -1,14 +1,14 @@
 namespace GenWave.Core.TalkRules;
 
-/// <summary>The one vocabulary for the <c>TalkRules:Mode</c> setting (F220.18): lowercase names, <see cref="Default"/> legacy.</summary>
+/// <summary>The one vocabulary for the <c>TalkRules:Mode</c> setting (F220.18): lowercase names, <see cref="Default"/> rules.</summary>
 public static class TalkRulesModes
 {
     public const string Legacy = "legacy";
     public const string Shadow = "shadow";
     public const string Rules = "rules";
 
-    /// <summary>The shipped default: today's code decides, the rule book is not called.</summary>
-    public const string Default = Legacy;
+    /// <summary>The shipped default: the rule book judges every written talk (T808 passed 12-13; <c>legacy</c> stays until T809).</summary>
+    public const string Default = Rules;
 
     /// <summary>Every accepted setting value, in the order the admin UI lists them.</summary>
     public static readonly IReadOnlyList<string> Accepted = [Legacy, Shadow, Rules];
