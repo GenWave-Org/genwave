@@ -23,7 +23,7 @@ distlib==0.4.4
 einops==0.8.2
 ffmpy==1.0.0
 fastapi==0.165.1
-filelock==4.2.4
+filelock==4.3.0
 fsspec==2026.9.0
 h11==0.16.0
 hf-xet==1.8.0
