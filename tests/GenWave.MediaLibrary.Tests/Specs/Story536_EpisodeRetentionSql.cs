@@ -131,7 +131,9 @@ public static class FeatureEpisodeRetentionSql
     [Trait("Category", "Integration")]
     public sealed class ScenarioAStationLocalHappeningKeepsItsInstant(DatabaseFixture db) : IAsyncLifetime
     {
-        static readonly DateTimeOffset LocalShiftStart = new(2026, 11, 15, 6, 0, 0, TimeSpan.FromHours(-6));
+        // Yesterday 06:00 station time: the 28-day window runs on the database clock, so a fixed date ages out (it did on 12-13).
+        static readonly DateTimeOffset LocalShiftStart =
+            new(DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(-1).AddHours(6), DateTimeKind.Unspecified), TimeSpan.FromHours(-6));
 
         DateTime soloEpisodeAt;
         DateTime sharedEventAt;
