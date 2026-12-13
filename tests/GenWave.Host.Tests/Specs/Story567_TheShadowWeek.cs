@@ -14,7 +14,7 @@ file sealed record ModeRow(string Key, string Value);
 
 public static class FeatureTheShadowWeek
 {
-    // AC1 — a fresh station
+    // AC1 — a fresh station runs the rules (the default since T808)
     public sealed class ScenarioAFreshStation : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new();
@@ -29,16 +29,16 @@ public static class FeatureTheShadowWeek
         }
 
         [Fact]
-        public async Task TheModeIsLegacy()
+        public async Task TheModeIsRules()
         {
             var rows = await Client.GetFromJsonAsync<List<ModeRow>>("/api/settings");
 
             Assert.NotNull(rows);
-            Assert.Equal("legacy", Assert.Single(rows, r => r.Key == "TalkRules:Mode").Value);
+            Assert.Equal("rules", Assert.Single(rows, r => r.Key == "TalkRules:Mode").Value);
         }
 
         [Fact]
-        public void TheRuleBookIsNotCalled() => Assert.Equal(0, rig.JudgeCalls);
+        public void TheRuleBookIsCalled() => Assert.True(rig.JudgeCalls > 0);
 
         [Fact]
         public void TheTalkStillAirs() => Assert.Equal(ShadowWeekRig.RepeatedLine, aired);
@@ -83,8 +83,9 @@ public static class FeatureTheShadowWeek
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
+            await SetModeAsync(Client, "legacy"); // through the endpoint, like the switch below: a rig starting mode would pin it
             airedInLegacy = await rig.WriteLeadInAsync(Service<IServiceProvider>());
-            await PutModeAsync(Client, "shadow");
+            await SetModeAsync(Client, "shadow");
             airedInShadow = await rig.WriteLeadInAsync(Service<IServiceProvider>());
         }
 
@@ -102,8 +103,9 @@ public static class FeatureTheShadowWeek
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
+            await SetModeAsync(Client, "legacy"); // through the endpoint, like the switch below: a rig starting mode would pin it
             await rig.WriteLeadInAsync(Service<IServiceProvider>()); // legacy: no row
-            await PutModeAsync(Client, "shadow");
+            await SetModeAsync(Client, "shadow");
             await rig.WriteLeadInAsync(Service<IServiceProvider>()); // the very next talk, same running host
         }
 
@@ -179,8 +181,9 @@ public static class FeatureTheShadowWeek
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
+            await SetModeAsync(Client, "legacy"); // through the endpoint, like the switch below: a rig starting mode would pin it
             airedInLegacy = await rig.WriteChatAsync(Service<IServiceProvider>());
-            await PutModeAsync(Client, "shadow");
+            await SetModeAsync(Client, "shadow");
             airedInShadow = await rig.WriteChatAsync(Service<IServiceProvider>());
         }
 
@@ -322,9 +325,10 @@ public static class FeatureTheShadowWeek
         public override async Task InitializeAsync()
         {
             await base.InitializeAsync();
+            await SetModeAsync(Client, "legacy"); // through the endpoint, like the switch below: a rig starting mode would pin it
             airedInLegacy = await rig.WriteAdAsync(Service<IServiceProvider>());
             judgedInLegacy = rig.JudgeCalls;
-            await PutModeAsync(Client, "shadow");
+            await SetModeAsync(Client, "shadow");
             airedInShadow = await rig.WriteAdAsync(Service<IServiceProvider>());
         }
 
@@ -499,4 +503,10 @@ public static class FeatureTheShadowWeek
 
     static Task<HttpResponseMessage> PutModeAsync(HttpClient client, string mode) =>
         client.PutAsJsonAsync("/api/settings", new[] { new { key = "TalkRules:Mode", value = mode } });
+
+    static async Task SetModeAsync(HttpClient client, string mode)
+    {
+        using var response = await PutModeAsync(client, mode);
+        Assert.True(response.IsSuccessStatusCode, $"PUT TalkRules:Mode={mode}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+    }
 }

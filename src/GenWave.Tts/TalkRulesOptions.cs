@@ -11,6 +11,6 @@ public sealed class TalkRulesOptions
 {
     public const string Section = "TalkRules";
 
-    /// <summary><c>legacy</c> (default) | <c>shadow</c> | <c>rules</c>; vocabulary in <see cref="TalkRulesModes"/>.</summary>
+    /// <summary><c>legacy</c> | <c>shadow</c> | <c>rules</c> (default); vocabulary in <see cref="TalkRulesModes"/>.</summary>
     public string Mode { get; set; } = TalkRulesModes.Default;
 }

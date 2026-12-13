@@ -9,6 +9,6 @@ public enum TalkRulesMode
     /// <summary>Today's code decides and airs; the rule book judges attempt 1 silently and the check log keeps both verdicts.</summary>
     Shadow,
 
-    /// <summary>The rule book decides. Accepted as a setting value ahead of its flow (PLAN T800); until then it airs exactly as <see cref="Legacy"/>.</summary>
+    /// <summary>The rule book decides: a flagged reply is re-asked once, then the template airs (a chat line is dropped). The shipped default.</summary>
     Rules,
 }
