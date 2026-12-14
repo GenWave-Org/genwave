@@ -508,8 +508,9 @@ public sealed class LlmCopyWriter(
             // No card here, by design: a preview audits the EXPLICIT personaOverride the caller
             // handed in (an in-progress admin edit, possibly never saved) — there is no "active
             // persona's card" to resolve that would correspond to it. Soul falls back to the
-            // persona row's Backstory/Style composition (see LlmPromptBuilder.BuildSoul); quirks stay
-            // absent. The clock (F71.8) still reaches this prompt regardless — it lives in
+            // persona row's Backstory/Style composition (see LlmPromptBuilder.BuildSoul). Catchphrases still
+            // reach a saved persona's preview: CatchphraseLimitsRule loads the card by persona id and offers
+            // them with spending off (F218.7); an unsaved draft (id 0) has no card, so none. The clock (F71.8) still reaches this prompt regardless — it lives in
             // LlmPromptBuilder.BuildUserContent, not here.
             //
             // patterFact: null, ALWAYS (SPEC F107.5, PLAN T225) — this method never calls
