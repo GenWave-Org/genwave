@@ -25,7 +25,6 @@ public sealed class TalkRulesController(
     /// <summary>How many flagged attempts <c>GET {id}/flags</c> returns.</summary>
     public const int FlagsPageSize = 20;
 
-    private const string CompareLegacy = "legacy";
     private const int ListFlagsDays = 7;
 
     /// <summary>GET /api/talk-rules — every rule: how it explains itself, each kind's switch (defaults applied) and last week's flags and could-not-run counts per kind (F220.24, F220.9).</summary>
@@ -129,8 +128,8 @@ public sealed class TalkRulesController(
     }
 
     /// <summary>
-    /// POST /api/talk-rules/replay — re-judges the stored snapshots of the last <c>days</c> with today's rules (F220.26) and,
-    /// with <c>compare: "legacy"</c>, lists where the rules and today's code disagree (F220.20). It never calls the LLM and never writes a row.
+    /// POST /api/talk-rules/replay — re-judges the stored snapshots of the last <c>days</c> with today's rules (F220.26).
+    /// It never calls the LLM and never writes a row.
     /// </summary>
     [HttpPost("replay")]
     [Consumes("application/json")]
@@ -141,22 +140,16 @@ public sealed class TalkRulesController(
             return Invalid($"days must be between 1 and {MaxDays}.");
         }
 
-        if (request.Compare is not null && !string.Equals(request.Compare, CompareLegacy, StringComparison.OrdinalIgnoreCase))
-        {
-            return Invalid($"compare must be \"{CompareLegacy}\" or left out.");
-        }
-
         if (!TryParseKinds(request.Kinds, out var kinds))
         {
             return Invalid("kinds may only hold \"dj-line\", \"chat\" and \"ad\".");
         }
 
         var since = timeProvider.GetUtcNow().AddDays(-request.Days);
-        var report = await replay.ReplayAsync(new TalkReplayRequest(kinds, since, request.Compare is not null), ct);
+        var report = await replay.ReplayAsync(new TalkReplayRequest(kinds, since), ct);
         return Ok(new TalkRulesReplayResponse(
             report.Counts.Select(count => new TalkRuleCountDto(count.RuleId, count.Checked, count.Flagged)).ToList(),
-            report.Changes.Select(ToDto).ToList(),
-            report.TrimSavedLines));
+            report.Changes.Select(ToDto).ToList()));
     }
 
     private static bool TryParseKinds(IReadOnlyList<string>? requested, out TalkKinds kinds)
@@ -186,8 +179,7 @@ public sealed class TalkRulesController(
             change.CheckId,
             change.RuleId,
             ToDto(change.Stored),
-            ToDto(change.Replayed),
-            change.LegacyOutcome is { } outcome ? TalkStoredTokens.Of(outcome) : null);
+            ToDto(change.Replayed));
 
     private static TalkRuleFlagDto? ToDto(RuleFlag? flag) =>
         flag is null ? null : new TalkRuleFlagDto(flag.Reason, flag.Ask, flag.Evidence);

@@ -54,10 +54,9 @@ public static class FeatureCrosstalkSupersedesTheGatedLanes
             new LlmCallRecorder(
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader(),
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow(),
             stationClock: null,
-            patterFactSource: patterFactSource,
-            showFlavorLineSource: showFlavorLineSource);
+            patterFactSource: patterFactSource);
 
     static string ExtractMessageContent(string body, string role)
     {
@@ -130,31 +129,4 @@ public static class FeatureCrosstalkSupersedesTheGatedLanes
     // SAD PATH — the control: false changes nothing (byte-identical to pre-F127)
     // ---------------------------------------------------------------------
 
-    public sealed class ScenarioAnOrdinaryBreakIsUntouched : IAsyncLifetime
-    {
-        MockCompletionsServer mock = null!;
-
-        public async Task InitializeAsync() => mock = await MockCompletionsServer.StartAsync();
-
-        public async Task DisposeAsync() => await mock.DisposeAsync();
-
-        [Fact]
-        public async Task WithCrosstalkAiredThisBreakFalseTheShowLineStillAppears()
-        {
-            // Given the SAME due show line, for an ORDINARY break (CrosstalkAiredThisBreak: false —
-            // every pre-F127 caller's shape, and every F127 caller on a break that vends nothing)
-            var contextSource = new FakeContextPatterFactSource();
-            var showSource = new FakeShowFlavorLineSource();
-            showSource.Enqueue(MorningShowFlavor);
-            var writer = BuildWriter(mock.BaseUri.ToString(), contextSource, showSource);
-
-            await writer.WriteAsync(LeadInRequest(crosstalkAiredThisBreak: false), CancellationToken.None);
-
-            // Then the show line still airs — F127.9's supersede is scoped to the SPECIFIC break that
-            // actually vends crosstalk, never a station-wide change once the feature is enabled
-            Assert.Equal(1, showSource.CallCount);
-            var userContent = ExtractMessageContent(mock.Requests[0].Body, "user");
-            Assert.Contains("Show note:", userContent);
-        }
-    }
 }

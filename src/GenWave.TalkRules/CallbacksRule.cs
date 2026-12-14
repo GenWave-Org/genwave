@@ -11,13 +11,13 @@ namespace GenWave.TalkRules;
 /// <list type="bullet">
 /// <item>Shaping: on an on-air lead-in or back-announce where <see cref="MemoryBreakGate"/> opens memory, <see cref="BreakCallbacks.PlanStrictAsync"/>
 /// draws and writes the offer row before the writer is asked (F218.44), and the note is the ask as <see cref="LlmPromptBuilder.BuildCallbackAskLines"/>
-/// builds it for the legacy user prompt too. What was offered goes on the <see cref="CallbackOfferMemo"/>. The offer row is written at once and
-/// stays if the talk is rejected, as today.</item>
+/// builds it for the user prompt. What was offered goes on the <see cref="CallbackOfferMemo"/>. The offer row is written at once and
+/// stays if the talk is rejected.</item>
 /// <item>Recording: only accepted talk settles. <see cref="BreakCallbacks.SettleStrictAsync"/> runs the word rule on the aired line and stamps the
 /// offer used or unused, from the memo alone, with the utterance id the snapshot carries (F220.15). A rejected attempt settles nothing.</item>
 /// <item>A fault in the planner, the store or the roster is not swallowed here: the rule book reports it as "Could not shape" / "Could not record" (F220.9).</item>
 /// </list>
-/// The ask text lives in the legacy user prompt today and rides under "For this break" in the system prompt in rules form: one copy of the text, moved.
+/// The ask text rides under "For this break" in the system prompt.
 /// </summary>
 public sealed class CallbacksRule(IBreakCallbacks callbacks, IMemoryBreakGate gate) : IShapingTalkRule, IRecordingTalkRule
 {

@@ -53,31 +53,6 @@ public static class FeatureNoSpeakerLabelOnAir
             Assert.Equal("Here comes a real stunner for the late shift.", copy.Text);
         }
 
-        [Fact]
-        public async Task TheReAskReplyIsStrippedToo()
-        {
-            var store = new RecordingUtteranceStore
-            {
-                Seeded =
-                {
-                    new UtteranceEntry(
-                        1, QuirkSpecHarness.PersonaId, null, UtteranceKind.Patter, "LeadIn",
-                        ShiftKey.Unscheduled(QuirkSpecHarness.PersonaId, new DateOnly(2026, 11, 9)),
-                        "Here comes a golden hour groove from the vault tonight.", false, DateTimeOffset.UnixEpoch, null),
-                },
-            };
-            var prompts = new List<string>();
-            var writer = QuirkSpecHarness.WriterFor(
-                QuirkSpecHarness.Card([], null), new NoQuirks(), utteranceStore: store,
-                httpOverride: QuirkSpecHarness.ScriptedHttp(prompts, [
-                    "Settle in for a golden hour groove from the vault, folks.",
-                    "DJ Nova: \"Next up, a real stunner for the late shift.\""]),
-                repetitionCheck: new RepetitionCheck());
-            var copy = await writer.WriteAsync(QuirkSpecHarness.Request(null), CancellationToken.None);
-            Assert.Equal(2, prompts.Count);
-            Assert.Equal("Next up, a real stunner for the late shift.", copy.Text);
-        }
-
         [Theory]
         [InlineData("Big Tony:")]
         [InlineData("Big Tony: \"\"")]

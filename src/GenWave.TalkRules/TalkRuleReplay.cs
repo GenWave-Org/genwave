@@ -4,25 +4,19 @@ using Microsoft.Extensions.Logging;
 namespace GenWave.TalkRules;
 
 /// <summary>
-/// Re-judges stored snapshots with today's rules (SPEC F220.20, F220.26, F220.30). Pure over the store read: no LLM call, no write,
+/// Re-judges stored snapshots with today's rules (SPEC F220.26, F220.30). Pure over the store read: no LLM call, no write,
 /// no switch lookup. It judges every registered judge whose <see cref="ITalkRule.CanCover"/> includes a row's kind, switched on or
 /// not (a stored verdict is recorded for off rules too), so a rule can be checked against last week before it is switched on.
 /// The log is read a keyset page at a time, never in one piece.
 /// <para>A row whose <see cref="TalkCheckRecord.Cleaned"/> is null had nothing judged when it was written (its verdicts are empty although a snapshot
-/// is kept), so it is skipped in both modes before any tally: re-judging it would report a change with no rule change.</para>
-/// <para>Without compare, a change is a rule whose replayed flag differs from the one stored on the row (a rule with no stored verdict counts as stored null).</para>
-/// <para>With compare, only rows with a legacy outcome (shadow rows) are looked at, and the stored-vs-replayed changes are not reported. Legacy rejected
-/// means an outcome other than <see cref="TalkLegacyOutcome.Passed"/>; the rules rejected means any replayed flag. A rule that flags a row legacy
-/// passed is a change under that rule; a row legacy rejected that no rule flags is one change under <see cref="NoRuleFlagged"/>. Rows both agree on are not listed.</para>
+/// is kept), so it is skipped before any tally: re-judging it would report a change with no rule change.</para>
+/// <para>A change is a rule whose replayed flag differs from the one stored on the row (a rule with no stored verdict counts as stored null).</para>
 /// </summary>
 public sealed class TalkRuleReplay(
     IEnumerable<ITalkRule> rules,
     ITalkCheckStore store,
     ILogger<TalkRuleReplay> logger) : ITalkRuleReplay
 {
-    /// <summary>The reserved rule id on a change where legacy rejected a line and no rule flagged it. No real rule may use it.</summary>
-    public const string NoRuleFlagged = "none";
-
     private const int PageSize = ITalkCheckStore.MaxPageSize;
 
     private readonly IReadOnlyList<IJudgingTalkRule> judges =
@@ -32,7 +26,6 @@ public sealed class TalkRuleReplay(
     {
         var tally = new Tally(judges.Where(judge => (judge.CanCover & request.Kinds) != TalkKinds.None).Select(judge => judge.Id));
         var changes = new List<TalkVerdictChange>();
-        var trimSaved = 0;
 
         long afterId = 0;
         while (true)
@@ -45,29 +38,19 @@ public sealed class TalkRuleReplay(
 
             foreach (var entry in page)
             {
-                if (entry.Record.Cleaned is null
-                    || !request.Kinds.HasFlag(entry.Record.Snapshot.Kind)
-                    || (request.CompareLegacy && entry.Record.LegacyOutcome is null))
+                if (entry.Record.Cleaned is null || !request.Kinds.HasFlag(entry.Record.Snapshot.Kind))
                 {
                     continue;
                 }
 
-                var replayed = Rejudge(entry.Record.Snapshot, tally);
-                if (request.CompareLegacy)
-                {
-                    trimSaved += CompareLegacy(entry, replayed, changes);
-                }
-                else
-                {
-                    CompareStored(entry, replayed, changes);
-                }
+                CompareStored(entry, Rejudge(entry.Record.Snapshot, tally), changes);
             }
 
             afterId = page[^1].Id;
         }
 
         return new TalkReplayReport(
-            new TalkList<TalkRuleReplayCount>(tally.Counts()), new TalkList<TalkVerdictChange>(changes), trimSaved);
+            new TalkList<TalkRuleReplayCount>(tally.Counts()), new TalkList<TalkVerdictChange>(changes));
     }
 
     private List<(string RuleId, RuleFlag? Flag)> Rejudge(TalkSnapshot snapshot, Tally tally)
@@ -90,38 +73,9 @@ public sealed class TalkRuleReplay(
             var stored = StoredFlag(entry, ruleId);
             if (!Equals(stored, flag))
             {
-                changes.Add(new TalkVerdictChange(entry.Id, ruleId, stored, flag, entry.Record.LegacyOutcome));
+                changes.Add(new TalkVerdictChange(entry.Id, ruleId, stored, flag));
             }
         }
-    }
-
-    /// <summary>Adds the differing lines to <paramref name="changes"/>; returns 1 when the row is a line a trim saved that a rule would have flagged.</summary>
-    private static int CompareLegacy(TalkCheckEntry entry, List<(string RuleId, RuleFlag? Flag)> replayed, List<TalkVerdictChange> changes)
-    {
-        if (entry.Record.LegacyOutcome is not { } legacy)
-        {
-            return 0;
-        }
-
-        var flagged = replayed.Where(result => result.Flag is not null).ToList();
-        if (legacy == TalkLegacyOutcome.Passed)
-        {
-            foreach (var (ruleId, flag) in flagged)
-            {
-                changes.Add(new TalkVerdictChange(entry.Id, ruleId, StoredFlag(entry, ruleId), flag, legacy));
-            }
-
-            return 0;
-        }
-
-        if (flagged.Count == 0)
-        {
-            changes.Add(new TalkVerdictChange(entry.Id, NoRuleFlagged, null, null, legacy));
-            return 0;
-        }
-
-        // An ad's Trimmed is the phone rewrite, counted elsewhere, not a line a trim saved.
-        return legacy == TalkLegacyOutcome.Trimmed && entry.Record.Snapshot.Kind != TalkKinds.Ad ? 1 : 0;
     }
 
     private static RuleFlag? StoredFlag(TalkCheckEntry entry, string ruleId) =>

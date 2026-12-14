@@ -10,24 +10,24 @@ internal static class CheckEntries
 
     /// <summary>A stored attempt. <paramref name="verdicts"/> are (rule id, flag) pairs, all recorded switched on.</summary>
     public static TalkCheckEntry Entry(
-        long id, TalkSnapshot snapshot, TalkLegacyOutcome? legacy = null, params (string RuleId, RuleFlag? Flag)[] verdicts) =>
+        long id, TalkSnapshot snapshot, params (string RuleId, RuleFlag? Flag)[] verdicts) =>
         new(
             id,
             WrittenAt,
             new TalkCheckRecord(
                 1,
-                legacy is null ? TalkCheckMode.Rules : TalkCheckMode.Shadow,
+                TalkCheckMode.Rules,
                 "raw",
                 "cleaned",
                 snapshot,
                 new TalkList<RuleVerdict>(verdicts.Select(v => new RuleVerdict(v.RuleId, true, v.Flag))),
-                legacy,
+                null,
                 TalkOutcome.Accepted));
 
     /// <summary>A stored attempt nothing was judged for: no cleaned text, no verdicts, but the snapshot is kept.</summary>
-    public static TalkCheckEntry Unjudged(long id, TalkSnapshot snapshot, TalkLegacyOutcome? legacy = null)
+    public static TalkCheckEntry Unjudged(long id, TalkSnapshot snapshot)
     {
-        var entry = Entry(id, snapshot, legacy);
+        var entry = Entry(id, snapshot);
         return entry with { Record = entry.Record with { Cleaned = null, Verdicts = TalkList<RuleVerdict>.Empty } };
     }
 

@@ -2,7 +2,6 @@ namespace GenWave.Tts;
 
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using GenWave.Core.TalkRules;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -10,37 +9,20 @@ using Microsoft.Extensions.Options;
 /// Generates one ad spot script per call (SPEC F160.1, F160.2, STORY-390 AC2/AC3) — the GenWave.Tts
 /// half of the ad-authoring feature: its OWN authoring flow, never <c>ISegmentCopyWriter</c> (the
 /// <see cref="CrosstalkScriptWriter"/> precedent one seam over). Sampling WHICH enabled
-/// <c>ad_brief</c> row to write from, validating the raw script, and rendering audio are ALL later or
-/// caller concerns this class never touches — <see cref="AdScriptWriteRequest"/> arrives already
-/// resolved, and validation arrives as an opaque delegate (see this class's own "GenWave.Tts must
-/// never reference GenWave.Ads" remarks below).
+/// <c>ad_brief</c> row to write from and rendering audio are caller concerns this class never touches
+/// — <see cref="AdScriptWriteRequest"/> arrives already resolved.
 ///
 /// <para>
-/// <b>One completion per ATTEMPT, at most two attempts (SPEC F160.3's ladder shape).</b> Unlike
-/// <see cref="CrosstalkScriptWriter"/>'s zero-re-ask "skip-only" posture, an ad script gets exactly ONE
-/// re-ask naming the violated rule when its first draft fails <c>validate</c> — the F138 ladder shape
-/// one seam over, generalized here to an arbitrary caller-supplied check rather than the F138.2 truth
-/// gate specifically. A SECOND violation, or any transport/generation fault at EITHER attempt (a
-/// disabled endpoint, a timeout, a <c>finish_reason: length</c> truncation, an empty completion after
-/// hygiene), fails the whole spot immediately — F160.1 is skip-only, no template floor: a canned
-/// parody ad is worse than none. Which of the two branches an attempt took (PLAN T400 review F6) is
-/// carried structurally through <see cref="AdScriptAttemptOutcome"/> — <see cref="WriteAsync"/>'s own
-/// re-ask decision matches on that TYPE, never on <see cref="AdScriptWriteResult.Failed.RuleId"/>
-/// being non-null (a nullability check a future field addition could silently break).
+/// <b>One completion per ATTEMPT, at most two attempts (SPEC F220.10-F220.16).</b> The writer owns the HTTP call, the length
+/// and empty checks, the line-aware hygiene and every ring entry; <see cref="IAdRulesFlow"/> owns the rest: the shape checks, the
+/// rule book's judges and the ONE re-ask naming every flagged rule. A second flag, or any transport/generation fault at EITHER
+/// attempt (a disabled endpoint, a timeout, a <c>finish_reason: length</c> truncation, an empty completion after hygiene), fails
+/// the whole spot — F160.1 is skip-only, no template floor: a canned parody ad is worse than none.
 /// </para>
 ///
 /// <para>
-/// <b>GenWave.Tts must never reference GenWave.Ads (L10).</b> The real <c>AdScriptValidator</c>
-/// (GenWave.Ads) is handed in as <c>validate</c> — a delegate the caller (T402's own <c>AdSpotWorker</c>,
-/// itself living in GenWave.Ads) builds by closing over
-/// <c>AdScriptValidator.Validate(rawScript, AdScriptValidationRequest, durationEstimator)</c>.
-/// <see cref="AdScriptValidationOutcome"/> is the minimal contract that crossing keeps honest — see its
-/// own remarks for why a caller needing the parsed <c>AdScript</c> lines simply re-validates the
-/// returned raw text once more, rather than this writer ever holding a reference to that type. A
-/// refusal's <see cref="AdScriptValidationOutcome.Refused.Reason"/> arrives from that SAME arbitrary
-/// delegate, so <see cref="BoundReason"/> defensively truncates/sanitizes it (PLAN T400 review F7)
-/// before it ever reaches the re-ask prompt or the ring's <c>StatusDetail</c> — this writer never
-/// trusts a caller-supplied delegate to have already bounded its own text.
+/// <b>GenWave.Tts must never reference GenWave.Ads (L10),</b> which is why the flow is an interface here and GenWave.Ads
+/// supplies it.
 /// </para>
 ///
 /// <para>
@@ -78,10 +60,9 @@ public sealed partial class AdScriptWriter(
     IDegradationModeReader degradationMode,
     ILogger<AdScriptWriter> logger,
     TimeProvider timeProvider,
-    IAdShadowCheck? shadowCheck = null, // T790: absent means no shadow week, exactly the pre-shadow behaviour
-    IAdRulesFlow? rulesFlow = null) // T802: absent means no rules mode, exactly the legacy behaviour
+    IAdRulesFlow rulesFlow)
 {
-    /// <summary>Cap for a validator Reason before it reaches the re-ask prompt or the ring's
+    /// <summary>Cap for a shape-check reason before it reaches the ring's
     /// <c>StatusDetail</c> (PLAN T400 review F7) — the <c>CrosstalkScriptParser.TruncateForEcho</c>/
     /// <c>AdScriptParser.EchoForReason</c> precedent (CWE-117 log forging, an unbounded echo from an
     /// untrusted source).</summary>
@@ -106,17 +87,14 @@ public sealed partial class AdScriptWriter(
     }
 
     /// <summary>
-    /// Writes one spot script, validating between attempts through <paramref name="validate"/> (the
-    /// caller's own closure over <c>AdScriptValidator.Validate</c>, GenWave.Ads — see this class's own
-    /// remarks). Never throws toward the caller for anything short of <paramref name="ct"/> itself
+    /// Writes one spot script (SPEC F160.1, F220.10): every judgement is the rule book's, through <see cref="IAdRulesFlow"/>.
+    /// Never throws toward the caller for anything short of <paramref name="ct"/> itself
     /// cancelling — every other fault resolves to <see cref="AdScriptWriteResult.Failed"/> (SPEC
     /// F160.1's skip-only failure mode).
     /// </summary>
-    public async Task<AdScriptWriteResult> WriteAsync(
-        AdScriptWriteRequest request, Func<string, AdScriptValidationOutcome> validate, CancellationToken ct)
+    public async Task<AdScriptWriteResult> WriteAsync(AdScriptWriteRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(validate);
 
         var mode = degradationMode.CurrentMode;
         var cfg = llmOptions.CurrentValue;
@@ -134,8 +112,6 @@ public sealed partial class AdScriptWriter(
         var systemPrompt = AdScriptPromptBuilder.BuildSystemPrompt(request);
         var userPrompt = AdScriptPromptBuilder.BuildUserContent(request);
 
-        var rulesMode = rulesFlow?.IsOn() ?? false; // T802: read once per ad
-
         // EACH attempt gets its OWN Llm:TimeoutSeconds budget (gh-#696 — see the class remarks: this
         // writer is off the air clock, so the on-air writers' shared-budget shape starved the re-ask).
         // The client/URI/generation cap are still resolved ONCE: both attempts target the same
@@ -144,179 +120,7 @@ public sealed partial class AdScriptWriter(
         var requestUri = EndpointUri.Combine(cfg.Endpoint, "/v1/chat/completions");
         var maxTokens = DeriveScriptGenerationCap(request);
 
-        // T802 (F220.10): in rules mode the validator ladder below (the phone rewrite, the validate delegate, its re-ask and the
-        // shadow hook) is replaced by the rules flow; the endpoint check and the prompts above are shared.
-        if (rulesFlow is not null && rulesMode)
-            return await WriteWithRulesAsync(rulesFlow, http, requestUri, cfg, request, systemPrompt, userPrompt, maxTokens, mode, ct);
-
-        // The budget rides the injected TimeProvider (STORY-442, gh-#723) so a fake clock can fire it;
-        // CancelAfter has no TimeProvider overload, so this mirrors DependencyHealthProber.ProbeOneAsync.
-        using var firstBudget = new CancellationTokenSource(TimeSpan.FromSeconds(cfg.TimeoutSeconds), timeProvider);
-        using var firstLinked = CancellationTokenSource.CreateLinkedTokenSource(ct, firstBudget.Token);
-        var firstAttempt = await AttemptAsync(
-            http, requestUri, cfg, request, systemPrompt, userPrompt, maxTokens, validate, mode, ct, firstLinked.Token,
-            shadow: true);
-        if (firstAttempt is not AdScriptAttemptOutcome.ValidatorRefused refused)
-            return ResultOf(firstAttempt); // Success, or a transport/generation fault — never re-asked (skip-only).
-
-        // SPEC F160.3's ladder shape: exactly ONE re-ask, naming the violated rule, appended to the
-        // SAME user prompt the rejected draft already saw. A fresh budget pair (gh-#696) — never
-        // shared with the first attempt's.
-        var reaskUserPrompt = userPrompt + "\n\n" + AdScriptPromptBuilder.BuildReaskLine(refused.RuleId, refused.Reason);
-        using var reaskBudget = new CancellationTokenSource(TimeSpan.FromSeconds(cfg.TimeoutSeconds), timeProvider);
-        using var reaskLinked = CancellationTokenSource.CreateLinkedTokenSource(ct, reaskBudget.Token);
-        var secondAttempt = await AttemptAsync(
-            http, requestUri, cfg, request, systemPrompt, reaskUserPrompt, maxTokens, validate, mode, ct, reaskLinked.Token,
-            shadow: false);
-        return ResultOf(secondAttempt);
-    }
-
-    static AdScriptWriteResult ResultOf(AdScriptAttemptOutcome outcome) => outcome switch
-    {
-        AdScriptAttemptOutcome.Resolved resolved => resolved.Result,
-        AdScriptAttemptOutcome.ValidatorRefused refused => refused.Result,
-        _ => throw new UnreachableException($"Unhandled {nameof(AdScriptAttemptOutcome)} case."),
-    };
-
-    /// <summary>
-    /// One attempt, then (attempt 1 only, T790) the shadow hand-off: the row is queued as soon as today's code has decided
-    /// the attempt and before <see cref="WriteAsync"/> spends any re-ask, so a failing re-ask still leaves it.
-    /// </summary>
-    async Task<AdScriptAttemptOutcome> AttemptAsync(
-        HttpClient http, Uri requestUri, LlmOptions cfg, AdScriptWriteRequest request, string systemPrompt,
-        string userPrompt, int maxTokens, Func<string, AdScriptValidationOutcome> validate, DegradationMode mode,
-        CancellationToken ct, CancellationToken linkedCt, bool shadow)
-    {
-        var draft = new AttemptDraft();
-        var outcome = await DecideAsync(
-            http, requestUri, cfg, request, systemPrompt, userPrompt, maxTokens, validate, mode, ct, linkedCt, draft);
-        if (shadow)
-            await ShadowAttemptOneAsync(request, draft, outcome, ct);
-        return outcome;
-    }
-
-    /// <summary>
-    /// T790 (F220.19): hands attempt 1 to the shadow week once today's code has decided it. Judges only in shadow mode; a
-    /// fault inside logs a Warning and changes nothing. The legacy outcome is read off what really happened: an accepted
-    /// script is <see cref="TalkLegacyOutcome.Passed"/>, or <see cref="TalkLegacyOutcome.Trimmed"/> when the phone rewrite
-    /// changed it; a validator refusal is <see cref="TalkLegacyOutcome.ReAsked"/> (the writer always re-asks once); a fault,
-    /// a truncated or an emptied reply is <see cref="TalkLegacyOutcome.Dropped"/>. This writer never airs template copy.
-    /// </summary>
-    async ValueTask ShadowAttemptOneAsync(
-        AdScriptWriteRequest request, AttemptDraft draft, AdScriptAttemptOutcome outcome, CancellationToken ct)
-    {
-        if (shadowCheck is null || !shadowCheck.IsOn())
-            return;
-
-        var legacyOutcome = outcome switch
-        {
-            AdScriptAttemptOutcome.ValidatorRefused => TalkLegacyOutcome.ReAsked,
-            AdScriptAttemptOutcome.Resolved { Result: AdScriptWriteResult.Success } =>
-                draft.PhoneRewriteChangedIt ? TalkLegacyOutcome.Trimmed : TalkLegacyOutcome.Passed,
-            AdScriptAttemptOutcome.Resolved => TalkLegacyOutcome.Dropped,
-            _ => throw new UnreachableException($"Unhandled {nameof(AdScriptAttemptOutcome)} case."),
-        };
-        await shadowCheck.CheckAsync(request, draft.RawReply, draft.JudgedText, legacyOutcome, ct);
-    }
-
-    /// <summary>What attempt 1 saw, filled in by <see cref="DecideAsync"/> as it goes so the shadow hand-off can read it.</summary>
-    sealed class AttemptDraft
-    {
-        /// <summary>The model's reply as received; empty until a reply arrives.</summary>
-        public string RawReply { get; set; } = string.Empty;
-
-        /// <summary>The reply after line-aware clean-up and before the phone rewrite (what the rules judge); null until then,
-        /// and for a reply cut short by the token cap or left empty by clean-up.</summary>
-        public string? JudgedText { get; set; }
-
-        /// <summary>True when the phone rewrite changed the judged text.</summary>
-        public bool PhoneRewriteChangedIt { get; set; }
-    }
-
-    async Task<AdScriptAttemptOutcome> DecideAsync(
-        HttpClient http, Uri requestUri, LlmOptions cfg, AdScriptWriteRequest request, string systemPrompt,
-        string userPrompt, int maxTokens, Func<string, AdScriptValidationOutcome> validate, DegradationMode mode,
-        CancellationToken ct, CancellationToken linkedCt, AttemptDraft draft)
-    {
-        var startedAt = timeProvider.GetUtcNow();
-
-        try
-        {
-            var reply = await LlmCopyWriter.PostChatCompletionAsync(
-                http, requestUri, cfg, systemPrompt, userPrompt, maxTokens, linkedCt);
-            draft.RawReply = reply.Content;
-
-            // The SAME gh-#424-class check CrosstalkScriptWriter runs before its own parser ever sees
-            // a reply — a completion cut short at its own max_tokens cap can still LOOK well-formed.
-            if (reply.FinishReason == "length")
-            {
-                return Resolved(Failed(
-                    "the completion was cut short by max_tokens (finish_reason: length) — a truncated script is never aired",
-                    ruleId: null, LlmCallCause.OverLength, request.SponsorName, startedAt, mode, systemPrompt, userPrompt,
-                    cfg.Model, reply.Content));
-            }
-
-            var hygienic = ApplyLineAwareHygiene(reply.Content);
-            draft.JudgedText = hygienic.Length == 0 ? null : hygienic; // the rules judge what the model wrote, before the phone rewrite
-            var cleaned = ApplyPhoneHygiene(hygienic, request.Phone);
-            draft.PhoneRewriteChangedIt = !string.Equals(cleaned, hygienic, StringComparison.Ordinal);
-            if (cleaned.Length == 0)
-            {
-                return Resolved(Failed(
-                    "the completion was empty after cleanup", ruleId: null, LlmCallCause.EmptyCompletion,
-                    request.SponsorName, startedAt, mode, systemPrompt, userPrompt, cfg.Model, reply.Content));
-            }
-
-            return validate(cleaned) switch
-            {
-                AdScriptValidationOutcome.Accepted => Resolved(
-                    Accept(cleaned, request.SponsorName, systemPrompt, userPrompt, reply.Content, startedAt, mode, cfg.Model)),
-                AdScriptValidationOutcome.Refused refused => BuildRefused(
-                    refused, request.SponsorName, startedAt, mode, systemPrompt, userPrompt, cfg.Model, reply.Content),
-                _ => throw new UnreachableException($"Unhandled {nameof(AdScriptValidationOutcome)} case."),
-            };
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // The caller cancelled (e.g. shutdown) — not our own Llm:TimeoutSeconds budget expiring,
-            // and not a call outcome worth a ring entry (mirrors CrosstalkScriptWriter's own handling).
-            throw;
-        }
-        catch (Exception ex)
-        {
-            var (outcome, cause, detail) = LlmCopyWriter.ClassifyForRing(ex);
-
-            recorder.Record(
-                request.SponsorName, systemPrompt, userPrompt, response: null, startedAt, ElapsedMs(startedAt),
-                outcome, detail, mode, cause, cfg.Model, LlmCallKind.AdScript);
-            logger.LogInformation(
-                "Ad script failed (brand: {Brand}): {Detail}",
-                request.SponsorName.ReplaceLineEndings(" "), detail.ReplaceLineEndings(" "));
-            return Resolved(new AdScriptWriteResult.Failed(detail, RuleId: null, cause));
-        }
-    }
-
-    static AdScriptAttemptOutcome Resolved(AdScriptWriteResult result) => new AdScriptAttemptOutcome.Resolved(result);
-
-    /// <summary>
-    /// Wraps a validator refusal into its own <see cref="AdScriptAttemptOutcome.ValidatorRefused"/>
-    /// (PLAN T400 review F6 — the re-ask decision matches on THIS type, never on
-    /// <see cref="AdScriptWriteResult.Failed.RuleId"/> being non-null) — bounds
-    /// <paramref name="refused"/>'s own <see cref="AdScriptValidationOutcome.Refused.Reason"/> exactly
-    /// ONCE here (PLAN T400 review F7), so both the re-ask prompt (<see cref="WriteAsync"/>'s own
-    /// caller, reading <see cref="AdScriptAttemptOutcome.ValidatorRefused.Reason"/>) and the ring's
-    /// <c>StatusDetail</c> (via <see cref="Failed"/> below) see the SAME already-bounded text, never
-    /// two independently-truncated copies. <see cref="MapRuleIdToCause"/> is the honest per-rule F139
-    /// mapping (PLAN T400 review F4).
-    /// </summary>
-    AdScriptAttemptOutcome BuildRefused(
-        AdScriptValidationOutcome.Refused refused, string brand, DateTimeOffset startedAt, DegradationMode mode,
-        string systemPrompt, string userPrompt, string model, string raw)
-    {
-        var boundedReason = BoundReason(refused.Reason);
-        var cause = MapRuleIdToCause(refused.RuleId);
-        var failed = Failed(boundedReason, refused.RuleId, cause, brand, startedAt, mode, systemPrompt, userPrompt, model, raw);
-        return new AdScriptAttemptOutcome.ValidatorRefused(refused.RuleId, boundedReason, failed);
+        return await WriteWithRulesAsync(rulesFlow, http, requestUri, cfg, request, systemPrompt, userPrompt, maxTokens, mode, ct);
     }
 
     AdScriptWriteResult Accept(
@@ -354,7 +158,7 @@ public sealed partial class AdScriptWriter(
     }
 
     /// <summary>
-    /// Maps a validator's own rule id to the F139 cause this writer stamps into the ring (SPEC F139.1,
+    /// Maps a shape check's own rule id to the F139 cause this writer stamps into the ring (SPEC F139.1,
     /// F160.3, PLAN T400 review F4) — honest per rule, the SAME shape <c>CrosstalkScriptParser</c>'s own
     /// reject branches already use (a shape mistake is <see cref="LlmCallCause.MalformedResponse"/>, a
     /// length/duration miss is <see cref="LlmCallCause.OverLength"/>, a content-truth-shaped miss is
@@ -380,15 +184,10 @@ public sealed partial class AdScriptWriter(
     };
 
     /// <summary>
-    /// Bounds an untrusted validator <see cref="AdScriptValidationOutcome.Refused.Reason"/> before it
-    /// reaches the re-ask prompt or the ring's <c>StatusDetail</c> (PLAN T400 review F7) — the
+    /// Bounds an untrusted shape-check reason before it reaches the ring's <c>StatusDetail</c> (PLAN T400 review F7) — the
     /// <c>CrosstalkScriptParser.TruncateForEcho</c>/<c>AdScriptParser.EchoForReason</c> precedent
-    /// (CWE-117 log forging, an unbounded echo). <see cref="AdScriptValidationOutcome.Refused.Reason"/>
-    /// arrives from an ARBITRARY caller-supplied delegate (SPEC F160.1's own design — this writer never
-    /// controls what a caller's validator, real or fake, puts in this field), so bounding happens here
-    /// defensively rather than trusting the delegate's own discipline; <c>GenWave.Ads.AdScriptValidator</c>
-    /// already bounds its own violations at the source (its own <c>EchoForReason</c>), so for the real
-    /// production delegate this is normally a no-op.
+    /// (CWE-117 log forging, an unbounded echo). The reason arrives from <see cref="IAdRulesFlow"/>, so bounding happens here
+    /// defensively rather than trusting its own discipline.
     /// </summary>
     static string BoundReason(string reason)
     {
@@ -431,7 +230,7 @@ public sealed partial class AdScriptWriter(
     /// heuristic against arbitrary uppercase TAG values is precisely the unsafe shape this remarks block
     /// just closed, so that class of stray line is left as an ordinary non-tag line for
     /// <c>AdScriptValidator</c>'s own Format rule (and SPEC F160.3's one re-ask) to catch and let the
-    /// model self-correct — the SAME ladder this writer already has for every other shape mistake,
+    /// model self-correct — the SAME one re-ask this writer already has for every other shape mistake,
     /// rather than a second, riskier mechanism grafted on here.
     /// </para>
     ///
@@ -464,7 +263,7 @@ public sealed partial class AdScriptWriter(
     /// <para>
     /// <b>The first-contact widening (gh-#696, 2026-09-05).</b> The reference station's own model
     /// (<c>llama3.2:3b</c>, HARDWARE.md) passed the raw format rule on 29% of completions in a 24-run
-    /// bench, and every failure was one of a handful of SHAPE quirks the re-ask ladder above was paying
+    /// bench, and every failure was one of a handful of SHAPE quirks the re-ask above was paying
     /// a whole second completion (and, on a CPU box, its whole budget) to correct: the tag wrapped in
     /// quotes (the prompt's own <c>"TAG: &lt;line&gt;"</c> placeholder copied verbatim — see
     /// <see cref="AdScriptPromptBuilder"/>), a mixed-case or spaced or apostrophed tag
@@ -563,7 +362,7 @@ public sealed partial class AdScriptWriter(
     /// direction is always a word or words, never a bare digit run — <see cref="PhoneShape.Regex"/>'s
     /// own <c>(ddd) ddd-dddd</c> alternative (SPEC F197.1) means a sponsor's own area code can arrive
     /// wrapped in real parentheses (<c>"(406) 222-0100"</c>), and that grouping must survive THIS pass
-    /// untouched for <see cref="ApplyPhoneHygiene"/> (run after this method) to ever see it. The letter
+    /// untouched for the phone-number rule to ever see it. The letter
     /// class (<c>[A-Za-z]</c>) is ASCII-only by design (PLAN T552 review N4): a shape whose only "letters" are non-ASCII
     /// (an accented word, a non-Latin script) carries no <c>[A-Za-z]</c> character and so is left alone by
     /// this pass.
@@ -605,161 +404,6 @@ public sealed partial class AdScriptWriter(
     /// punctuation so the sentence reads <c>"today."</c>, never <c>"today ."</c>.</summary>
     [GeneratedRegex(@"\s+([.,;:!?])")]
     private static partial Regex SpaceBeforePunctuationPattern();
-
-    /// <summary>
-    /// SPEC F199.2 hygiene, run AFTER <see cref="ApplyLineAwareHygiene"/> on its already-tagged "TAG:
-    /// text" output: a phone-shaped digit run that is not the sponsor's own number is rewritten to the
-    /// sponsor's own number verbatim (STORY-466 AC3, F199.4 pinned); a sponsor with no
-    /// <paramref name="sponsorPhone"/> on file has the number AND its clause dropped instead (AC5). A
-    /// run whose DIGITS already equal the sponsor's own — even when formatted differently (parens vs
-    /// dashes) or itself containing "555" — is left exactly as written, its own formatting untouched
-    /// (AC4). Never touches a line's TAG, only the text after its colon.
-    /// </summary>
-    internal static string ApplyPhoneHygiene(string script, string? sponsorPhone)
-    {
-        var trimmedPhone = string.IsNullOrWhiteSpace(sponsorPhone) ? null : sponsorPhone.Trim();
-        var phoneDigits = trimmedPhone is null ? null : DigitsOnly(trimmedPhone);
-
-        var lines = new List<string>();
-        foreach (var line in script.Split('\n'))
-        {
-            var hygienic = ApplyPhoneHygieneToLine(line, trimmedPhone, phoneDigits);
-            if (hygienic is not null)
-                lines.Add(hygienic);
-        }
-
-        return string.Join('\n', lines);
-    }
-
-    /// <summary>Splits "TAG: text" at its first colon (the exact shape <see cref="ApplyLineAwareHygiene"/>
-    /// always produces) and hygienes only the text half. A line whose text hygiene empties entirely
-    /// (AC5's "the clause goes" when nothing is left) is dropped — the whole line, tag included — by
-    /// returning <see langword="null"/>; a line with no text to begin with (a bare "TAG:") is returned
-    /// unchanged, never dropped, since emptiness there predates this pass.</summary>
-    static string? ApplyPhoneHygieneToLine(string line, string? sponsorPhone, string? sponsorDigits)
-    {
-        var colonIndex = line.IndexOf(':');
-        if (colonIndex < 0)
-            return line; // never produced by ApplyLineAwareHygiene, but never mangled if it happens
-
-        var tag = line[..colonIndex];
-        var body = line[(colonIndex + 1)..];
-        var text = body.Length > 0 && body[0] == ' ' ? body[1..] : body;
-        if (text.Length == 0)
-            return line;
-
-        var cleanedText = ApplyPhoneHygieneToText(text, sponsorPhone, sponsorDigits);
-        return cleanedText.Length == 0 ? null : $"{tag}: {cleanedText}";
-    }
-
-    static string ApplyPhoneHygieneToText(string text, string? sponsorPhone, string? sponsorDigits)
-    {
-        var current = text;
-        var scanFrom = 0;
-
-        while (true)
-        {
-            var match = PhoneShapedRunPattern().Match(current, scanFrom);
-            if (!match.Success)
-                return current;
-
-            var runDigits = DigitsOnly(match.Value);
-            if (sponsorDigits is not null && string.Equals(runDigits, sponsorDigits, StringComparison.Ordinal))
-            {
-                // AC4 — the sponsor's own number (even one that itself contains "555"), unchanged;
-                // advance past it so the next search never re-matches the same run.
-                scanFrom = match.Index + match.Length;
-                continue;
-            }
-
-            if (sponsorPhone is not null)
-            {
-                // AC3, F199.4 pinned — replace with the sponsor's own number verbatim. Resume scanning
-                // just PAST the inserted replacement rather than resetting to 0: the text before it is
-                // already resolved, and there is nothing left to verify about what we just wrote.
-                current = ReplacePhoneRun(current, match, sponsorPhone);
-                scanFrom = match.Index + sponsorPhone.Length;
-                continue;
-            }
-
-            // AC5 — no phone on file: the run and its clause are dropped, never replaced with anything
-            // phone-shaped, so a rescan from 0 can never re-trigger on our own output the way the
-            // replace branch above could.
-            current = DropPhoneClause(current, match.Index, match.Index + match.Length);
-            scanFrom = 0;
-        }
-    }
-
-    static string ReplacePhoneRun(string text, Match match, string replacement) =>
-        string.Concat(text.AsSpan(0, match.Index), replacement, text.AsSpan(match.Index + match.Length));
-
-    /// <summary>Deletes from the nearest preceding clause boundary through the matched run. The boundary
-    /// char itself (one of <see cref="ClauseBoundaryChars"/>) goes too — it only led into the dropped
-    /// clause (<c>"Cravin's Diner, 555-0142."</c> → <c>"Cravin's Diner."</c>). Any leading run of
-    /// boundary punctuation left on the remainder is stripped, so a line that was nothing but the phone
-    /// clause drops to <see cref="string.Empty"/> rather than a bare "." (AC5); whitespace is collapsed
-    /// and, when the deletion reached the line start, the new first letter is capitalized (the F199.4
-    /// pin). <see cref="ApplyPhoneHygieneToLine"/> reads an empty result as "drop the whole line".</summary>
-    static string DropPhoneClause(string text, int matchStart, int matchEnd)
-    {
-        var boundary = 0;
-        for (var i = matchStart - 1; i >= 0; i--)
-        {
-            if (Array.IndexOf(ClauseBoundaryChars, text[i]) < 0)
-                continue;
-            boundary = i;
-            break;
-        }
-
-        var joined = LeadingClauseBoundaryPattern().Replace(text[..boundary] + text[matchEnd..], string.Empty);
-        var remaining = CollapseWhitespacePattern().Replace(joined, " ").Trim();
-        if (remaining.Length == 0)
-            return string.Empty;
-
-        return boundary == 0 ? char.ToUpperInvariant(remaining[0]) + remaining[1..] : remaining;
-    }
-
-    /// <summary>Punctuation that ends a clause (never a phone-run separator itself — those are
-    /// narrowly <c>-</c>/<c>.</c>/whitespace inside <see cref="PhoneShapedRunPattern"/>'s own digit groups).
-    /// </summary>
-    static readonly char[] ClauseBoundaryChars = ['.', ',', ';', ':', '!', '?'];
-
-    static string DigitsOnly(string text) => new(text.Where(char.IsAsciiDigit).ToArray());
-
-    // NANP-shaped digit runs only (optional area code, then a 3-4 local grouping) — deliberately NOT
-    // a bare "555-\d{4}" match: the sponsor's own phone (e.g. "812-555-0199") contains "555-0199" as a
-    // substring, and matching only that tail would rewrite it to "812-812-555-0199". The optional
-    // area-code alternative is tried FIRST (.NET's default greedy order), which is what makes a full
-    // "812-555-0199" match as ONE run instead of splitting off its own "555-0199" tail.
-    //
-    // \b sits AFTER the optional leading paren, not before it (the PhoneShapeCheck.FindViolation
-    // precedent, GenWave.Ads — its own remarks explain the same fix): a paren is itself a non-word
-    // character, so a \b placed before it never finds a word/non-word transition when the paren is
-    // actually present (space-then-paren is non-word-to-non-word) — a leading \b there would make the
-    // paren alternative unreachable, and every "(NNN) NNN-NNNN" run would match only its own trailing
-    // "NNN-NNNN" tail.
-    //
-    // gh-#856: a second alternative, "\(\d{3}\)[-. ]?\d{4}\b", covers "(555) 0142" — mirroring
-    // GenWave.Core.PhoneShape's own widening so hygiene catches what the validator's phone rule now refuses.
-    //
-    // gh-#950: the ten-digit shape also takes a comma between groups ("800, 555, 0199"), mirroring
-    // GenWave.Core.PhoneShape again.
-    //
-    // gh-#858: separators are "-", "." or any whitespace, exactly as PhoneShape takes them (a tab once slipped past hygiene and
-    // was then refused). Gh858_HygieneCoversEveryPhoneShape runs one shape list through both regexes.
-    [GeneratedRegex(@"(?:\(\d{3}\)\s?|\b\d{3}(?:,\s?|[-.\s]))\b\d{3}(?:,\s?|[-.\s])\d{4}\b|\b\d{3}[-.\s]\d{4}\b|\(\d{3}\)[-.\s]?\d{4}\b")]
-    private static partial Regex PhoneShapedRunPattern();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex CollapseWhitespacePattern();
-
-    /// <summary>A leading run of <see cref="ClauseBoundaryChars"/> and/or whitespace — literally those
-    /// six characters, kept in sync by hand since <c>GeneratedRegex</c> needs a compile-time constant
-    /// and cannot read the array. What <see cref="DropPhoneClause"/> strips from the very front of its
-    /// own joined remainder, so an orphaned separator (or a bare terminal "." with nothing left to
-    /// terminate) never survives as the whole "sentence".</summary>
-    [GeneratedRegex(@"^[.,;:!?\s]+")]
-    private static partial Regex LeadingClauseBoundaryPattern();
 
     /// <summary>A raw tag longer than this is a sentence with a colon in it, never a voice.</summary>
     const int MaxRawTagChars = 40;

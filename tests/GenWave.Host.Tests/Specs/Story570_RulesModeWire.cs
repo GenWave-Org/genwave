@@ -19,7 +19,7 @@ public static class FeatureRulesModeWire
     public sealed class ScenarioAFlaggedLineThenACleanOne : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new(
-            startingMode: "rules", hostSaidTheEarlierLine: true, replies: [ShadowWeekRig.RepeatedLine, Clean]);
+            hostSaidTheEarlierLine: true, replies: [ShadowWeekRig.RepeatedLine, Clean]);
         string aired = string.Empty;
 
         protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
@@ -90,7 +90,7 @@ public static class FeatureRulesModeWire
     public sealed class ScenarioAFlaggedChatThenACleanOne : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new(
-            startingMode: "rules", hostSaidTheEarlierLine: true,
+            hostSaidTheEarlierLine: true,
             replies: [ShadowWeekRig.ChatRepeatingAWholeLine, ShadowWeekRig.ChatReply]);
         string aired = string.Empty;
 
@@ -127,7 +127,7 @@ public static class FeatureRulesModeWire
     public sealed class ScenarioAWrongPhoneAdThenACleanOne : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new(
-            startingMode: "rules", hostSaidTheEarlierLine: false,
+            hostSaidTheEarlierLine: false,
             replies: [ShadowWeekRig.AdSayingAStrayNumber, ShadowWeekRig.AdSayingTheSponsorsNumber]);
         string aired = string.Empty;
 

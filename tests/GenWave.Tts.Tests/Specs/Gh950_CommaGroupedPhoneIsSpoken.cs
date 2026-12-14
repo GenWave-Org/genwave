@@ -1,6 +1,6 @@
 // gh-#950 — "1-800, 555, 0199", the same number read nice and slow, reached the voice as raw digits,
 // and the leading "1" of "1-800-555-0199" stayed a digit while the rest were spelled. Both now air as
-// digits read one by one, and ad-script hygiene rewrites the comma form like any other phone run.
+// digits read one by one.
 //
 // BDD specification — xUnit. Speech scenarios drive SpeechText.Normalize with an empty correction set.
 
@@ -26,14 +26,5 @@ public static class FeatureCommaGroupedPhoneIsSpoken
     {
         [Fact]
         public static void ItIsStillADigit() => Assert.Equal("track 1, 555 hits", Speak("Track 1 - 555 hits"));
-    }
-
-    public static class ScenarioHygieneRewritesTheCommaForm
-    {
-        [Fact]
-        public static void TheStrayNumberBecomesTheSponsorsOwn() =>
-            Assert.Equal(
-                "HOST: Call 812-555-0100 today.",
-                AdScriptWriter.ApplyPhoneHygiene("HOST: Call 800, 555, 0199 today.", "812-555-0100"));
     }
 }

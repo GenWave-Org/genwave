@@ -76,7 +76,6 @@ public sealed class AdSpotWorker(
     ISponsorStore sponsorStore,
     AdScriptWriter scriptWriter,
     AdRenderService renderService,
-    IPatterDurationEstimator durationEstimator,
     IAudiencePostureProvider audiencePosture,
     IAuthoredCatalogWriter catalogWriter,
     IAdminMediaLookup adminLookup,
@@ -450,12 +449,12 @@ public sealed class AdSpotWorker(
         // decides IsPackOwned, a DIFFERENT question from "is this a pack spot" (read separately below
         // for the source-stamping line): an owner brief can still point at a pack-owned sponsor and
         // must get the pack posture regardless.
-        var (writeRequest, validate) = AdScriptRequests.Build(
+        var writeRequest = AdScriptRequests.Build(
             sponsor, brief.Premise, brief.Tone, GeneratedSpotSeconds, audiencePosture.Current,
-            llmOptions.CurrentValue.MaxCopyChars, adsOptions.CurrentValue.DurationToleranceRatio, durationEstimator,
+            llmOptions.CurrentValue.MaxCopyChars, adsOptions.CurrentValue.DurationToleranceRatio,
             structure: brief.Structure);
 
-        var result = await scriptWriter.WriteAsync(writeRequest, validate, ct);
+        var result = await scriptWriter.WriteAsync(writeRequest, ct);
 
         // SPEC F159.1: a pack-installed brief's own spot is source=pack (T402's own reading of
         // "decide + document" — the ONLY signal this worker has for which of the two applies is

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// The rules-mode path of <see cref="AdScriptWriter"/> (SPEC F220.10-F220.16, PLAN T802). The writer keeps what it owns: the
 /// HTTP call, the length and empty checks, the line-aware hygiene (no phone rewrite), and every ring entry. <see cref="IAdRulesFlow"/>
-/// owns the order of the rest. Legacy and the shadow hook live in the other file and are not reached from here.
+/// owns the order of the rest. The writer's other file holds the prompt and the ring entries, shared with this one.
 /// </summary>
 public sealed partial class AdScriptWriter
 {
@@ -18,7 +18,7 @@ public sealed partial class AdScriptWriter
         var askedPrompt = userPrompt;
         var startedAt = timeProvider.GetUtcNow();
 
-        // Each attempt keeps its own Llm:TimeoutSeconds budget, as the legacy re-ask does (gh-#696).
+        // Each attempt keeps its own Llm:TimeoutSeconds budget, as every re-ask does (gh-#696).
         async Task<AdRulesReply> AskAsync(int attempt, string prompt)
         {
             askedPrompt = prompt;
@@ -29,7 +29,7 @@ public sealed partial class AdScriptWriter
                 http, requestUri, cfg, request, systemPrompt, prompt, maxTokens, mode, startedAt, ct, linked.Token);
         }
 
-        // The caught first call gets its own honest ring entry BEFORE the re-ask fires (legacy's own order).
+        // The caught first call gets its own honest ring entry BEFORE the re-ask fires.
         void RecordCaught(string caughtRaw) =>
             recorder.Record(
                 request.SponsorName, systemPrompt, askedPrompt, caughtRaw, startedAt, ElapsedMs(startedAt),

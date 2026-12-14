@@ -23,7 +23,7 @@ public static class Gh726FeatureAdJobIntegrity
         var recorder = new LlmCallRecorder(new LlmCallRing(llmOptions), new LlmCallCauseCounters(TimeProvider.System));
         var scriptWriter = new AdScriptWriter(
             new SingleHandlerHttpClientFactory(AdSpotWorkerHarness.ServeSameReplyEveryTime(AdSpotWorkerHarness.WellFormedReply)),
-            llmOptions, recorder, new FakeDegradationModeReader(), new NoOpLogger<AdScriptWriter>(), TimeProvider.System);
+            llmOptions, recorder, new FakeDegradationModeReader(), new NoOpLogger<AdScriptWriter>(), TimeProvider.System, RealAdRulesFlow.Build());
         var adsOptions = new FakeOptionsMonitor<AdsOptions>(new AdsOptions());
         var stationIdentity = new FakeStationIdentityProvider(new StationIdentity("station-1", "Test Station", "station_voice"));
         var libraries = new FakeAdsLibraryStore();
@@ -34,8 +34,7 @@ public static class Gh726FeatureAdJobIntegrity
 
         // The gate stays closed so an accepted job parks instead of running — these facts read the claim.
         return new AdSpotJobService(
-            store, new FakeSponsorStore(_ => "Cravin's Diner"), scriptWriter, renderService, stamper, new FakePatterDurationEstimator(),
-            new FakeAudiencePostureProvider(), new FakeOnAirRenderSignal { InFlight = true }, adsOptions, llmOptions,
+            store, new FakeSponsorStore(_ => "Cravin's Diner"), scriptWriter, renderService, stamper, new FakeAudiencePostureProvider(), new FakeOnAirRenderSignal { InFlight = true }, adsOptions, llmOptions,
             new ConfigurationBuilder().Build(), AdTestVoices.Kokoro, TimeProvider.System, new NoOpLogger<AdSpotJobService>());
     }
 

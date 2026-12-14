@@ -1,8 +1,8 @@
 // STORY-466 — The example phone never airs (validator half: AC6 · SPEC F199.3 · PLAN T550)
 //
 // AC1–AC5 live in tests/GenWave.Tts.Tests/Specs/Story466_TheExamplePhoneNeverAirs.cs (AC3–AC5 drive
-// AdScriptWriter.ApplyPhoneHygiene directly). AC6 needs the REAL GenWave.Ads.AdScriptValidator — a
-// hygiene bug (or a script that skipped hygiene entirely, e.g. an owner-typed save) must still be
+// the writer's line-aware hygiene). AC6 needs the REAL GenWave.Ads.AdScriptValidator — a
+// script that skipped hygiene entirely (e.g. an owner-typed save) must still be
 // caught here, never silently aired — and GenWave.Tts.Tests does not (and must not) reference
 // GenWave.Ads, so this one fact lives on this side of the L10 boundary instead.
 

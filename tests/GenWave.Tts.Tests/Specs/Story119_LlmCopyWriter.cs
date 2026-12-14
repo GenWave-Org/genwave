@@ -52,7 +52,7 @@ public static class FeatureLlmCopyWriter
             new LlmCallRecorder(
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader());
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
         return (writer, holder, logger);
     }
 
@@ -154,7 +154,7 @@ public static class FeatureLlmCopyWriter
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader());
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
 
             var track = new MediaItem(
                 "m1", "/media/x.mp3", "Astral Plane", default, Artist: "Valerie June",
@@ -405,7 +405,7 @@ public static class FeatureLlmCopyWriter
                 new CapturingLogger<LlmCopyWriter>(),
                 TimeProvider.System,
                 new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader());
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
             return (writer, ring);
         }
 

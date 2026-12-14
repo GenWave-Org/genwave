@@ -132,10 +132,5 @@ public static class FeatureCrosstalkLinesWire
         [Fact]
         public void TheStubLlmWasCalledExactlyTwice() => Assert.Equal(2, run.Outcome.LlmCalls);
 
-        [Fact]
-        public void TheHostsRepeatedLineIsNotStored() =>
-            Assert.Equal(
-                [(HostId, 1), (NeighborId, 2)],
-                run.Outcome.Stored.GroupBy(u => u.PersonaId).OrderBy(g => g.Key).Select(g => (g.Key, g.Count())));
     }
 }

@@ -1,6 +1,7 @@
 namespace GenWave.Tts.Tests.Fakes;
 
 using System.Text.Json;
+using GenWave.Ads;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.TalkRules;
@@ -36,51 +37,35 @@ static class GoldenPromptFixtures
         "Say \"you're welcome\" after any long ramble",
     ];
 
+    /// <summary>
+    /// One DJ line per fixture, captured from the writer itself over all eight real rules: the prompts the model is really sent.
+    /// </summary>
     public static async Task<IReadOnlyList<GoldenPrompt>> DjLinesAsync()
     {
         var prompts = new List<GoldenPrompt>();
         foreach (var fixture in DjLineFixtures())
-            prompts.Add(await CaptureDjLineAsync(fixture, rulesMode: false));
+            prompts.Add(await CaptureDjLineAsync(fixture));
         return prompts;
     }
 
     /// <summary>
-    /// The same DJ-line fixtures, captured from the writer itself with <c>TalkRules:Mode</c> = <c>rules</c> and all eight real rules
-    /// (T800): the prompts the model is really sent, to hold against <see cref="DjLinesInRulesFormAsync"/>.
-    /// </summary>
-    public static async Task<IReadOnlyList<GoldenPrompt>> DjLinesFromTheRulesWriterAsync()
-    {
-        var prompts = new List<GoldenPrompt>();
-        foreach (var fixture in DjLineFixtures())
-            prompts.Add(await CaptureDjLineAsync(fixture, rulesMode: true));
-        return prompts;
-    }
-
-    /// <summary>
-    /// The same DJ-line fixtures, composed in their rules-mode form (F220.10): all eight real shapers (<c>callbacks</c>,
+    /// The same DJ-line fixtures, composed straight from the shapers (F220.10): all eight real shapers (<c>callbacks</c>,
     /// <c>catchphrase-limits</c>, <c>day-and-time</c>, <c>never-mention</c>, <c>repeat-phrases</c>, <c>self-name</c>,
     /// <c>show-flavour</c> and <c>vary-taste</c>), run by the real rule book over a snapshot built from the fixture's own stores,
-    /// offer the text that the legacy prompt carries inline. The rolls are fixed the same way for both forms: the name roll
-    /// always lands (as the writer's zero random does) and the show source is loaded with the fixture's flavor.
+    /// offer the text the prompt carries under "For this break". The name roll always lands (as the writer's zero random does)
+    /// and the show source is loaded with the fixture's flavor.
     /// </summary>
     public static async Task<IReadOnlyList<GoldenPrompt>> DjLinesInRulesFormAsync() =>
-        (await ComposeBothFormsAsync()).Select(c => new GoldenPrompt(c.Name, c.Rules.System, c.Rules.User)).ToList();
+        (await ComposeAsync()).Select(c => new GoldenPrompt(c.Name, c.Rules.System, c.Rules.User)).ToList();
 
-    /// <summary>
-    /// The user prompt of each DJ-line fixture composed twice from the SAME inputs through <c>BreakPromptComposer</c>: once
-    /// as legacy (the callback ask rides in it) and once in rules form (the ask rides under "For this break").
-    /// </summary>
-    public static async Task<IReadOnlyList<(string Name, string LegacyUser, string RulesUser)>> DjLineUserPromptsInBothFormsAsync() =>
-        (await ComposeBothFormsAsync()).Select(c => (c.Name, c.Legacy.User, c.Rules.User)).ToList();
-
-    sealed record BothForms(string Name, BreakPrompt Legacy, BreakPrompt Rules);
+    sealed record Composed(string Name, BreakPrompt Rules);
 
     sealed class AlwaysRolls : ISelfNameRoll
     {
         public bool Rolls() => true;
     }
 
-    static async Task<IReadOnlyList<BothForms>> ComposeBothFormsAsync()
+    static async Task<IReadOnlyList<Composed>> ComposeAsync()
     {
         var cards = new FakePersonaCardByIdSource();
         cards.Add(HostId, Card("DJ Nova"));
@@ -92,7 +77,7 @@ static class GoldenPromptFixtures
         var roster = new FakePersonaRoster("DJ Nova", "Rusty Strings");
         var recent = TalkRecentLines.Of(SeededStore().Seeded);
 
-        var composed = new List<BothForms>();
+        var composed = new List<Composed>();
         foreach (var fixture in DjLineFixtures())
         {
             var flavors = new FakeShowFlavorLineSource();
@@ -134,24 +119,19 @@ static class GoldenPromptFixtures
                 AnnouncementMessage = fixture.Announcement,
             };
 
-            composed.Add(new BothForms(
-                fixture.Name,
-                BreakPromptComposer.Compose(Inputs() with { Callback = ask }),
-                BreakPromptComposer.Compose(Inputs() with { Callback = ask, Shaping = shaping })));
+            composed.Add(new Composed(fixture.Name, BreakPromptComposer.Compose(Inputs() with { Callback = ask, Shaping = shaping })));
         }
 
         return composed;
     }
 
-    public static Task<GoldenPrompt> ChatAsync() => CaptureChatAsync(rulesMode: false);
-
     /// <summary>
-    /// The chat fixture captured from the writer itself with <c>TalkRules:Mode</c> = <c>rules</c> (T801): the prompts the model is
-    /// really sent. <c>day-and-time</c> is the one real rule that shapes a chat, so the clock guard is the moved text.
+    /// The chat fixture captured from the writer itself: the prompts the model is really sent. <c>day-and-time</c> is the one real
+    /// rule that shapes a chat, so the clock guard sits under "For this break".
     /// </summary>
-    public static Task<GoldenPrompt> ChatFromTheRulesWriterAsync() => CaptureChatAsync(rulesMode: true);
+    public static Task<GoldenPrompt> ChatAsync() => CaptureChatAsync();
 
-    static async Task<GoldenPrompt> CaptureChatAsync(bool rulesMode)
+    static async Task<GoldenPrompt> CaptureChatAsync()
     {
         var users = new List<string>();
         var systems = new List<string>();
@@ -162,9 +142,9 @@ static class GoldenPromptFixtures
             new TestOptionsMonitor<CrosstalkOptions>(new CrosstalkOptions()),
             QuirkSpecHarness.NewRecorder(), new FakeDegradationModeReader(),
             NullLogger<CrosstalkScriptWriter>.Instance, TimeProvider.System,
-            quirkSelector: new FixedQuirks(), repetitionCheck: new RepetitionCheck(), utteranceStore: store,
-            soundTagOffers: new FixedSoundTags(),
-            rulesFlow: rulesMode ? ChatRulesFlowOverTheRealShapers() : null);
+            ChatRulesFlowOverTheRealShapers(),
+            quirkSelector: new FixedQuirks(), utteranceStore: store,
+            soundTagOffers: new FixedSoundTags());
 
         await writer.WriteExchangeAsync(
             new CrosstalkExchangeRequest(
@@ -176,8 +156,7 @@ static class GoldenPromptFixtures
     }
 
     static ChatRulesFlow ChatRulesFlowOverTheRealShapers() =>
-        new(new TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = "rules" }),
-            new ChatSnapshotSource(new Everyone()),
+        new(new ChatSnapshotSource(new Everyone()),
             new TalkRuleBook([new DayAndTimeRule()], new InMemoryTalkRuleSwitches(), NullLogger<TalkRuleBook>.Instance),
             new RecordingTalkCheckLog(), new RecordingStationEventSink(), NullLogger<ChatRulesFlow>.Instance);
 
@@ -194,14 +173,20 @@ static class GoldenPromptFixtures
             QuirkSpecHarness.ScriptedHttp(users, [Reply], systems),
             new TestOptionsMonitor<LlmOptions>(Llm),
             QuirkSpecHarness.NewRecorder(), new FakeDegradationModeReader(),
-            NullLogger<AdScriptWriter>.Instance, TimeProvider.System);
+            NullLogger<AdScriptWriter>.Instance, TimeProvider.System,
+            new AdRulesFlow(
+                new AdSnapshotSource(new AdRulesSpecHarness.HeuristicEstimator()),
+                new TalkRuleBook([], new InMemoryTalkRuleSwitches(), NullLogger<TalkRuleBook>.Instance),
+                new RecordingTalkCheckLog(), new RecordingStationEventSink(),
+                new FakeStationIdentityProvider(new StationIdentity("station-1", "GenWave", "voice-station")),
+                new FakeStationClockProvider(Now), NullLogger<AdRulesFlow>.Instance));
 
         await writer.WriteAsync(
             new AdScriptWriteRequest(
                 "Cravin's Diner", "A retro diner with a twist", "warm and playful", 30, AudiencePosture.Everyone, 200, 0.4,
                 Tagline: "Pie at midnight", About: "Family run since 1974, open all night.",
                 Phone: "555-0142", Address: "12 Main Street", Website: "cravins.example", HouseTone: "dry and friendly"),
-            static _ => new AdScriptValidationOutcome.Accepted(), CancellationToken.None);
+            CancellationToken.None);
 
         return new GoldenPrompt("ad", systems[0], users[0]);
     }
@@ -262,7 +247,7 @@ static class GoldenPromptFixtures
             ShowName = "Night Shift",
         };
 
-    static async Task<GoldenPrompt> CaptureDjLineAsync(DjLineFixture fixture, bool rulesMode)
+    static async Task<GoldenPrompt> CaptureDjLineAsync(DjLineFixture fixture)
     {
         var users = new List<string>();
         var systems = new List<string>();
@@ -280,16 +265,11 @@ static class GoldenPromptFixtures
             new LlmCopyStatusHolder(), new FakeActivePersonaAccessor { Card = Card("DJ Nova") },
             NullLogger<LlmCopyWriter>.Instance, new FakeTimeProvider(Now),
             QuirkSpecHarness.NewRecorder(), new FakeDegradationModeReader(),
+            RulesFlowFor(flavors),
             stationClock: new FakeStationClockProvider(Now),
-            patterFactSource: facts, showFlavorLineSource: flavors,
-            utteranceStore: SeededStore(), quirkSelector: new FixedQuirks(),
-            repetitionCheck: new RepetitionCheck(), taglineLedger: new TaglineLedger(),
-            contextWindow: new FixedContextWindow(MemoryBudget.Standard), memoryRecall: new FixedMemoryRecall(),
-            callbacks: new BreakCallbacks(
-                new CallbackPlanner(new RecordingCallbackStore("has a dog named Daisy"), new ZeroRandom()),
-                new FixedRate(6), new FakePersonaRoster("DJ Nova", "Rusty Strings"), NullLogger<BreakCallbacks>.Instance),
-            soundTagOffers: new FixedSoundTags(), selfNameRoll: new ZeroRandom(),
-            rulesFlow: rulesMode ? RulesFlowFor(flavors) : null);
+            patterFactSource: facts,
+            utteranceStore: SeededStore(), taglineLedger: new TaglineLedger(),
+            soundTagOffers: new FixedSoundTags());
 
         var captureFrom = 0;
         if (fixture.CapturesSecondBreak)
@@ -306,7 +286,7 @@ static class GoldenPromptFixtures
         return new GoldenPrompt(fixture.Name, systems[captureFrom], users[captureFrom]);
     }
 
-    /// <summary>The rules-mode flow over all eight real rules, built over the same fakes the legacy capture uses.</summary>
+    /// <summary>The rules-mode flow over all eight real rules, built over the fixture's own fakes.</summary>
     static DjLineRulesFlow RulesFlowFor(FakeShowFlavorLineSource flavors)
     {
         var cards = new FakePersonaCardByIdSource();
@@ -328,7 +308,6 @@ static class GoldenPromptFixtures
             new VaryTasteRule(),
         ];
         return new DjLineRulesFlow(
-            new TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = TalkRulesModes.Rules }),
             new DjLineSnapshotSource(new EveryonePosture(), new TaglineLedger()),
             new TalkRuleBook(rules, new InMemoryTalkRuleSwitches(), NullLogger<TalkRuleBook>.Instance),
             new RecordingTalkCheckLog(), new RecordingStationEventSink(), NullLogger<DjLineRulesFlow>.Instance);

@@ -1,6 +1,6 @@
-// STORY-567 — The shadow week (SPEC F220 · PLAN F220)
+// STORY-567 — Golden prompts (SPEC F220 · PLAN F220)
 //
-// AC6 · F220.21 · T787. The prompts today's builders send, captured before any shaper moves, as files under
+// AC6 · F220.21 · T787. The prompts the writers send, captured as files under
 // tests/GenWave.Tts.Tests/Golden/ (one per prompt: <name>.system.txt / <name>.user.txt). Entry points: the real
 // LlmCopyWriter, CrosstalkScriptWriter and AdScriptWriter, with fakes only at the HTTP, store, clock and random edges.
 //
@@ -14,8 +14,8 @@ using GenWave.Tts.Tests.Fakes;
 
 public static class FeatureGoldenPrompts
 {
-    // AC6 — the prompt fixture set captured before any shaper moved
-    public sealed class ScenarioTodaysPromptsAgainstTheCapturedOnes : IAsyncLifetime
+    // AC6 — the prompt fixture set
+    public sealed class ScenarioThePromptsAgainstTheCapturedOnes : IAsyncLifetime
     {
         IReadOnlyList<GoldenPrompt> djLines = [];
         GoldenPrompt chat = new("", "", "");

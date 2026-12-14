@@ -70,39 +70,10 @@ public static class FeatureAnnouncementFlavorEndToEnd
             // (never folded into ordinary "copy" noise) — the F139 bench/cause surface seeing this
             // lane, this task's own binding carry-forward.
             Assert.Contains(
-                response!.Calls, row => row is { Kind: "announcement", Cause: "truthgatereject" });
+                response!.Calls, row => row is { Kind: "announcement", Cause: "ruleflagged" });
             Assert.Contains(
                 response.Calls, row => row is { Kind: "announcement", Cause: "success" });
         }
     }
 
-    public static class ScenarioBothRepliesDropTheCore
-    {
-        [Fact]
-        public static async Task The_ladder_exhausts_and_the_verbatim_floor_signal_airs()
-        {
-            // Given a real production host, and EVERY reply (first call and its re-ask alike)
-            // drops the message core...
-            await using var stub = await LlmCompletionsStub.StartAsync();
-            stub.ReplyContent = PoisonedCopy;
-            await using var factory = new LlmCompletionsWebFactory(stub.BaseUri.ToString());
-            var client = factory.CreateClient();
-            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
-
-            var writer = factory.Services.GetRequiredService<IAnnouncementCopyWriter>();
-
-            // When the render exhausts its one re-ask...
-            var result = await writer.WriteAnnouncementAsync(AnnouncementWireSupport.AnnouncementRequest(factory.Services), Message, CancellationToken.None);
-
-            // Then this seam hands back null — THE FALLBACK LAW's own signal — never the
-            // still-violating LLM text; exactly one re-ask, never a retry storm.
-            Assert.Null(result);
-            Assert.Equal(2, stub.Requests.Count);
-
-            // And the real admin endpoint shows BOTH rejections on the announcement lane.
-            var response = await client.GetFromJsonAsync<LlmCallsSurfaceResponse>("/api/llm-calls");
-            Assert.NotNull(response);
-            Assert.Equal(2, response!.Calls.Count(row => row is { Kind: "announcement", Cause: "truthgatereject" }));
-        }
-    }
 }

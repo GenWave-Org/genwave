@@ -97,7 +97,6 @@ file sealed class TruthLaneStatusWebFactory(string llmEndpoint) : WebApplication
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", LlmCompletionsWebFactory.Password);
-        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
         builder.UseSetting("Llm:Endpoint", llmEndpoint);
         builder.UseSetting("Llm:Model", LlmCompletionsWebFactory.Model);
         builder.ConfigureTestServices(services =>
@@ -172,70 +171,17 @@ public static class FeatureTruthLaneEndToEnd
             // Then the first (rejected) call and the second (accepted re-ask) each carry their own
             // honest cause — never folded into one entry.
             Assert.Equal(2, ordered.Length);
-            Assert.Equal("truthgatereject", ordered[0].Cause);
+            Assert.Equal("ruleflagged", ordered[0].Cause);
             Assert.Equal("success", ordered[1].Cause);
             Assert.All(ordered, row => Assert.Equal(LlmCompletionsWebFactory.Model, row.Model));
 
             // ...and the 24h causeSummary counts both, per (cause, model, kind).
             Assert.Contains(
                 response.CauseSummary,
-                row => row is { Cause: "truthgatereject", Model: LlmCompletionsWebFactory.Model, Kind: "copy", Count: 1 });
+                row => row is { Cause: "ruleflagged", Model: LlmCompletionsWebFactory.Model, Kind: "copy", Count: 1 });
             Assert.Contains(
                 response.CauseSummary,
                 row => row is { Cause: "success", Model: LlmCompletionsWebFactory.Model, Kind: "copy", Count: 1 });
-        }
-    }
-
-    public static class ScenarioLeadInWrongWeekdayDegradesAndTheOperatorCanSeeWhy
-    {
-        [Fact]
-        public static async Task Both_replies_claiming_the_wrong_weekday_degrade_to_the_template_and_the_wire_names_the_cause()
-        {
-            // Given a real production host, and a wrong-weekday claim computed against the SAME real
-            // IStationClockProvider seam the writer itself reads (never a fixed fixture date) — so
-            // this fact is correct regardless which day it actually runs on...
-            await using var stub = await LlmCompletionsStub.StartAsync();
-            await using var factory = new TruthLaneStatusWebFactory(stub.BaseUri.ToString());
-            var client = factory.CreateClient();
-            await AdminLogin.LoginAsync(client, LlmCompletionsWebFactory.Password);
-
-            var stationClock = factory.Services.GetRequiredService<IStationClockProvider>();
-            var actualWeekday = stationClock.LocalNow.DayOfWeek;
-            var wrongWeekday = actualWeekday == DayOfWeek.Saturday ? DayOfWeek.Sunday : DayOfWeek.Saturday;
-            // ReplyContent (not QueueReplies): BOTH the first call and the re-ask must claim the
-            // SAME wrong weekday, so the ladder's re-ask still violates and the render exhausts it.
-            stub.ReplyContent = $"This {wrongWeekday} has been one for the books so let's keep it going.";
-
-            var writer = factory.Services.GetRequiredService<ISegmentCopyWriter>();
-            var request = new SegmentRequest(
-                SegmentKind.LeadIn, "af_heart", "GenWave",
-                new MediaItem("m1", "/media/x.mp3", "Astral Plane", default, "Valerie June"),
-                DateTimeOffset.UtcNow, "test-station");
-
-            // When it renders through the real writer chain and the re-ask still violates...
-            var result = await writer.WriteAsync(request, CancellationToken.None);
-
-            // Then it degrades to the deterministic LeadIn template floor — never the still-violating
-            // LLM text, and never silence (LeadIn carries no F107.6-style skip guard).
-            Assert.Equal("Coming up: Astral Plane by Valerie June.", result.Text);
-            Assert.False(result.FreshPerAiring);
-            Assert.Equal(2, stub.Requests.Count);
-            Assert.All(
-                stub.Requests,
-                req => Assert.Contains("Never name another day or time of day.", req.SystemPrompt));
-
-            // And the real admin endpoint shows both rejections in its ring.
-            var callsResponse = await client.GetFromJsonAsync<LlmCallsSurfaceResponse>("/api/llm-calls");
-            Assert.NotNull(callsResponse);
-            Assert.Equal(2, callsResponse!.Calls.Count(row => row.Cause == "truthgatereject"));
-
-            // And, after this render, GET /api/status names the SAME dominant cause + model an
-            // operator staring at a red LLM tile needs (SPEC F139.2) — no SSH, no Loki.
-            var status = await client.GetFromJsonAsync<StatusSurfaceResponse>("/api/status");
-            Assert.NotNull(status);
-            Assert.Equal("truthgatereject", status!.Llm.DominantCause);
-            Assert.True(status.Llm.DominantCauseCount >= 2);
-            Assert.Equal(LlmCompletionsWebFactory.Model, status.Llm.DominantCauseModel);
         }
     }
 
@@ -271,12 +217,10 @@ public static class FeatureTruthLaneEndToEnd
             // When it renders through the real writer...
             var result = await scriptWriter.WriteExchangeAsync(request, CancellationToken.None);
 
-            // Then the exchange is discarded on the real F138.6 truth check — never a re-ask (F127.4
-            // has none for crosstalk: a truth discard is silent, the stock worker just tries again).
+            // Then the exchange is discarded on the real F138.6 truth check — after the rules flow's one re-ask (a flagged chat earns one, a second flag drops it).
             var discarded = Assert.IsType<CrosstalkWriteResult.Discarded>(result);
-            Assert.Equal(LlmCallCause.TruthGateReject, discarded.Cause);
-            Assert.Single(stub.Requests);
-            Assert.Contains("Never name another day or time of day.", stub.Requests[0].SystemPrompt);
+            Assert.Equal(LlmCallCause.RuleFlagged, discarded.Cause);
+            Assert.Equal(2, stub.Requests.Count); // the rules flow re-asks a flagged chat once
 
             // And the real admin endpoint's causeSummary carries kind=crosstalk for this discard —
             // the T334 review's own open line item: the crosstalk lane's 24h aggregate is on the wire
@@ -285,7 +229,7 @@ public static class FeatureTruthLaneEndToEnd
             Assert.NotNull(response);
             Assert.Contains(
                 response!.CauseSummary,
-                row => row is { Cause: "truthgatereject", Kind: "crosstalk", Count: 1 });
+                row => row is { Cause: "ruleflagged", Kind: "crosstalk", Count: 2 });
         }
     }
 }

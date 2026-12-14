@@ -59,7 +59,7 @@ public static class FeatureLlmSingleFlight
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader());
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
 
             // When their backend calls are traced (the handler counts overlapping SendAsync calls
             // — each call holds its slot for a short delay so an un-gated pair would overlap it)
@@ -97,7 +97,7 @@ public static class FeatureLlmSingleFlight
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader());
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
             var request = LeadInRequest();
 
             // When the warning is logged

@@ -65,7 +65,7 @@ public static class FeatureBoothWritesForTwo
             new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
             logger,
-            TimeProvider.System);
+            TimeProvider.System, QuirkSpecHarness.ChatFlow());
         return (writer, ring, logger, crosstalkMonitor);
     }
 
@@ -385,38 +385,6 @@ public static class FeatureBoothWritesForTwo
             Assert.IsType<CrosstalkWriteResult.Accepted>(result);
         }
 
-        [Fact]
-        public async Task The_duration_target_is_live_editable_with_the_shipped_default()
-        {
-            // Given the shipped default (SPEC F127.4 as amended, PLAN T333) — 200 chars / 15
-            // chars-per-sec ~= 13.3s, which fits comfortably under it.
-            var shippedDefault = new CrosstalkOptions().DurationTargetSeconds;
-            Assert.Equal(50, shippedDefault);
-
-            mock.ReplyContent = string.Join('\n', new[]
-            {
-                $"{CrosstalkScriptParser.HostTag}: {new string('a', 70)}",
-                $"{CrosstalkScriptParser.NeighborTag}: {new string('b', 70)}",
-                $"{CrosstalkScriptParser.HostTag}: {new string('c', 60)}",
-            });
-            // Threads the SAME shippedDefault value read above (T333 review advisory A5) — never
-            // this file's own BuildWriter convenience default (still 25 elsewhere in this file), so
-            // the fact's own "shipped default" assertion and the writer it builds provably agree on
-            // what "the default" means.
-            var (writer, _, _, crosstalkMonitor) = BuildWriterWithRingAndLogger(
-                mock.BaseUri.ToString(), durationTargetSeconds: shippedDefault);
-
-            var underDefault = await writer.WriteExchangeAsync(Request(), CancellationToken.None);
-            Assert.IsType<CrosstalkWriteResult.Accepted>(underDefault);
-
-            // When the live setting drops below that same script's estimate, with NO writer
-            // rebuild...
-            crosstalkMonitor.CurrentValue = new CrosstalkOptions { DurationTargetSeconds = 10 };
-            var overLoweredTarget = await writer.WriteExchangeAsync(Request(), CancellationToken.None);
-
-            // Then the very next attempt reflects the live edit.
-            Assert.IsType<CrosstalkWriteResult.Discarded>(overLoweredTarget);
-        }
     }
 
     public static class ScenarioGenerationIsVisible
@@ -529,25 +497,6 @@ public static class FeatureBoothWritesForTwo
             Assert.Equal(
                 $"a {CrosstalkScriptParser.HostTag} line ({firstLine.Length} chars) exceeded the 15-char per-line budget — no line is ever trimmed (SPEC F127.4)",
                 discarded.Reason);
-        }
-
-        [Fact]
-        public async Task An_over_duration_script_rejects_whole()
-        {
-            mock.ReplyContent = string.Join('\n', new[]
-            {
-                $"{CrosstalkScriptParser.HostTag}: {new string('a', 70)}",
-                $"{CrosstalkScriptParser.NeighborTag}: {new string('b', 70)}",
-                $"{CrosstalkScriptParser.HostTag}: {new string('c', 60)}",
-            });
-            var writer = BuildWriter(mock.BaseUri.ToString(), durationTargetSeconds: 1);
-
-            var result = await writer.WriteExchangeAsync(Request(), CancellationToken.None);
-
-            var discarded = Assert.IsType<CrosstalkWriteResult.Discarded>(result);
-            Assert.Contains("exceeds", discarded.Reason, StringComparison.Ordinal);
-            // SPEC F139.1 (PLAN T334 doc pickup): an over-target duration estimate is OverLength too.
-            Assert.Equal(LlmCallCause.OverLength, discarded.Cause);
         }
 
         // T282 review finding (F2a): mutation-proven — deleting the both-speakers-present guards

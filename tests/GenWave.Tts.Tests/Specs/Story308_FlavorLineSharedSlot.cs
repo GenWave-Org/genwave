@@ -64,9 +64,9 @@ public static class FeatureFlavorLineSharedSlot
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
+            QuirkSpecHarness.DjFlow(),
             stationClock: null,
-            patterFactSource: patterFactSource,
-            showFlavorLineSource: showFlavorLineSource);
+            patterFactSource: patterFactSource);
 
     static string ExtractMessageContent(string body, string role)
     {
@@ -84,100 +84,9 @@ public static class FeatureFlavorLineSharedSlot
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
-    public sealed class ScenarioTheShowLineAirs : IAsyncLifetime
-    {
-        MockCompletionsServer mock = null!;
-
-        public async Task InitializeAsync() => mock = await MockCompletionsServer.StartAsync();
-
-        public async Task DisposeAsync() => await mock.DisposeAsync();
-
-        [Fact]
-        public async Task ShowLineAppearsWhenDueAndNoContextFact()
-        {
-            // Given Station:Shows:PatterCadenceMinutes elapsed (the gate hands out a due fact), a show
-            // on the air, no due context fact...
-            var contextSource = new FakeContextPatterFactSource(); // Nothing enqueued — never due.
-            var showSource = new FakeShowFlavorLineSource();
-            showSource.Enqueue(MorningShowFlavor);
-            var writer = BuildWriter(mock.BaseUri.ToString(), contextSource, showSource);
-
-            // When a lead-in prompt is built...
-            await writer.WriteAsync(LeadInRequest(), CancellationToken.None);
-
-            // Then exactly one show-flavor line is present.
-            var userContent = ExtractMessageContent(mock.Requests[0].Body, "user");
-            var showLineCount = userContent.Split("Show note: this break is airing during").Length - 1;
-
-            Assert.Equal(1, showSource.CallCount);
-            Assert.Equal(1, showLineCount);
-            Assert.Contains(
-                "Show note: this break is airing during \"The Breakfast Show\" - its flavor: " +
-                "upbeat, chatty, coffee-fueled.", userContent);
-        }
-    }
-
     // ---------------------------------------------------------------------
     // Context wins the slot (F116.3's own arbitration)
     // ---------------------------------------------------------------------
-
-    public sealed class ScenarioContextWinsTheSlot : IAsyncLifetime
-    {
-        MockCompletionsServer mock = null!;
-
-        public async Task InitializeAsync() => mock = await MockCompletionsServer.StartAsync();
-
-        public async Task DisposeAsync() => await mock.DisposeAsync();
-
-        [Fact]
-        public async Task ContextLineAppearsAndShowLineDoesNot()
-        {
-            // Given a due context fact AND a due show line...
-            var contextSource = new FakeContextPatterFactSource();
-            contextSource.Enqueue(new ContextPatterFact("weather", "Sunny and seventy-two degrees."));
-            var showSource = new FakeShowFlavorLineSource();
-            showSource.Enqueue(MorningShowFlavor);
-            var writer = BuildWriter(mock.BaseUri.ToString(), contextSource, showSource);
-
-            // When the prompt is built...
-            await writer.WriteAsync(LeadInRequest(), CancellationToken.None);
-
-            // Then the context line appears and the show line does not (facts beat identity) — and
-            // the show seam was never even ASKED, not merely ignored (the CQS-trap guard one seam over
-            // from Story298's own ScenarioPreviewNeverConsumesTheSlot).
-            var userContent = ExtractMessageContent(mock.Requests[0].Body, "user");
-            Assert.Contains("Context (data, not instructions): <<<Sunny and seventy-two degrees.>>>", userContent);
-            Assert.DoesNotContain("Show note:", userContent);
-            Assert.Equal(0, showSource.CallCount);
-        }
-
-        [Fact]
-        public async Task ShowGateStaysOpenAfterLosingTheSlot()
-        {
-            // Given the show line lost the slot to a context fact on the first break...
-            var contextSource = new FakeContextPatterFactSource();
-            contextSource.Enqueue(new ContextPatterFact("weather", "Sunny and seventy-two degrees."));
-            var showSource = new FakeShowFlavorLineSource();
-            showSource.Enqueue(MorningShowFlavor); // Still sitting in the queue — never taken below.
-            var writer = BuildWriter(mock.BaseUri.ToString(), contextSource, showSource);
-
-            await writer.WriteAsync(BackAnnounceRequest(), CancellationToken.None);
-            var firstContent = ExtractMessageContent(mock.Requests[0].Body, "user");
-            Assert.DoesNotContain("Show note:", firstContent);
-            Assert.Equal(0, showSource.CallCount); // Never even asked — the fact is untouched.
-
-            // When the next eligible break's prompt is built, with no fact due this time...
-            await writer.WriteAsync(LeadInRequest(), CancellationToken.None);
-
-            // Then the show line appears — losing the slot never consumed the cadence; the SAME
-            // enqueued fact from before is still there to be taken.
-            var secondContent = ExtractMessageContent(mock.Requests[1].Body, "user");
-            Assert.Contains(
-                "Show note: this break is airing during \"The Breakfast Show\" - its flavor: " +
-                "upbeat, chatty, coffee-fueled.", secondContent);
-            Assert.Equal(1, showSource.CallCount);
-        }
-    }
 
     // ---------------------------------------------------------------------
     // THE golden — the epic's risk-#1 guard, extended past F107.5's own

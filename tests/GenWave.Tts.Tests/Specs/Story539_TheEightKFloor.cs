@@ -110,8 +110,7 @@ public static class FeatureTheEightKFloor
         {
             var prompts = new List<string>();
             var writer = QuirkSpecHarness.WriterFor(
-                QuirkSpecHarness.Card([], null), new NoQuirks(), httpOverride: QuirkSpecHarness.CapturingHttp(prompts, Copy),
-                contextWindow: new FixedWindow(MemoryBudget.Standard), memoryRecall: new FixedRecall());
+                QuirkSpecHarness.Card([], null), new NoQuirks(), httpOverride: QuirkSpecHarness.CapturingHttp(prompts, Copy));
             aired = await writer.WriteAsync(Arrange.ContextRequest("Weather: 12 degrees and cloudy."), CancellationToken.None);
             prompt = prompts[0];
         }
@@ -136,8 +135,7 @@ public static class FeatureTheEightKFloor
     {
         var recall = new CountingRecall(throwing);
         var writer = QuirkSpecHarness.WriterFor(
-            card, new NoQuirks(),
-            contextWindow: new FixedWindow(MemoryBudget.Standard), memoryRecall: recall);
+            card, new NoQuirks());
         return (writer, recall);
     }
 
@@ -159,25 +157,6 @@ public static class FeatureTheEightKFloor
 
         [Fact]
         public void NeverMentionIsNeverRead() => Assert.Equal(0, recall.Reads);
-    }
-
-    public sealed class ScenarioAPersonaWithASoulDoesSpend : IAsyncLifetime
-    {
-        // Given a persona with a soul
-        // When  a break is written
-        CountingRecall recall = new(false);
-
-        public async Task InitializeAsync()
-        {
-            var (writer, taken) = Arrange8k(QuirkSpecHarness.Card([], null));
-            recall = taken;
-            await writer.WriteAsync(QuirkSpecHarness.Request(null), CancellationToken.None);
-        }
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void NeverMentionIsReadOnce() => Assert.Equal(1, recall.Reads);
     }
 
     public sealed class ScenarioAPreviewNeverSpends : IAsyncLifetime
@@ -216,29 +195,6 @@ public static class FeatureTheEightKFloor
 
         [Fact]
         public void NeverMentionIsNeverRead() => Assert.Equal(0, recall.Reads);
-    }
-
-    public sealed class ScenarioARecallFaultStillAirsLlmCopy : IAsyncLifetime
-    {
-        // Given a recall source that throws
-        // When  a break is written
-        CountingRecall recall = new(true);
-        SegmentCopy copy = new("", false);
-
-        public async Task InitializeAsync()
-        {
-            var (writer, taken) = Arrange8k(QuirkSpecHarness.Card([], null), throwing: true);
-            recall = taken;
-            copy = await writer.WriteAsync(QuirkSpecHarness.Request(null), CancellationToken.None);
-        }
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void NeverMentionReadWasAttemptedOnce() => Assert.Equal(1, recall.Reads);
-
-        [Fact]
-        public void TheLlmCopyAired() => Assert.Equal("Coming up next a classic from the vault.", copy.Text);
     }
 
     // ---------------------------------------------------------------------
@@ -453,8 +409,7 @@ public static class FeatureTheEightKFloor
             string? prompt = null;
             await QuirkSpecHarness.WriterFor(
                     QuirkSpecHarness.Card([], null), new NoQuirks(),
-                    onSystemPrompt: p => { prompt = p; return Task.CompletedTask; },
-                    contextWindow: new FixedWindow(budget), memoryRecall: new FixedRecall())
+                    onSystemPrompt: p => { prompt = p; return Task.CompletedTask; })
                 .WriteAsync(QuirkSpecHarness.Request(null), CancellationToken.None);
             return prompt ?? throw new InvalidOperationException("No completion request was captured");
         }

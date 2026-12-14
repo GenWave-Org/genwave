@@ -56,7 +56,7 @@ public static class FeatureReasoningEffortOnTheWire
             logger,
             TimeProvider.System,
             new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader());
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
         return (writer, ring, logger);
     }
 
@@ -70,7 +70,7 @@ public static class FeatureReasoningEffortOnTheWire
                 new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
             new CapturingLogger<CrosstalkScriptWriter>(),
-            TimeProvider.System);
+            TimeProvider.System, QuirkSpecHarness.ChatFlow());
 
     static string? ReasoningEffortOf(string body)
     {

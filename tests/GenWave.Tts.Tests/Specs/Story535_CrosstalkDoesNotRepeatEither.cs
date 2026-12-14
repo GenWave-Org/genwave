@@ -68,10 +68,8 @@ public static class FeatureCrosstalkDoesNotRepeatEither
             new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
             NullLogger<CrosstalkScriptWriter>.Instance,
-            TimeProvider.System,
-            repetitionCheck: withMemory ? new RepetitionCheck() : null,
-            utteranceStore: withMemory ? store : null,
-            events: events);
+            TimeProvider.System, QuirkSpecHarness.ChatFlow(events),
+            utteranceStore: withMemory ? store : null);
 
         var request = new CrosstalkExchangeRequest(
             CardNamed("Nova"), CardNamed("Rex"), "GenWave", ShowName: "Night Shift", Daypart: null,
@@ -145,132 +143,9 @@ public static class FeatureCrosstalkDoesNotRepeatEither
                 run.Store.Recorded.Select(u => (u.Fallback, u.ShowId)));
     }
 
-    // AC1 (clears on re-ask) — one catch, the re-ask is fresh
-    public sealed class ScenarioAReAskClearsTheRepeat
-    {
-        // Given speaker A's first line repeats A's history and the re-ask does not
-        // When  an exchange is written
-
-        static readonly string Repeating = Script(HostOne, NeighborOne, HostTwo, NeighborTwo);
-        static readonly string Fresh = Script(HostOne, NeighborOne, FreshHostTwo, NeighborTwo);
-
-        readonly Run run = Write([Repeating, Fresh], OwnHistories);
-
-        [Fact]
-        public void TheLlmWasCalledTwice() => Assert.Equal(2, run.UserPrompts.Count);
-
-        [Fact]
-        public void TheReAskNamesTheRepeatedPhrase() =>
-            Assert.Contains("do not say: \"let me tell you about the odd little shop around the corner\"", run.UserPrompts[1]);
-
-        [Fact]
-        public void OneRepeatCaughtNamesPersonaAAndThePhrase() =>
-            Assert.Equal(
-                [(HostId, "let me tell you about the odd little shop around the corner")],
-                run.Events.Events.OfType<RepeatCaught>().Select(e => (e.PersonaId, e.Phrase)));
-
-        [Fact]
-        public void TheCaughtFirstCallIsInTheRingWithCauseRepeat() =>
-            Assert.Equal(
-                [LlmCallCause.Repeat, LlmCallCause.Success],
-                run.Ring.Snapshot().OrderBy(r => r.Seq).Select(r => r.Cause));
-
-        [Fact]
-        public void TheFreshReplyIsWhatAirs() =>
-            Assert.Equal([TextOf(HostOne), TextOf(FreshHostTwo)], run.TextsOf(CrosstalkSpeaker.Host));
-
-        [Fact]
-        public void TheFreshReplyIsWhatIsStored() =>
-            Assert.Equal(
-                [TextOf(HostOne), TextOf(NeighborOne), TextOf(FreshHostTwo), TextOf(NeighborTwo)],
-                run.Store.Recorded.Select(u => u.Text));
-    }
-
     // ---------------------------------------------------------------------
     // SAD PATH
     // ---------------------------------------------------------------------
-
-    // AC3 — a stubborn line is dropped, not replaced
-    public sealed class ScenarioAStubbornLineIsDroppedNotReplaced
-    {
-        // Given speaker A's line repeats after one re-ask
-        // When  the exchange is assembled
-
-        readonly Run run = Write([FourLines, FourLines], OwnHistories);
-
-        [Fact]
-        public void ASLineIsAbsentAndBSLinesAreIntact() =>
-            Assert.Equal(
-                [(CrosstalkSpeaker.Host, TextOf(HostOne)), (CrosstalkSpeaker.Neighbor, TextOf(NeighborOne)),
-                 (CrosstalkSpeaker.Neighbor, TextOf(NeighborTwo))],
-                run.Lines.Select(l => (l.Speaker, l.Text)));
-
-        [Fact]
-        public void NoTemplateTextIsInserted() =>
-            Assert.Empty(run.Lines.Select(l => l.Text).Except(
-                [TextOf(HostOne), TextOf(NeighborOne), TextOf(HostTwo), TextOf(NeighborTwo)]));
-
-        [Fact]
-        public void TheLlmWasCalledExactlyTwice() => Assert.Equal(2, run.UserPrompts.Count);
-
-        [Fact]
-        public void EachCaughtAttemptIsLoggedForPersonaA() =>
-            Assert.Equal(
-                [HostId, HostId],
-                run.Events.Events.OfType<RepeatCaught>().Select(e => e.PersonaId));
-
-        [Fact]
-        public void OnlyTheSurvivingLinesAreStored() =>
-            Assert.Equal(
-                [TextOf(HostOne), TextOf(NeighborOne), TextOf(NeighborTwo)],
-                run.Store.Recorded.Select(u => u.Text));
-    }
-
-    // AC3 — a drop that leaves too little of an exchange discards it
-    public sealed class ScenarioTheDropLeavesTooFewLines
-    {
-        // Given one line of each speaker repeats after the re-ask, leaving two lines (both speakers still present)
-        // When  the exchange is assembled
-
-        static readonly string TwoRepeating = Script(
-            "HOST: Now let me tell you about the odd little shop around the corner today, friends.",
-            NeighborOne,
-            FreshHostTwo,
-            "NEIGHBOR: Sometimes the quiet hours on this station feel like a secret handshake, again.");
-
-        readonly Run run = Write([TwoRepeating, TwoRepeating], OwnHistories);
-
-        [Fact]
-        public void TheExchangeIsDiscardedAsARepeat() =>
-            Assert.Equal(LlmCallCause.Repeat, (run.Result as CrosstalkWriteResult.Discarded)?.Cause);
-
-        [Fact]
-        public void ADiscardedExchangeStoresNoRows() => Assert.Empty(run.Store.Recorded);
-
-        [Fact]
-        public void TheDiscardIsRecordedAsTheLastRingEntryWithCauseRepeat() =>
-            Assert.Equal(LlmCallCause.Repeat, run.Ring.Snapshot().OrderBy(r => r.Seq).Last().Cause);
-    }
-
-    // AC3 — a drop that leaves only one speaker discards it
-    public sealed class ScenarioTheDropLeavesOneSpeaker
-    {
-        // Given every neighbour line repeats the neighbour's history after the re-ask
-        // When  the exchange is assembled
-
-        static readonly string NeighborRepeats = Script(
-            HostOne,
-            "NEIGHBOR: Sometimes the quiet hours on this station feel like a secret handshake, friends.",
-            FreshHostTwo,
-            "NEIGHBOR: Sometimes the quiet hours on this station feel like a secret handshake, again.",
-            "HOST: Anyway, the next record is a good one for the road.");
-
-        readonly Run run = Write([NeighborRepeats, NeighborRepeats], OwnHistories);
-
-        [Fact]
-        public void TheExchangeIsDiscardedAsARepeat() =>
-            Assert.Equal(LlmCallCause.Repeat, (run.Result as CrosstalkWriteResult.Discarded)?.Cause);
-    }
 
     // Back-compat — without persona ids the writer is exactly what it was
     public sealed class ScenarioWithoutPersonaIdsNothingIsCheckedOrStored

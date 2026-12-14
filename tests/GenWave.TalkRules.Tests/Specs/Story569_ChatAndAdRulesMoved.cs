@@ -10,7 +10,7 @@ namespace GenWave.TalkRules.Tests.Specs;
 
 public static class FeatureChatAndAdRulesMoved
 {
-    // AC1 — a chat line with a frequency, a call sign or a date claim, against today's crosstalk parser
+    // AC1 — a chat line with a frequency, a call sign or a date claim
     public sealed class ScenarioStationDetails : IAsyncLifetime
     {
         private static readonly string[] Replies =
@@ -23,8 +23,6 @@ public static class FeatureChatAndAdRulesMoved
             ChatParity.Reply("You are on 98.7", "[laughs]", "FM."),
             ChatParity.Reply("Welcome back.", "Good to be here.", "Indeed."),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
         private RuleFlag? frequency;
         private RuleFlag? callSign;
@@ -33,7 +31,7 @@ public static class FeatureChatAndAdRulesMoved
         public Task InitializeAsync()
         {
             var rule = new StationDetailsRule();
-            (legacyFlags, ruleFlags) = ChatParity.Verdicts(rule, Replies);
+            ruleFlags = ChatParity.Verdicts(rule, Replies);
             frequency = rule.Judge(TalkSnapshots.Chat("You are listening to 98.7 FM.", "Yes."));
             callSign = rule.Judge(TalkSnapshots.Chat("This is KXYZ.", "Yes."));
             dateClaim = rule.Judge(TalkSnapshots.Chat("It is August 20 today.", "Yes."));
@@ -41,9 +39,6 @@ public static class FeatureChatAndAdRulesMoved
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ItAgreesWithTheCrosstalkParser() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void EveryDetailIsFlaggedEvenWithALoneSoundTagBetweenItsWords() =>
@@ -68,8 +63,6 @@ public static class FeatureChatAndAdRulesMoved
             ChatParity.Reply("Welcome back.", "[laughs] Good to be here.", "Indeed."),
             ChatParity.Reply("Tune in to GenWave.", "Always.", "Indeed."),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
         private RuleFlag? plainChat;
         private RuleFlag? ownNameChat;
@@ -78,7 +71,7 @@ public static class FeatureChatAndAdRulesMoved
         public Task InitializeAsync()
         {
             var rule = new StationDetailsRule();
-            (legacyFlags, ruleFlags) = ChatParity.Verdicts(rule, Replies);
+            ruleFlags = ChatParity.Verdicts(rule, Replies);
             plainChat = rule.Judge(TalkSnapshots.Chat("Welcome back.", "Good to be here."));
             var named = TalkSnapshots.Chat("You are listening to Radio 98.7 FM.", "Yes.");
             ownNameChat = rule.Judge(named with { Station = new TalkStation("Radio 98.7 FM", "friendly") });
@@ -87,9 +80,6 @@ public static class FeatureChatAndAdRulesMoved
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ItAgreesWithTheCrosstalkParser() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void AnOrdinaryChatIsNotFlagged() => Assert.Null(plainChat);
@@ -101,7 +91,7 @@ public static class FeatureChatAndAdRulesMoved
         public void ADjLineIsNotJudged() => Assert.Null(djLine);
     }
 
-    // AC2 — a chat line sharing 5 words with that speaker's last 10 chat lines, against today's per-speaker repeat check
+    // AC2 — a chat line sharing 5 words with that speaker's last 10 chat lines
     public sealed class ScenarioChatRepeats : IAsyncLifetime
     {
         private const string Said = "We have a really lovely long set coming up next";
@@ -124,15 +114,13 @@ public static class FeatureChatAndAdRulesMoved
             // 5 — nothing said before
             new(["Hello there.", "Hi.", Repeat, "Indeed."], None, None),
         ];
-
-        private List<string> legacyNamed = [];
         private List<string> ruleNamed = [];
         private RuleFlag? flag;
 
         public Task InitializeAsync()
         {
             var rule = new RepeatPhrasesRule(new RepetitionCheck());
-            (legacyNamed, ruleNamed) = RepeatParity.ChatVerdicts(rule, Cases);
+            ruleNamed = RepeatParity.ChatVerdicts(rule, Cases);
             flag = rule.Judge(RepeatParity.ChatSnapshot(Cases[0]));
             return Task.CompletedTask;
         }
@@ -143,13 +131,10 @@ public static class FeatureChatAndAdRulesMoved
         public void ItIsFlagged() => Assert.NotNull(flag);
 
         [Fact]
-        public void ItNamesWhatTheCrosstalkRepeatCheckNames() => Assert.Equal(legacyNamed, ruleNamed);
-
-        [Fact]
         public void OnlyTheSpeakersOwnRealLinesCount() => Assert.Equal([true, false, false, true, false, false], ruleNamed.Select(named => named.Length > 0));
     }
 
-    // AC2 — parity: a chat speaker's own tagline is flagged when reused, as today's chat check does (chats have no tagline limiter; Dean 2026-11-23)
+    // AC2 — a chat speaker's own tagline is flagged when reused, (chats have no tagline limiter; Dean 2026-11-23)
     public sealed class ScenarioTheSpeakersTaglineIsChecked : IAsyncLifetime
     {
         private const string Tagline = "Stay golden my friends and keep going";
@@ -158,16 +143,13 @@ public static class FeatureChatAndAdRulesMoved
             new(["Hello there.", "Hi.", Tagline + ".", "Indeed."], [new(Tagline)], [], Tagline);
 
         private RuleFlag? ruleFlag;
-        private string legacyNamed = string.Empty;
         private string ruleNamed = string.Empty;
 
         public Task InitializeAsync()
         {
             var rule = new RepeatPhrasesRule(new RepetitionCheck());
             ruleFlag = rule.Judge(RepeatParity.ChatSnapshot(Case));
-            var verdicts = RepeatParity.ChatVerdicts(rule, [Case]);
-            legacyNamed = verdicts.Legacy[0];
-            ruleNamed = verdicts.Rule[0];
+            ruleNamed = RepeatParity.ChatVerdicts(rule, [Case])[0];
             return Task.CompletedTask;
         }
 
@@ -179,14 +161,9 @@ public static class FeatureChatAndAdRulesMoved
         [Fact]
         public void TheRuleNamesTheRun() => Assert.Contains("golden", ruleFlag?.Evidence, StringComparison.OrdinalIgnoreCase);
 
-        [Fact]
-        public void TodaysChatCheckFlagsItToo() => Assert.NotEqual(string.Empty, legacyNamed);
-
-        [Fact]
-        public void TheRuleNamesWhatTodaysChatCheckNames() => Assert.Equal(legacyNamed, ruleNamed);
     }
 
-    // AC3 — talk longer than its time, against today's chat parser (OverLength) and today's ad duration check
+    // AC3 — talk longer than its time
     public sealed class ScenarioFitsTheTime : IAsyncLifetime
     {
         // A 10 second chat target allows 150 characters at 15 a second. Each case trips only the length check.
@@ -217,18 +194,15 @@ public static class FeatureChatAndAdRulesMoved
             // 5 — gh-#1139: short text and a recorded-before estimate of 5 seconds a line: 10 seconds, still under 15
             new(AdLines(40, 40), AdParity.Request(spotSeconds: 30), Measured(5)),
         ];
-
-        private List<bool> legacyChat = [];
         private List<bool> ruleChat = [];
-        private List<string?> legacyAd = [];
         private List<bool> ruleAd = [];
         private bool everyCaseTripsOneFamily;
 
         public Task InitializeAsync()
         {
             var rule = new FitsTimeRule();
-            (legacyChat, ruleChat) = ChatParity.LengthVerdicts(rule, ChatReplies, ChatTarget);
-            (legacyAd, ruleAd) = AdParity.Verdicts(rule, AdCases);
+            ruleChat = ChatParity.LengthVerdicts(rule, ChatReplies, ChatTarget);
+            ruleAd = AdParity.Verdicts(rule, AdCases);
             everyCaseTripsOneFamily = AdCases.All(c => AdParity.FamiliesTripped(c) <= 1);
             return Task.CompletedTask;
         }
@@ -245,31 +219,13 @@ public static class FeatureChatAndAdRulesMoved
         public void ALongChatIsFlagged() => Assert.Equal([true, false, true], ruleChat);
 
         [Fact]
-        public void TheChatVerdictsAgreeWithTheCrosstalkParser() => Assert.Equal(legacyChat, ruleChat);
-
-        [Fact]
         public void ALongOrFarTooShortAdIsFlagged() => Assert.Equal([true, true, false, false, true, true], ruleAd);
-
-        [Fact]
-        public void TheAdVerdictsAgreeWithTheDurationCheck() =>
-            Assert.Equal(
-                legacyAd.Select(id => id is GenWave.Ads.AdScriptRuleIds.Duration or GenWave.Ads.AdScriptRuleIds.TooShort).ToList(),
-                ruleAd);
-
-        [Fact]
-        public void TodaysValidatorRefusesTheAdsOnlyForTheirLength() =>
-            Assert.Equal(
-                [
-                    GenWave.Ads.AdScriptRuleIds.Duration, GenWave.Ads.AdScriptRuleIds.Duration, null, null,
-                    GenWave.Ads.AdScriptRuleIds.TooShort, GenWave.Ads.AdScriptRuleIds.TooShort,
-                ],
-                legacyAd);
 
         [Fact]
         public void NoAdCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
     }
 
-    // AC4 — an ad naming a blocklisted brand, against today's brand check
+    // AC4 — an ad naming a blocklisted brand
     public sealed class ScenarioOtherBrands : IAsyncLifetime
     {
         private static readonly Fixtures.AdParityCase[] Cases =
@@ -281,8 +237,6 @@ public static class FeatureChatAndAdRulesMoved
             // 2 — nothing on the list
             Case("ANNOUNCER: Come in for a hot breakfast at Cravin's Diner."),
         ];
-
-        private List<string?> legacy = [];
         private List<bool> rule = [];
         private RuleFlag? flag;
         private bool everyCaseTripsOneFamily;
@@ -290,7 +244,7 @@ public static class FeatureChatAndAdRulesMoved
         public Task InitializeAsync()
         {
             var judge = new OtherBrandsRule();
-            (legacy, rule) = AdParity.Verdicts(judge, Cases);
+            rule = AdParity.Verdicts(judge, Cases);
             flag = judge.Judge(AdParity.Snapshot(Cases[0].Reply, Cases[0].Request, Cases[0].Estimator));
             everyCaseTripsOneFamily = Cases.All(c => AdParity.FamiliesTripped(c) <= 1);
             return Task.CompletedTask;
@@ -307,14 +261,10 @@ public static class FeatureChatAndAdRulesMoved
         public void BrandsAreFlaggedAndAPlainAdIsNot() => Assert.Equal([true, true, false], rule);
 
         [Fact]
-        public void ItAgreesWithTheBrandCheck() =>
-            Assert.Equal(legacy.Select(id => id == GenWave.Ads.AdScriptRuleIds.BrandCollision).ToList(), rule);
-
-        [Fact]
         public void NoCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
     }
 
-    // AC5 — audience Everyone and an ad with a listed word, against today's audience check
+    // AC5 — audience Everyone and an ad with a listed word
     public sealed class ScenarioCleanLanguage : IAsyncLifetime
     {
         private static readonly Fixtures.AdParityCase[] Cases =
@@ -328,8 +278,6 @@ public static class FeatureChatAndAdRulesMoved
             // 3 — the same listed word under Mature
             Case("ANNOUNCER: This coffee is shit hot.", GenWave.Core.Domain.AudiencePosture.Mature),
         ];
-
-        private List<string?> legacy = [];
         private List<bool> rule = [];
         private RuleFlag? flag;
         private bool everyCaseTripsOneFamily;
@@ -337,7 +285,7 @@ public static class FeatureChatAndAdRulesMoved
         public Task InitializeAsync()
         {
             var judge = new CleanLanguageRule();
-            (legacy, rule) = AdParity.Verdicts(judge, Cases);
+            rule = AdParity.Verdicts(judge, Cases);
             flag = judge.Judge(AdParity.Snapshot(Cases[0].Reply, Cases[0].Request, Cases[0].Estimator));
             everyCaseTripsOneFamily = Cases.All(c => AdParity.FamiliesTripped(c) <= 1);
             return Task.CompletedTask;
@@ -355,14 +303,10 @@ public static class FeatureChatAndAdRulesMoved
         public void OnlyAListedWholeWordUnderEveryoneIsFlagged() => Assert.Equal([true, false, false, false], rule);
 
         [Fact]
-        public void ItAgreesWithTheAudienceCheck() =>
-            Assert.Equal(legacy.Select(id => id == GenWave.Ads.AdScriptRuleIds.AudiencePosture).ToList(), rule);
-
-        [Fact]
         public void NoCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
     }
 
-    // AC6 — a 7-digit number that is not the sponsor's and has no 555, against today's phone check
+    // AC6 — a 7-digit number that is not the sponsor's and has no 555
     public sealed class ScenarioPhoneNumber : IAsyncLifetime
     {
         private static readonly Fixtures.AdParityCase[] Cases =
@@ -380,8 +324,6 @@ public static class FeatureChatAndAdRulesMoved
             // 5 — digits that are not phone-shaped
             new("ANNOUNCER: Open since 1998 with 4 hot tables.", AdParity.Request(), AdParity.Heuristic),
         ];
-
-        private List<string?> legacy = [];
         private List<bool> rule = [];
         private RuleFlag? flag;
         private bool everyCaseTripsOneFamily;
@@ -389,7 +331,7 @@ public static class FeatureChatAndAdRulesMoved
         public Task InitializeAsync()
         {
             var judge = new PhoneNumberRule();
-            (legacy, rule) = AdParity.Verdicts(judge, Cases);
+            rule = AdParity.Verdicts(judge, Cases);
             flag = judge.Judge(AdParity.Snapshot(Cases[0].Reply, Cases[0].Request, Cases[0].Estimator));
             everyCaseTripsOneFamily = Cases.All(c => AdParity.FamiliesTripped(c) <= 1);
             return Task.CompletedTask;
@@ -405,10 +347,6 @@ public static class FeatureChatAndAdRulesMoved
 
         [Fact]
         public void EveryWrongNumberIsFlagged() => Assert.Equal([true, true, true, false, true, false], rule);
-
-        [Fact]
-        public void ItAgreesWithThePhoneCheck() =>
-            Assert.Equal(legacy.Select(id => id == GenWave.Ads.AdScriptRuleIds.PhoneShape).ToList(), rule);
 
         [Fact]
         public void NoCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
@@ -428,14 +366,12 @@ public static class FeatureChatAndAdRulesMoved
             // 2 — the owner sponsor's name plus a different listed brand
             Case("ANNOUNCER: Visit Coca Cola, not Pepsi.", packOwned: false),
         ];
-
-        private List<string?> legacy = [];
         private List<bool> rule = [];
         private bool everyCaseTripsOneFamily;
 
         public Task InitializeAsync()
         {
-            (legacy, rule) = AdParity.Verdicts(new OtherBrandsRule(), Cases);
+            rule = AdParity.Verdicts(new OtherBrandsRule(), Cases);
             everyCaseTripsOneFamily = Cases.All(c => AdParity.FamiliesTripped(c) <= 1);
             return Task.CompletedTask;
         }
@@ -457,10 +393,6 @@ public static class FeatureChatAndAdRulesMoved
         public void AnotherBrandIsStillFlagged() => Assert.True(rule[2]);
 
         [Fact]
-        public void ItAgreesWithTheBrandCheck() =>
-            Assert.Equal(legacy.Select(id => id == GenWave.Ads.AdScriptRuleIds.BrandCollision).ToList(), rule);
-
-        [Fact]
         public void NoCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
     }
 
@@ -475,14 +407,12 @@ public static class FeatureChatAndAdRulesMoved
             // 1 — the same digits written with a space
             new("ANNOUNCER: Call us at 222 0100 today.", AdParity.Request(), AdParity.Heuristic),
         ];
-
-        private List<string?> legacy = [];
         private List<bool> rule = [];
         private bool everyCaseTripsOneFamily;
 
         public Task InitializeAsync()
         {
-            (legacy, rule) = AdParity.Verdicts(new PhoneNumberRule(), Cases);
+            rule = AdParity.Verdicts(new PhoneNumberRule(), Cases);
             everyCaseTripsOneFamily = Cases.All(c => AdParity.FamiliesTripped(c) <= 1);
             return Task.CompletedTask;
         }
@@ -496,9 +426,6 @@ public static class FeatureChatAndAdRulesMoved
         public void TheSameDigitsWrittenDifferentlyAreNotFlagged() => Assert.False(rule[1]);
 
         [Fact]
-        public void TodaysPhoneCheckAcceptsThemToo() => Assert.Equal([null, null], legacy);
-
-        [Fact]
         public void NoCaseTripsAnotherRule() => Assert.True(everyCaseTripsOneFamily);
     }
 
@@ -509,13 +436,10 @@ public static class FeatureChatAndAdRulesMoved
         private const string Reply = "ANNOUNCER: Call us at 222-0199 today.";
 
         private TalkSnapshot snapshot = TalkSnapshots.DjLine(string.Empty);
-        private string rewrittenToday = string.Empty;
 
         public Task InitializeAsync()
         {
             snapshot = AdParity.Snapshot(Reply, AdParity.Request(), AdParity.Heuristic);
-            rewrittenToday = GenWave.Tts.AdScriptWriter.ApplyPhoneHygiene(
-                GenWave.Tts.AdScriptWriter.ApplyLineAwareHygiene(Reply), AdParity.SponsorPhone);
             return Task.CompletedTask;
         }
 
@@ -524,7 +448,5 @@ public static class FeatureChatAndAdRulesMoved
         [Fact]
         public void TheCleanedTextStillHoldsThatNumber() => Assert.Contains("222-0199", snapshot.Lines[0].Text, StringComparison.Ordinal);
 
-        [Fact]
-        public void TodaysRewriteWouldHaveChangedIt() => Assert.DoesNotContain("222-0199", rewrittenToday, StringComparison.Ordinal);
     }
 }

@@ -305,7 +305,7 @@ public static class FeatureOwnerSponsorsAreRealPackSponsorsStayParody
             // regardless of the brief's own (unrelated) pack_slug.
             var created = Assert.Single(harness.Store.CreateRequests);
             Assert.Equal(AdState.Failed, created.InitialState);
-            Assert.Contains("blocklisted brand", created.FailReason);
+            Assert.Contains("No other brands", created.FailReason);
         }
     }
 }

@@ -118,7 +118,7 @@ public static class FeatureTheGateRulesOnTheWire
         public void TheFlavoredCopyIsNull() => Assert.Null(arc.FlavoredCopy);
 
         [Fact]
-        public void TheRingRecordsTruthGateRejectForTheAnnouncementLane() =>
+        public void TheRingRecordsRuleFlaggedForTheAnnouncementLane() =>
             Assert.True(arc.LlmCallsShowExpectedCause);
 
         [Fact]
@@ -176,7 +176,7 @@ public static class FeatureTheGateRulesOnTheWire
         public void TheFlavoredCopyIsNull() => Assert.Null(arc.FlavoredCopy);
 
         [Fact]
-        public void TheRingRecordsTruthGateRejectForTheAnnouncementLane() =>
+        public void TheRingRecordsRuleFlaggedForTheAnnouncementLane() =>
             Assert.True(arc.LlmCallsShowExpectedCause);
 
         // LOW-6: "ask + re-ask both refused" is a claim about COUNT, not only cause — pin it.
@@ -199,7 +199,7 @@ public static class FeatureTheGateRulesOnTheWire
         public void TheFlavoredCopyIsNull() => Assert.Null(arc.FlavoredCopy);
 
         [Fact]
-        public void TheRingRecordsTruthGateRejectForTheAnnouncementLane() =>
+        public void TheRingRecordsRuleFlaggedForTheAnnouncementLane() =>
             Assert.True(arc.LlmCallsShowExpectedCause);
 
         [Fact]
@@ -245,7 +245,7 @@ public abstract class GateRuleAnnouncementArc : IAsyncLifetime
     protected abstract IReadOnlyList<string> StubReplies { get; }
 
     /// <summary>The <c>/api/llm-calls</c> Cause this arc's flavored write is expected to land under —
-    /// "success" for the pass arc, "truthgatereject" for every reject arc.</summary>
+    /// "success" for the pass arc, "ruleflagged" for every reject arc.</summary>
     protected abstract string ExpectedRingCause { get; }
 
     public HttpStatusCode PostStatus { get; private set; }
@@ -304,7 +304,7 @@ public sealed class TheDriftedStationNameArc : GateRuleAnnouncementArc
     // ask is expected to fail, so the re-ask fires too and must see the SAME drifted-name-breaking
     // copy, never the stub's unrelated default fallback.
     protected override IReadOnlyList<string> StubReplies => [TheReaskCopyArc.ReaskCopy, TheReaskCopyArc.ReaskCopy];
-    protected override string ExpectedRingCause => "truthgatereject";
+    protected override string ExpectedRingCause => "ruleflagged";
 }
 
 public sealed class TheAttemptOneRejectedArc : GateRuleAnnouncementArc
@@ -315,9 +315,9 @@ public sealed class TheAttemptOneRejectedArc : GateRuleAnnouncementArc
         "Alright rockers, listen up! It's me, the Metal Maven, swinging into action here on GWAV 108.8. " +
         "Rumor has it our station owner whipped up a feast for us hungry listeners!";
 
-    // Both the first ask and the re-ask fabricate — the ladder's one re-ask does not save it.
+    // Both the first ask and the re-ask fabricate — the rules' one re-ask does not save it.
     protected override IReadOnlyList<string> StubReplies => [AttemptOneFabrication, AttemptOneFabrication];
-    protected override string ExpectedRingCause => "truthgatereject";
+    protected override string ExpectedRingCause => "ruleflagged";
 }
 
 public sealed class TheParaphraseRejectedArc : GateRuleAnnouncementArc
@@ -326,7 +326,7 @@ public sealed class TheParaphraseRejectedArc : GateRuleAnnouncementArc
     public const string ParaphraseCopy = "Dinner's ready and steamin' hot, so dig in while it lasts!";
 
     protected override IReadOnlyList<string> StubReplies => [ParaphraseCopy, ParaphraseCopy];
-    protected override string ExpectedRingCause => "truthgatereject";
+    protected override string ExpectedRingCause => "ruleflagged";
 }
 
 public sealed class TheLeadInPreviewArc : IAsyncLifetime
@@ -427,7 +427,6 @@ file sealed class GateRulesWebFactory(GateRulesTestDatabase db, string llmEndpoi
         builder.UseSetting("ConnectionStrings:Library", db.LibraryConnectionString);
         builder.UseSetting("ConnectionStrings:Station", db.StationConnectionString);
         builder.UseSetting("Admin:Password", Password);
-        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
 
         // The exact four Station:* keys compose.yaml itself overrides in production (Story345_PaWire-
         // Proof.cs's own remarks) — every other Station:* leaf rides appsettings.json's own shipped
@@ -465,7 +464,6 @@ file sealed class LeadInPreviewWebFactory(string llmEndpoint) : WebApplicationFa
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", Password);
-        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
 
         builder.UseSetting("Station:Id", "genwave-1");
         builder.UseSetting("Station:Name", "GWAV 108.8");

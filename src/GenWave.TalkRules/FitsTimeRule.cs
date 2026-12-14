@@ -56,7 +56,7 @@ public sealed class FitsTimeRule : IJudgingTalkRule
         if (seconds > ceiling)
             return Flag("ad", seconds, ceiling);
 
-        // gh-#1139: the same floor AdScriptValidator.ValidateGenerated refuses below, so shadow mode keeps agreeing with it.
+        // gh-#1139: the same floor AdScriptValidator.ValidateGenerated refuses below, so the rule and the validator agree.
         var floor = AdScriptValidator.FloorSeconds(ad.SpotSeconds);
         return seconds < floor ? TooShortFlag(seconds, floor) : null;
     }

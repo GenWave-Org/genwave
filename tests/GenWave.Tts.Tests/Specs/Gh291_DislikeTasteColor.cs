@@ -64,7 +64,7 @@ public static class FeatureDislikeRulesNeverSpokenAsTaste
             new LlmCallRecorder(
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader());
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
 
     static string ExtractMessageContent(string body, string role)
     {

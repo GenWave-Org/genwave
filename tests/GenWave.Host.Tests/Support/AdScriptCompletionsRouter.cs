@@ -31,9 +31,9 @@ internal sealed class AdScriptCompletionsRouter
     /// — proven end to end against the real <c>RollingPatterDurationEstimator</c>, never a fake
     /// duration estimator. Deliberately carries NO phone-shaped digit run (PLAN T550, SPEC F199.2):
     /// Story423's own facts assert this reply survives onto the row byte for byte, and every sponsor
-    /// this router serves is phone-less, so a placeholder "555-…" number here would now be hygiened
-    /// (its clause dropped) by the real <c>AdScriptWriter.ApplyPhoneHygiene</c> the write pipeline
-    /// runs — breaking that exact-equality promise for a reason unrelated to what Story423 tests.</summary>
+    /// this router serves is phone-less, so a placeholder "555-…" number here would be flagged by the
+    /// phone-number rule the write pipeline runs — breaking that exact-equality promise for a reason
+    /// unrelated to what Story423 tests.</summary>
     public const string WellFormedReply =
         "ANNOUNCER: Cravin's Diner has a deal so good it's almost illegal.\n" +
         "VOICE1: Almost. Stop by and taste the difference tonight.\n" +

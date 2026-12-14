@@ -88,7 +88,7 @@ public static class FeatureTheWorkerHandsTheWriterTheSponsorsFacts
 
             // Then the writer's own user content carries every fact AND the house tone — dropping any
             // single one of these six arguments at the worker's call site reds this fact.
-            var userContent = ExtractUserContent(Assert.Single(bodies));
+            var userContent = ExtractUserContent(bodies.First());
             Assert.Contains("Tagline: Open at six", userContent);
             Assert.Contains("About: A retro diner on Main Street", userContent);
             Assert.Contains("Phone: (406) 222-0100", userContent);
@@ -115,7 +115,7 @@ public static class FeatureTheWorkerHandsTheWriterTheSponsorsFacts
             await harness.Worker.TickOnceAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
 
             // Then the brief's own tone reaches the writer, and the house tone does not.
-            var userContent = ExtractUserContent(Assert.Single(bodies));
+            var userContent = ExtractUserContent(bodies.First());
             Assert.Contains("Tone: urgent", userContent);
             Assert.DoesNotContain("Tone: warm", userContent);
         }

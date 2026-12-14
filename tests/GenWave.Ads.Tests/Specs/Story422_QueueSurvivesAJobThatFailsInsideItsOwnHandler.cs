@@ -36,7 +36,7 @@ public static class FeatureTheConsumerLoopSurvivesAJobThatFailsInsideItsOwnHandl
             var recorder = new LlmCallRecorder(new LlmCallRing(llmOptions), new LlmCallCauseCounters(TimeProvider.System));
             var scriptWriter = new AdScriptWriter(
                 new SingleHandlerHttpClientFactory(handler), llmOptions, recorder, new FakeDegradationModeReader(),
-                new NoOpLogger<AdScriptWriter>(), TimeProvider.System);
+                new NoOpLogger<AdScriptWriter>(), TimeProvider.System, RealAdRulesFlow.Build());
             var adsOptions = new FakeOptionsMonitor<AdsOptions>(new AdsOptions());
             var gate = new FakeOnAirRenderSignal { InFlight = false };
             var logger = new GatedStartLogger(spotId);
@@ -54,8 +54,7 @@ public static class FeatureTheConsumerLoopSurvivesAJobThatFailsInsideItsOwnHandl
             var configuration = new ConfigurationBuilder().Build();
 
             var service = new AdSpotJobService(
-                store, sponsors, scriptWriter, renderService, stamper, new FakePatterDurationEstimator(),
-                new FakeAudiencePostureProvider(), gate, adsOptions, llmOptions, configuration, AdTestVoices.Kokoro, TimeProvider.System,
+                store, sponsors, scriptWriter, renderService, stamper, new FakeAudiencePostureProvider(), gate, adsOptions, llmOptions, configuration, AdTestVoices.Kokoro, TimeProvider.System,
                 logger);
 
             await service.StartAsync(CancellationToken.None);
@@ -124,7 +123,7 @@ public static class FeatureTheConsumerLoopSurvivesAJobThatFailsInsideItsOwnHandl
             var recorder = new LlmCallRecorder(new LlmCallRing(llmOptions), new LlmCallCauseCounters(TimeProvider.System));
             var scriptWriter = new AdScriptWriter(
                 new SingleHandlerHttpClientFactory(handler), llmOptions, recorder, new FakeDegradationModeReader(),
-                new NoOpLogger<AdScriptWriter>(), TimeProvider.System);
+                new NoOpLogger<AdScriptWriter>(), TimeProvider.System, RealAdRulesFlow.Build());
             var adsOptions = new FakeOptionsMonitor<AdsOptions>(new AdsOptions());
             var gate = new FakeOnAirRenderSignal { InFlight = false };
             var logger = new ThrowOnceStartLogger();
@@ -142,8 +141,7 @@ public static class FeatureTheConsumerLoopSurvivesAJobThatFailsInsideItsOwnHandl
             var configuration = new ConfigurationBuilder().Build();
 
             var service = new AdSpotJobService(
-                store, sponsors, scriptWriter, renderService, stamper, new FakePatterDurationEstimator(),
-                new FakeAudiencePostureProvider(), gate, adsOptions, llmOptions, configuration, AdTestVoices.Kokoro, TimeProvider.System,
+                store, sponsors, scriptWriter, renderService, stamper, new FakeAudiencePostureProvider(), gate, adsOptions, llmOptions, configuration, AdTestVoices.Kokoro, TimeProvider.System,
                 logger);
 
             await service.StartAsync(CancellationToken.None);

@@ -103,21 +103,16 @@ using GenWave.Core.TalkRules;
 /// </para>
 ///
 /// <para>
-/// The show-flavor line SHARES that same slot (SPEC F116.3, STORY-308, PLAN T249, amending F107.5):
-/// <see cref="TakeDueShowFlavorLineForOnAirRender"/> is only ever consulted when
-/// <see cref="TakeDuePatterFactForOnAirRender"/> answered <see langword="null"/> for this break —
-/// "context wins" — so a due show line that loses the slot to a context fact is never even ASKED for,
-/// which is what keeps its own show's cadence window from being spent on a line that never aired. See
-/// that method's own remarks for the full reasoning.
+/// The show-flavor line (SPEC F116.3, F220.21) is taken by the show-flavour rule while it shapes, never by this
+/// writer: the take spends the show's cadence window, so it stays with the rule that knows whether the slot is spoken for.
 /// </para>
 ///
 /// <para>
 /// Crosstalk supersedes BOTH lanes at once (SPEC F127.9, STORY-329, PLAN T287): a break vending a
 /// <see cref="SegmentKind.Crosstalk"/> exchange stamps <see cref="SegmentRequest.CrosstalkAiredThisBreak"/>
-/// true on that SAME break's LeadIn/BackAnnounce request — one voice-moment per break — and both
-/// <see cref="TakeDuePatterFactForOnAirRender"/> and <see cref="TakeDueShowFlavorLineForOnAirRender"/>
-/// gate on it, never even asking either seam (the identical never-even-ask discipline the show-flavor
-/// line's own "context wins" paragraph above already establishes).
+/// true on that SAME break's LeadIn/BackAnnounce request — one voice-moment per break — and
+/// <see cref="TakeDuePatterFactForOnAirRender"/> gates on it, never even asking the seam; the render's
+/// <c>ExtraLineTaken</c> input tells the show-flavour rule the same.
 /// </para>
 /// </summary>
 public sealed class LlmCopyWriter(
@@ -130,31 +125,17 @@ public sealed class LlmCopyWriter(
     TimeProvider timeProvider,
     LlmCallRecorder recorder,
     IDegradationModeReader degradationMode,
+    DjLineRulesFlow rulesFlow,
     IStationClockProvider? stationClock = null,
     IContextPatterFactSource? patterFactSource = null,
-    IShowFlavorLineSource? showFlavorLineSource = null,
     IUtteranceStore? utteranceStore = null,
-    IQuirkSelector? quirkSelector = null,
-    IRepetitionCheck? repetitionCheck = null, // T693: absent means no post-check at all
-    IStationEventSink? events = null,
-    ITaglineLedger? taglineLedger = null, // T713: absent means no taglines, exactly the pre-ledger behaviour
-    ISentenceTrimmer? sentenceTrimmer = null, // T714: absent means a repeat always re-asks, exactly the pre-trim behaviour
-    ILlmContextWindow? contextWindow = null, // T701: absent (or either seam absent) means no memory, exactly the pre-memory behaviour
-    IMemoryRecallSource? memoryRecall = null,
+    ITaglineLedger? taglineLedger = null, // T713: absent means no taglines on the stored snapshot
     ILifeExtractor? lifeExtractor = null, // T704: absent means no life extraction, exactly the pre-extractor behaviour
-    BreakCallbacks? callbacks = null, // T736: absent means no callback breaks, exactly the pre-callback behaviour
     ISoundTagOfferProvider? soundTagOffers = null, // T760: absent means no sound tags in the prompt, exactly the pre-tag behaviour
-    DjLineShadowCheck? shadowCheck = null, // T788: absent means no shadow week, exactly the pre-shadow behaviour
-    DjLineRulesFlow? rulesFlow = null, // T800: absent means no rules mode, exactly the legacy behaviour
-    IOpenerHistory? openerHistory = null, // T812: absent means no opener inputs on the stored snapshot
-    Random? selfNameRoll = null) // T787: the golden-prompt specs pin the self-name roll; absent means Random.Shared, as before
+    IOpenerHistory? openerHistory = null) // T812: absent means no opener inputs on the stored snapshot
     : ISegmentCopyWriter, IPersonaPreviewWriter, IAnnouncementCopyWriter
 {
-    readonly Random selfNameRandom = selfNameRoll ?? Random.Shared;
-
     readonly DjLineOpenerReader? openerReader = openerHistory is null ? null : new DjLineOpenerReader(openerHistory, logger);
-
-    readonly IStationEventSink events = events ?? NoOpStationEventSink.Instance;
 
     /// <summary>How many of the persona's newest non-template utterances the repetition check compares against (SPEC F218.11).</summary>
     internal const int RepetitionWindow = 10;
@@ -281,8 +262,8 @@ public sealed class LlmCopyWriter(
     /// The template rung after an LLM miss (SPEC F218.1): same copy the plain fallback returns, run
     /// through <see cref="RecordTemplateCopyAsync"/>.
     /// </summary>
-    async Task<SegmentCopy> FallbackAndRecordAsync(SegmentRequest request, CallbackAsk? ask, CancellationToken ct) =>
-        await RecordTemplateCopyAsync(request, await fallback.WriteAsync(request, ct), ct, ask);
+    async Task<SegmentCopy> FallbackAndRecordAsync(SegmentRequest request, CancellationToken ct) =>
+        await RecordTemplateCopyAsync(request, await fallback.WriteAsync(request, ct), ct);
 
     /// <summary>
     /// The ONE seam for template copy that airs in an LLM's place (SPEC F218.1): stored with
@@ -292,16 +273,10 @@ public sealed class LlmCopyWriter(
     /// author are returned untouched.
     /// </summary>
     internal async Task<SegmentCopy> RecordTemplateCopyAsync(
-        SegmentRequest request, SegmentCopy templated, CancellationToken ct, CallbackAsk? ask = null)
-    {
-        if (!IsLlmAuthored(request.Kind) || TemplateCopyPolicy.NeverAirsTemplateCopy(request.Kind))
-        {
-            await SettleCallbackAsync(ask, utteranceId: null, templated.Text, fallbackCopy: true, ct);
-            return templated;
-        }
-
-        return await RecordAsync(request, templated, fallbackCopy: true, ask, ct);
-    }
+        SegmentRequest request, SegmentCopy templated, CancellationToken ct) =>
+        !IsLlmAuthored(request.Kind) || TemplateCopyPolicy.NeverAirsTemplateCopy(request.Kind)
+            ? templated
+            : await RecordUtteranceAsync(request, templated, fallbackCopy: true, ct);
 
     /// <summary>
     /// The ONE definition of the fact block the truth gate checks a render against: the owner's announcement
@@ -341,21 +316,6 @@ public sealed class LlmCopyWriter(
     /// the planner left unstamped (no persona, no shift key) is not recorded. A store fault is logged
     /// and costs only the record, never the segment (SPEC F12.4).
     /// </summary>
-    async Task<SegmentCopy> RecordAsync(
-        SegmentRequest request, SegmentCopy copy, bool fallbackCopy, CallbackAsk? ask, CancellationToken ct)
-    {
-        var recorded = await RecordUtteranceAsync(request, copy, fallbackCopy, ct);
-        await SettleCallbackAsync(ask, recorded.UtteranceId, copy.Text, fallbackCopy, ct);
-        return recorded;
-    }
-
-    /// <summary>
-    /// SPEC F218.44 - settles the break's offer with the recorded line: the utterance id (null when the write failed or
-    /// there was nothing to write to), the word rule's verdict, or unused for a template line. No ask, nothing to do.
-    /// </summary>
-    Task SettleCallbackAsync(CallbackAsk? ask, long? utteranceId, string line, bool fallbackCopy, CancellationToken ct) =>
-        ask is null || callbacks is null ? Task.CompletedTask : callbacks.SettleAsync(ask, utteranceId, line, fallbackCopy, ct);
-
     async Task<SegmentCopy> RecordUtteranceAsync(SegmentRequest request, SegmentCopy copy, bool fallbackCopy, CancellationToken ct)
     {
         if (utteranceStore is null || request.PersonaId is not { } personaId
@@ -399,20 +359,18 @@ public sealed class LlmCopyWriter(
         // before cfg is ever assigned.
         LlmOptions? cfg = null;
         Persona? persona = null;
-        // T736: the break's callback ask is planned inside the single-flight section and settled below, wherever
-        // the line ends up recorded - the model's copy or the template that replaced it.
+        // The accepted attempt is parked here inside the single-flight section and handed back to the rules flow below,
+        // once the utterance has its id.
         var handoff = new RenderHandoff();
-        // T800: the mode is read once per talk, here, and handed down to every use (it is live, so a second read could disagree).
-        var rulesMode = rulesFlow?.IsOn() ?? false;
         try
         {
             // CurrentValue is read INSIDE the try (T3 review finding): a live edit that leaves
             // Llm:* failing its own validators raises OptionsValidationException from this very
             // property getter, and that must land on the catch-all below like any other miss
-            // (F12.4), not escape past the fallback ladder toward the caller.
+            // (F12.4), not escape past the fallback toward the caller.
             cfg = optionsMonitor.CurrentValue;
             if (string.IsNullOrEmpty(cfg.Endpoint))
-                return await FallbackAndRecordAsync(request, handoff.Ask, ct);
+                return await FallbackAndRecordAsync(request, ct);
 
             // Resolved ONLY on this LLM path (F35.2) — templated kinds and the disabled writer
             // never call the accessor at all, so a persona plays no part in copy they never touch.
@@ -422,8 +380,8 @@ public sealed class LlmCopyWriter(
             // to the template rung like every other miss (F12.4).
             persona = await personaAccessor.ResolveAsync(ct);
             // The card counterpart (SPEC F71.1, F71.3, STORY-193) — same never-throws, re-read-fresh
-            // contract as ResolveAsync above. Soul/quirks are sourced from THIS, with legacy
-            // Backstory/Style as the fallback (see LlmPromptBuilder.BuildSoul's own remarks).
+            // contract as ResolveAsync above. Soul/quirks are sourced from THIS, with the persona
+            // row's Backstory/Style as the fallback (see LlmPromptBuilder.BuildSoul's own remarks).
             var card = await personaAccessor.ResolveCardAsync(ct);
             // SPEC F107.5 (STORY-298, PLAN T225) — the ONE place in this writer that may consume the
             // patter lane's due fact; see TakeDuePatterFactForOnAirRender's own remarks for why this
@@ -431,37 +389,25 @@ public sealed class LlmCopyWriter(
             // RequestCleanedCompletionAsync below (which WritePreviewAsync also calls).
             //
             // SPEC F127.9 (STORY-329, PLAN T287) — "banter supersedes": request.CrosstalkAiredThisBreak
-            // gates BOTH takes below, exactly like the request.Kind gate every other caller already
+            // gates the take below, exactly like the request.Kind gate every other caller already
             // reads (LlmPromptBuilder.IsPatterFactKind) — a break airing crosstalk never even ASKS
-            // either seam for this render, the same "never even ask" CQS discipline
-            // TakeDueShowFlavorLineForOnAirRender's own remarks describe one seam over, so a lost slot
-            // costs neither lane its own cadence window.
+            // the seam for this render, so a lost slot costs the lane no cadence window.
             var patterFact = TakeDuePatterFactForOnAirRender(request.Kind, request.CrosstalkAiredThisBreak);
-            // SPEC F116.3 (STORY-308, PLAN T249) — the show-flavor line's own pull point, ONLY
-            // consulted when patterFact above is null; see TakeDueShowFlavorLineForOnAirRender's own
-            // remarks for why "never even ask" (not "ask and discard") is what keeps a lost slot from
-            // spending the show's own cadence window.
-            // T800: in rules mode the show-flavour rule takes that line itself while it shapes, so the writer never does
-            // (the take consumes the show's cadence window).
-            var showFlavorFact = patterFact is null && !rulesMode
-                ? TakeDueShowFlavorLineForOnAirRender(request.Kind, request.CrosstalkAiredThisBreak)
-                : null;
             // updateTasteMemory: true — this is an on-air call, so previousBreakTasteNotes is both
             // read and (on success) overwritten INSIDE RequestCleanedCompletionAsync's own single-flight
             // critical section (SPEC F83.1, T65 review finding); see that method's own remarks for
             // why the field can no longer be touched out here.
             var cleanup = await RequestCleanedCompletionAsync(
-                cfg, request, persona, card, updateTasteMemory: true, spendQuirks: true, patterFact, showFlavorFact,
-                queueWaitBudget: null, announcementMessage: null, handoff, rulesMode, ct);
+                cfg, request, persona, card, updateTasteMemory: true, spendQuirks: true, patterFact,
+                queueWaitBudget: null, announcementMessage: null, handoff, ct);
             var cleaned = TextOf(cleanup);
             if (cleaned is null)
             {
-                // A repeat is not an LLM failure: the model answered fine, it just echoed itself. Record
-                // it as Ok so a healthy model that repeats never feeds the F72 consecutive-failure walk-down
-                // into Soft mode; the template still airs below (fallback=true) either way. Recording Ok
-                // also clears any existing failure streak, which is deliberate: the endpoint answered.
+                // A rule flagging the re-ask is not an LLM failure: the model answered fine. Record it as Ok so a healthy
+                // model never feeds the F72 consecutive-failure walk-down into Soft mode; the template still airs below
+                // (fallback=true) either way. Recording Ok also clears any existing failure streak: the endpoint answered.
                 statusHolder.Record(
-                    cleanup is LlmCopyCleanupResult.RepeatRejected or LlmCopyCleanupResult.RuleRejected
+                    cleanup is LlmCopyCleanupResult.RuleRejected
                         ? LlmAttemptOutcome.Ok
                         : LlmAttemptOutcome.Failed,
                     attemptedAt);
@@ -469,14 +415,7 @@ public sealed class LlmCopyWriter(
                 // is not "empty or exceeded Llm:MaxCopyChars": that wrong-lever WARN sent an operator
                 // at the endpoint/max-tokens settings for a failure those levers cannot fix. See
                 // DescribeNullTextReason's own remarks.
-                if (cleanup is LlmCopyCleanupResult.RepeatRejected)
-                {
-                    // Not an LLM failure, so not a WARN (F218.12): the template airs by design.
-                    logger.LogInformation(
-                        "Re-ask repeated for {PersonaName}; airing the template",
-                        (persona?.Name ?? "none").ReplaceLineEndings(" "));
-                }
-                else if (cleanup is LlmCopyCleanupResult.RuleRejected ruleRejected)
+                if (cleanup is LlmCopyCleanupResult.RuleRejected ruleRejected)
                 {
                     // Not an LLM failure either (F220.14): the model answered, the rules flagged it twice.
                     logger.LogInformation(
@@ -488,7 +427,7 @@ public sealed class LlmCopyWriter(
                     LogFailure(request, persona, cfg.Model, attemptedAt, exception: null,
                         reason: DescribeNullTextReason(cleanup, cfg.ReasoningEffort));
                 }
-                return await FallbackAndRecordAsync(request, handoff.Ask, ct);
+                return await FallbackAndRecordAsync(request, ct);
             }
 
             // A sentence-boundary salvage (SPEC F123.2-F123.4, STORY-319, PLAN T263) is a SUCCESS at
@@ -507,11 +446,10 @@ public sealed class LlmCopyWriter(
             // awaited, so the render is not held for it; a fallback copy returned above never reaches here.
             if (persona is not null)
                 lifeExtractor?.Enqueue(new AcceptedCopy(persona.Id, persona.Name, cleaned));
-            var recorded = await RecordAsync(
-                request, new SegmentCopy(cleaned, FreshPerAiring: true) { FactRead = factRead }, fallbackCopy: false,
-                handoff.Ask, ct);
+            var recorded = await RecordUtteranceAsync(
+                request, new SegmentCopy(cleaned, FreshPerAiring: true) { FactRead = factRead }, fallbackCopy: false, ct);
             // T800 (F220.13): rules mode tells the recording rules about accepted talk, once the utterance has its id.
-            if (rulesFlow is not null && handoff.AcceptedTalk is { } acceptedTalk)
+            if (handoff.AcceptedTalk is { } acceptedTalk)
                 await rulesFlow.AcceptedAsync(acceptedTalk, recorded.UtteranceId, ct);
             return recorded;
         }
@@ -529,7 +467,7 @@ public sealed class LlmCopyWriter(
             // carrying the exception type/status plus call context (F69.7).
             statusHolder.Record(LlmAttemptOutcome.Failed, attemptedAt);
             LogFailure(request, persona, cfg?.Model, attemptedAt, ex, reason: null);
-            return await FallbackAndRecordAsync(request, handoff.Ask, ct);
+            return await FallbackAndRecordAsync(request, ct);
         }
     }
 
@@ -570,25 +508,23 @@ public sealed class LlmCopyWriter(
             // No card here, by design: a preview audits the EXPLICIT personaOverride the caller
             // handed in (an in-progress admin edit, possibly never saved) — there is no "active
             // persona's card" to resolve that would correspond to it. Soul falls back to the
-            // legacy Backstory/Style composition (see LlmPromptBuilder.BuildSoul); quirks stay
+            // persona row's Backstory/Style composition (see LlmPromptBuilder.BuildSoul); quirks stay
             // absent. The clock (F71.8) still reaches this prompt regardless — it lives in
             // LlmPromptBuilder.BuildUserContent, not here.
             //
-            // patterFact/showFlavorFact: null, ALWAYS (SPEC F107.5/F116.3, PLAN T225/T249) — this
-            // method never calls TakeDuePatterFactForOnAirRender or TakeDueShowFlavorLineForOnAirRender,
-            // full stop, so there is nothing here to pass even by mistake; see those methods' own
-            // remarks for why a preview must never be ABLE to consume either break-scoped slot, not
-            // merely configured not to.
+            // patterFact: null, ALWAYS (SPEC F107.5, PLAN T225) — this method never calls
+            // TakeDuePatterFactForOnAirRender, full stop, so there is nothing here to pass even by mistake; see that
+            // method's own remarks for why a preview must never be ABLE to consume the break-scoped slot, not merely
+            // configured not to.
             var cleanup = await RequestCleanedCompletionAsync(
                 cfg, request, personaOverride, card: null, updateTasteMemory: false, spendQuirks: false, patterFact: null,
-                showFlavorFact: null, queueWaitBudget: TimeSpan.FromSeconds(cfg.PreviewQueueWaitSeconds),
-                announcementMessage: null, handoff: null, rulesMode: rulesFlow?.IsOn() ?? false, ct);
+                queueWaitBudget: TimeSpan.FromSeconds(cfg.PreviewQueueWaitSeconds),
+                announcementMessage: null, handoff: null, ct);
             var cleaned = TextOf(cleanup);
             // DescribeNullTextReason (review round-2 finding F2, PLAN T332): the SAME reason
             // WriteAsync's own failure WARN already names, reused here rather than a second, hardcoded
             // "empty or over-length" message — a truth-gate reject reaching this branch (a preview
-            // exhausting the F138.4 ladder, now reachable since T332 widened the ladder to every kind)
-            // deserves the honest cause too, not the wrong-lever hygiene wording that sends an operator
+            // whose re-ask was flagged again) deserves the honest cause too, not the wrong-lever hygiene wording that sends an operator
             // at settings a truth-gate failure has nothing to do with. Safe to surface on this
             // authenticated admin surface: every interpolated fragment is either a fixed phrase or a
             // ClaimViolation.Token, which is provably digit-shaped or closed-vocabulary (that type's
@@ -633,11 +569,11 @@ public sealed class LlmCopyWriter(
     /// completion as an OWNER-TRUSTED fact (mirrors <see cref="SegmentKind.ContextSegment"/>'s own
     /// fact-block trust, F138.2's "supported by the fact block" contract, now scoped to the owner's
     /// own words), riding the SAME <see cref="RequestCleanedCompletionAsync"/> machinery (single-flight
-    /// gate, hygiene, the F138.4 re-ask ladder, F139 cause stamping) every other LLM-authored kind
+    /// gate, hygiene, the rules flow's one re-ask, F139 cause stamping) every other LLM-authored kind
     /// already shares — plus one ADDITIONAL check no other kind carries: the case-folded message CORE
     /// must survive in the rendered copy (SPEC F144.3, the F68.4 case-folded-survival precedent),
-    /// checked and re-asked exactly like any other truth-gate violation (see
-    /// <see cref="CheckTruthGate"/>'s own <c>requiredCore</c> parameter).
+    /// judged and re-asked like any other flag (the <c>owner-message</c> rule calls
+    /// <see cref="CopyClaims.CheckContainment"/> on the talk's owner-message core).
     ///
     /// <para>
     /// <b>Why NOT <see cref="WriteAsync"/>'s own <see cref="SegmentRequest.Kind"/> routing:</b>
@@ -654,10 +590,10 @@ public sealed class LlmCopyWriter(
     /// </para>
     ///
     /// <para>
-    /// <b>THE FALLBACK LAW (SPEC F144.4) lives here as ONE early return plus the existing ladder's
+    /// <b>THE FALLBACK LAW (SPEC F144.4) lives here as ONE early return plus the rules flow's
     /// existing null floor</b> — this method never throws (except the caller's own cancellation,
     /// propagated) and never returns partial/violating copy: a disabled writer, an unreachable
-    /// endpoint, a blown render budget, or an exhausted ladder (containment or fact/clock violation)
+    /// endpoint, a blown render budget, or a re-ask flagged again (containment or fact/clock violation)
     /// all resolve to <see langword="null"/> — the caller's own signal (the Orchestrator's announcement
     /// vend step) to render <paramref name="message"/> itself, verbatim, through the SAME
     /// <c>IVerbatimSegmentRenderer</c> F144.2 already uses. The caller's whole fallback is one
@@ -690,7 +626,7 @@ public sealed class LlmCopyWriter(
     /// LeadIn/BackAnnounce/SignOff/SignOn/ContextSegment render. RULED: in
     /// <see cref="DegradationMode.Hard"/>, this method skips the flavor attempt entirely and takes the
     /// F144.4 verbatim floor immediately — the owner's own message still airs, exactly as it would
-    /// after an exhausted ladder; nothing is lost but the DJ's in-character framing. Implemented the
+    /// after a re-ask flagged again; nothing is lost but the DJ's in-character framing. Implemented the
     /// lightest lawful way: this method already takes <see cref="degradationMode"/>
     /// (<see cref="IDegradationModeReader"/>) for its own <see cref="LlmCallRing"/> mode stamp — the
     /// SAME read seam <see cref="DegradationGatedCopyWriter"/> itself reads through
@@ -716,7 +652,7 @@ public sealed class LlmCopyWriter(
         if (degradationMode.CurrentMode == DegradationMode.Hard)
             return null;
 
-        // T788: a blank owner message is no fact block. Refusing it here keeps legacy's CheckFacts (which would read it as a
+        // T788: a blank owner message is no fact block. Refusing it here keeps the fact rules (which would read it as a
         // blank block) and the DJ snapshot (which carries no facts for it) agreeing; the caller airs the plain copy, as for any null.
         if (string.IsNullOrWhiteSpace(message))
             return null;
@@ -724,8 +660,7 @@ public sealed class LlmCopyWriter(
         var attemptedAt = DateTimeOffset.UtcNow;
         LlmOptions? cfg = null;
         Persona? persona = null;
-        var handoff = new RenderHandoff(); // T800: rules mode parks the accepted attempt here; no callback rides an announcement
-        var rulesMode = rulesFlow?.IsOn() ?? false; // read once per talk
+        var handoff = new RenderHandoff(); // the flow's accepted attempt is parked here, then handed back with the utterance id
         try
         {
             cfg = optionsMonitor.CurrentValue;
@@ -738,8 +673,8 @@ public sealed class LlmCopyWriter(
             var card = await personaAccessor.ResolveCardAsync(ct);
 
             var cleanup = await RequestCleanedCompletionAsync(
-                cfg, request, persona, card, updateTasteMemory: false, spendQuirks: true, patterFact: null, showFlavorFact: null,
-                queueWaitBudget: null, announcementMessage: message, handoff, rulesMode, ct);
+                cfg, request, persona, card, updateTasteMemory: false, spendQuirks: true, patterFact: null,
+                queueWaitBudget: null, announcementMessage: message, handoff, ct);
             var cleaned = TextOf(cleanup);
             if (cleaned is null)
             {
@@ -752,7 +687,7 @@ public sealed class LlmCopyWriter(
             }
 
             // T800 (F220.13): an accepted announcement has no utterance, so the recording rules hear of it with a null id.
-            if (cleaned is not null && rulesFlow is not null && handoff.AcceptedTalk is { } acceptedTalk)
+            if (cleaned is not null && handoff.AcceptedTalk is { } acceptedTalk)
                 await rulesFlow.AcceptedAsync(acceptedTalk, utteranceId: null, ct);
             return cleaned;
         }
@@ -867,114 +802,6 @@ public sealed class LlmCopyWriter(
             : null;
 
     /// <summary>
-    /// SPEC F116.3 (STORY-308, PLAN T249) — the show-flavor line's own pull point, mirroring
-    /// <see cref="TakeDuePatterFactForOnAirRender"/> exactly one seam over: called exclusively from
-    /// <see cref="WriteAsync"/>, for the SAME two music-adjacent kinds
-    /// (<see cref="LlmPromptBuilder.IsPatterFactKind"/> — shared, not duplicated, so the two seams can
-    /// never drift on which kinds are eligible), and ONLY when <see cref="WriteAsync"/>'s own
-    /// <c>patterFact</c> is null.
-    ///
-    /// <see cref="IShowFlavorLineSource.TryTakeDueShowLine"/> is a CONSUMING read (see that interface's
-    /// own remarks) — this method, and this method alone, ever calls it, and it is called from nowhere
-    /// but <see cref="WriteAsync"/>, and only on that null-patterFact branch (SPEC F116.3's own
-    /// arbitration: "context wins... the show gate stays open for the next eligible break" — simply
-    /// never calling this seam when a context fact already claimed the slot is what keeps a lost show
-    /// line from spending its own cadence window; a "call and discard" shape would still burn it, the
-    /// exact CQS trap <see cref="TakeDuePatterFactForOnAirRender"/>'s own remarks describe one seam
-    /// over). <see cref="WritePreviewAsync"/> never calls this method at all, for the identical reason
-    /// it never calls <see cref="TakeDuePatterFactForOnAirRender"/>.
-    /// </summary>
-    /// <param name="crosstalkAiredThisBreak">
-    /// SPEC F127.9 — same gate, same reason, as <see cref="TakeDuePatterFactForOnAirRender"/>'s own
-    /// identically-named parameter one seam over.
-    /// </param>
-    ShowFlavorFact? TakeDueShowFlavorLineForOnAirRender(SegmentKind kind, bool crosstalkAiredThisBreak) =>
-        LlmPromptBuilder.IsPatterFactKind(kind) && !crosstalkAiredThisBreak
-            ? (showFlavorLineSource ?? NoOpShowFlavorLineSource.Instance).TryTakeDueShowLine()
-            : null;
-
-    /// <summary>
-    /// The quirk selection for this render, or null to let the prompt builder sample plain as before (no
-    /// selector registered). A selector fault costs this break its quirks, never the segment (F12.4).
-    /// </summary>
-    async Task<QuirkSelection?> SelectQuirksAsync(
-        SegmentRequest request, PersonaCard? card, bool spend, CancellationToken ct)
-    {
-        if (quirkSelector is null)
-            return null;
-
-        ShiftKey.TryParse(request.ShiftKeyText, out var shiftKey);
-        try
-        {
-            var selection = await quirkSelector.SelectAsync(request.PersonaId, card, shiftKey, spend, ct);
-            return selection;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Quirk selection failed for {Kind}; this break airs without quirks", request.Kind);
-            return QuirkSelection.None;
-        }
-    }
-
-    /// <summary>
-    /// The never-mention list for this break (SPEC F218.19), or <see cref="MemoryPacket.Empty"/> when recall is not wanted,
-    /// memory is off, or there is no persona section to carry it. Rows no longer reach the prompt (F218.40) and nothing is
-    /// marked aired here: a callback ask carries the one memory (<see cref="PlanCallbackAsync"/>). A fault costs this
-    /// break the list, never the segment (F12.4).
-    /// </summary>
-    async Task<MemoryPacket> RecallMemoryAsync(SegmentRequest request, bool onAir, bool hasPersonaSection, CancellationToken ct)
-    {
-        if (memoryRecall is null || !MemoryOnAir(request, onAir, hasPersonaSection, out var personaId, out var budget))
-            return MemoryPacket.Empty;
-
-        try
-        {
-            return await memoryRecall.NeverMentionAsync(personaId, budget, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Memory recall failed for {Kind}; this break airs without memory", request.Kind);
-            return MemoryPacket.Empty;
-        }
-    }
-
-    /// <summary>
-    /// SPEC F218.40/F218.41 - the callback ask for this break, planned INSIDE the single-flight section so the offer row
-    /// is written before the render dispatches (F218.44). Null for a preview or any off-air call (no
-    /// <paramref name="slot"/>), memory off (F218.21), no persona section, or a kind that carries none. The ask is also
-    /// parked in <paramref name="slot"/> so the recording caller settles it, fallback line included.
-    /// </summary>
-    async Task<CallbackAsk?> PlanCallbackAsync(
-        SegmentRequest request, Persona? persona, PersonaCard? card, bool hasPersonaSection, RenderHandoff? slot, CancellationToken ct)
-    {
-        if (callbacks is null || slot is null || !CallbackKinds.Carries(request.Kind)
-            || !MemoryOnAir(request, onAir: true, hasPersonaSection, out _, out _))
-            return null;
-
-        slot.Ask = await callbacks.AskAsync(request, persona, card, ct);
-        return slot.Ask;
-    }
-
-    /// <summary>The F218.21 "memory is on" gate both memory paths share: on air, a persona section, a persona, and a window at the 8192 floor.</summary>
-    bool MemoryOnAir(SegmentRequest request, bool onAir, bool hasPersonaSection, out long personaId, out MemoryBudget budget)
-    {
-        personaId = request.PersonaId ?? 0;
-        budget = contextWindow?.Budget ?? MemoryBudget.Off;
-        return onAir && hasPersonaSection && request.PersonaId is not null && budget.MemoryOn;
-    }
-
-    static string? CombineFacts(string? contextFacts, string? memoryFacts) =>
-        contextFacts is null || memoryFacts is null ? contextFacts : contextFacts + "\n" + memoryFacts;
-
-    /// <summary>
     /// The persona's newest utterances, newest first, in ONE store read per render: enough for the
     /// recent-lines block (<see cref="LlmPromptBuilder.RecentLinesInPrompt"/>, F218.10/F218.37: on whenever the persona has utterances, memory budget or not) and, when
     /// <paramref name="needHistory"/>, for the repeat check's window (F218.11) even with memory
@@ -1033,78 +860,6 @@ public sealed class LlmCopyWriter(
     }
 
     /// <summary>
-    /// SPEC F218.11 — phrases in <paramref name="copy"/> that repeat the persona's last
-    /// <see cref="RepetitionWindow"/> real (non-template) utterances or a spent <c>maxPerShift</c> quirk.
-    /// Spent = a capped rule on the card the selector did NOT hand this break: the selected ones were
-    /// only just spent for THIS render, so counting them would stop the catchphrase airing even once.
-    /// </summary>
-    IReadOnlyList<string> FindRepeats(
-        string copy, SegmentRequest request, string? personaName, IReadOnlyList<UtteranceEntry> recent,
-        PersonaCard? card, QuirkSelection? quirkSelection, IReadOnlyList<TaglineStatus> taglines) =>
-        repetitionCheck is null
-            ? []
-            : FindRepeats(repetitionCheck, copy, request, personaName, recent, card, quirkSelection, taglines);
-
-    /// <summary>The check itself, static so the <c>repeat-phrases</c> parity specs run the real legacy path without building a writer.</summary>
-    internal static IReadOnlyList<string> FindRepeats(
-        IRepetitionCheck repetitionCheck, string copy, SegmentRequest request, string? personaName,
-        IReadOnlyList<UtteranceEntry> recent, PersonaCard? card, QuirkSelection? quirkSelection,
-        IReadOnlyList<TaglineStatus> taglines)
-    {
-        var recentTexts = recent.Where(e => !e.Fallback).Take(RepetitionWindow).Select(e => e.Text).ToList();
-        var result = repetitionCheck.Check(
-            SoundTags.Strip(copy), // SPEC F219.18
-            new RepetitionContext(
-                recentTexts, CappedNotSelectedRules(card, quirkSelection), personaName, request.StationName,
-                request.Track?.Title, request.Track?.Artist, request.Track?.Album, request.Track?.Year,
-                request.CrossingTrackTitle, request.CrossingTrackArtist,
-                AllowedPhrases: taglines.Where(t => t.Available).Select(t => t.Span).ToList(),
-                UnavailablePhrases: taglines.Where(t => !t.Available).Select(t => t.Span).ToList()));
-        return result.Hits.Select(h => h.Phrase).ToList();
-    }
-
-    /// <summary>
-    /// The capped (<c>maxPerShift</c>) rules the selector did NOT hand this break, treated as spent for the shift.
-    /// The exact shift spend count needs a port change; an unselected capped quirk that airs would also bypass
-    /// the cap (no spend recorded). Shared by the repeat check and the tagline ledger so they cannot disagree:
-    /// the selector already wrote THIS break's spend row, so a rule it just selected must stay available.
-    /// </summary>
-    internal static IReadOnlyList<string> CappedNotSelectedRules(PersonaCard? card, QuirkSelection? quirkSelection) =>
-        quirkSelection is null
-            ? []
-            : (card?.QuirkRules ?? [])
-                .Where(r => r.MaxPerShift is not null && !quirkSelection.Lines.Contains(r.Text, StringComparer.Ordinal))
-                .Select(r => r.Text).ToList();
-
-    /// <summary>
-    /// SPEC F218.30–.31: tagline statuses for this on-air break, or none (preview, no ledger, no card). Pure; no I/O.
-    /// </summary>
-    IReadOnlyList<TaglineStatus> EvaluateTaglines(
-        PersonaCard? card, QuirkSelection? quirkSelection, IReadOnlyList<UtteranceEntry> recent, bool onAir) =>
-        onAir && taglineLedger is not null && card is not null
-            ? taglineLedger.Evaluate(card, recent, CappedNotSelectedRules(card, quirkSelection), timeProvider.GetUtcNow())
-            : [];
-
-    /// <summary>One <c>repeat-caught</c> booth row per caught attempt (SPEC F218.13); needs a persona to name.</summary>
-    void PublishRepeatCaught(SegmentRequest request, IReadOnlyList<string> phrases, RepeatOutcome outcome)
-    {
-        if (request.PersonaId is { } personaId && phrases.Count > 0)
-            events.Publish(new RepeatCaught(personaId, string.Join(", ", phrases), outcome));
-    }
-
-    /// <summary>
-    /// SPEC F218.35: the repeat-only <paramref name="verdict"/>'s copy with the repeated sentences cut, when that
-    /// is fit to air (see <see cref="RepeatTrim.Remainder"/>); null otherwise. A truth-gate verdict never trims.
-    /// </summary>
-    string? TrimmedRepeat(
-        string candidate, CopyGateVerdict verdict, SegmentRequest request, Func<string, CopyGateVerdict> check) =>
-        verdict.FailedTruth
-            ? null
-            : RepeatTrim.Remainder(
-                sentenceTrimmer, candidate, verdict.RepeatedPhrases, request.Track?.Title, request.Track?.Artist,
-                text => check(text).Passed);
-
-    /// <summary>
     /// T812 (F220.33): the opener inputs for the snapshot of this DJ line, on the station clock. Null for a persona-less
     /// render or when no history is wired; a failed read is the reader's Warning and null, never a failed line.
     /// </summary>
@@ -1116,7 +871,7 @@ public sealed class LlmCopyWriter(
     /// <summary>
     /// T800: the writer-side inputs of one rules-mode render (SPEC F220.7, F220.21): the rows the judges read, the taste notes the
     /// vary-taste rule compares, and whether the break's one extra line is spoken for. Recent lines are shown to the shapers only
-    /// where legacy offers them, a persona with a soul or quirks (Dean 11-25). Runs inside the single-flight section.
+    /// for a persona with a soul or quirks (Dean 11-25). Runs inside the single-flight section.
     /// </summary>
     async Task<DjLineRulesRender> BuildRulesRenderAsync(
         SegmentRequest request, Persona? persona, PersonaCard? card, string? personaName, string? factBlock,
@@ -1150,8 +905,8 @@ public sealed class LlmCopyWriter(
     // (RecordUnaired). Any future off-air caller passing null gets the same: no recorder settles anything.
     async Task<LlmCopyCleanupResult> RequestCleanedCompletionAsync(
         LlmOptions cfg, SegmentRequest request, Persona? persona, PersonaCard? card,
-        bool updateTasteMemory, bool spendQuirks, ContextPatterFact? patterFact, ShowFlavorFact? showFlavorFact,
-        TimeSpan? queueWaitBudget, string? announcementMessage, RenderHandoff? handoff, bool rulesMode, CancellationToken ct)
+        bool updateTasteMemory, bool spendQuirks, ContextPatterFact? patterFact,
+        TimeSpan? queueWaitBudget, string? announcementMessage, RenderHandoff? handoff, CancellationToken ct)
     {
         // LOW-5 (PLAN T342 round 2, parameter-shape finding): announcementMessage carries FOUR
         // distinct meanings through the rest of this method — which LlmCallKind to stamp, which
@@ -1163,8 +918,8 @@ public sealed class LlmCopyWriter(
         // announcement call", never provably in sync). callKind and factBlock need nothing this
         // method computes LATER (both depend only on announcementMessage/request, already in scope),
         // so both resolve fully right here; requiredCore is announcementMessage itself, given its own
-        // name so every later reference — the prompt-selector below, and CheckTruthGate's own
-        // parameter one seam over — reads this ONE local rather than announcementMessage's own
+        // name so every later reference — the prompt-selector below, and the owner-message
+        // core the rules judge — reads this ONE local rather than announcementMessage's own
         // nullability a second, third, or fourth time. Stamped onto every recorder.Record call below
         // (SPEC F139.1) so a truth-gate reject on THIS lane is visible on the F139 bench/cause surface
         // as its own kind, never folded into ordinary Copy noise (this task's own carry-forward).
@@ -1186,14 +941,14 @@ public sealed class LlmCopyWriter(
         // uniformly for every path keeps this the one recording point instead of two.
         //
         // startedAt is REASSIGNED, not read-only (T331 review finding F4b): it names WHICHEVER call
-        // is currently in flight, mirroring userPrompt's own reassignment below — RunGateLadderAsync
+        // is currently in flight, mirroring userPrompt's own reassignment below — the rules flow's re-ask
         // moves it to a re-ask's own dispatch instant the moment that call actually fires, so the
-        // catch-all far below (and this render's OWN success recording, if the ladder never fires at
+        // catch-all far below (and this render's OWN success recording, if no re-ask fires at
         // all) both always attribute a fault/success to the call that actually produced it, never to
         // an earlier call's timing.
         var startedAt = timeProvider.GetUtcNow();
         var mode = degradationMode.CurrentMode;
-        // gh-#429: the SAME card-first-then-legacy-row precedence the prompt's own self-name-mention
+        // gh-#429: the SAME card-first-then-persona-row precedence the prompt's own self-name-mention
         // line already uses (LlmPromptBuilder.BuildSelfNameMentionLine) — resolved once, up front, so
         // the ring entry names whichever persona authored this call whether it succeeds or faults.
         var personaName = LlmPromptBuilder.ResolveName(persona, card);
@@ -1232,402 +987,67 @@ public sealed class LlmCopyWriter(
 
             var http = httpClientFactory.CreateClient(HttpClientName);
 
-            // Built before the request goes out (moved ahead of EndpointUri.Combine, T41 review
-            // finding) so systemPrompt/userPrompt are available to the ring for every failure this
-            // method can raise, not just the ones after prompt assembly.
-            //
-            // gh-#150: real DJs occasionally say their own name. The roll is taken HERE, outside
-            // the pure builder (the same posture BuildStationClockLine takes with StationLocalNow —
-            // nondeterminism stays injectable at the seam, the builder stays a pure function), from
-            // Random.Shared — the source the builder's own SampleQuirks and Orchestration's
-            // SystemRandomSource already standardize on. The builder enforces the persona gate
-            // itself: with no persona section there is no line, however the roll lands.
-            var mentionOwnName = selfNameRandom.NextDouble() < LlmPromptBuilder.SelfNameMentionProbability;
-            // Captured once (SPEC F138.5, PLAN T331): BuildSystemPrompt's own clock guard line and
-            // BuildUserContent's station clock line below must provably read the SAME instant — the
-            // identical discipline CopyClaims.CheckClock's own remarks already require of its caller.
+            // Captured once (SPEC F138.5, PLAN T331): the prompt's clock guard line and its station clock line must
+            // provably read the SAME instant.
             var stationLocalNow = StationLocalNow();
 
-            // T800 (F220.10): in rules mode the whole render below this line (quirks, taglines, memory, callback, the gate
-            // ladder, the repeat trim) is replaced by DjLineRulesFlow. Everything above and the single-flight gate are shared.
-            if (rulesFlow is not null && rulesMode)
-            {
-                var render = await BuildRulesRenderAsync(
-                    request, persona, card, personaName, contextFactBlock, requiredCore, patterFact, updateTasteMemory,
-                    spendQuirks, ct);
-                var rulesResult = await rulesFlow.RunAsync(
-                    render,
-                    shaping =>
+            // The render: DjLineRulesFlow shapes the prompt, asks, cleans, judges and re-asks once (F220.10). The writer owns the
+            // single-flight gate, the HTTP call, the fixed clean-up and the call ring (through DjLineRulesCalls).
+            var render = await BuildRulesRenderAsync(
+                request, persona, card, personaName, contextFactBlock, requiredCore, patterFact, updateTasteMemory,
+                spendQuirks, ct);
+            var rulesResult = await rulesFlow.RunAsync(
+                render,
+                shaping =>
+                {
+                    var rulesPrompt = BreakPromptComposer.Compose(new BreakPromptInputs(
+                        request, persona, card, MentionOwnName: false, Quirks: null, RecentLines: [], cfg.MaxCopyChars,
+                        stationLocalNow, PreviouslyVoicedTasteNotes: [])
                     {
-                        var rulesPrompt = BreakPromptComposer.Compose(new BreakPromptInputs(
-                            request, persona, card, MentionOwnName: false, Quirks: null, RecentLines: [], cfg.MaxCopyChars,
-                            stationLocalNow, PreviouslyVoicedTasteNotes: [])
-                        {
-                            SoundTags = soundTagOffers?.Current,
-                            AnnouncementMessage = requiredCore,
-                            PatterFact = patterFact?.Fact,
-                            Shaping = shaping,
-                        });
-                        systemPrompt = rulesPrompt.System;
-                        userPrompt = rulesPrompt.User;
-                        return rulesPrompt;
-                    },
-                    new DjLineRulesCalls(AskAsync, RecordCall),
-                    timeoutCts.Token);
-                if (handoff is not null)
-                    handoff.AcceptedTalk = rulesResult.Accepted;
-                else if (rulesResult.Accepted is { } unaired)
-                    rulesFlow.RecordUnaired(unaired); // a preview never airs: its row is written, no recorder settles anything
-                return rulesResult.Cleanup;
+                        SoundTags = soundTagOffers?.Current,
+                        AnnouncementMessage = requiredCore,
+                        PatterFact = patterFact?.Fact,
+                        Shaping = shaping,
+                    });
+                    systemPrompt = rulesPrompt.System;
+                    userPrompt = rulesPrompt.User;
+                    return rulesPrompt;
+                },
+                new DjLineRulesCalls(AskAsync, RecordCall),
+                timeoutCts.Token);
+            if (handoff is not null)
+                handoff.AcceptedTalk = rulesResult.Accepted;
+            else if (rulesResult.Accepted is { } unaired)
+                rulesFlow.RecordUnaired(unaired); // a preview never airs: its row is written, no recorder settles anything
+            return rulesResult.Cleanup;
 
-                // One completion call and its fixed clean-up. userPrompt AND startedAt are reassigned, as the ladder's re-ask does,
-                // so a fault is attributed to the call that raised it; timeoutCts.Token keeps the whole flow inside Llm:TimeoutSeconds.
-                async Task<DjLineReply> AskAsync(int attempt, string prompt)
-                {
-                    userPrompt = prompt;
-                    if (attempt > 1)
-                        startedAt = timeProvider.GetUtcNow();
+            // One completion call and its fixed clean-up. userPrompt AND startedAt are reassigned on a re-ask,
+            // so a fault is attributed to the call that raised it; timeoutCts.Token keeps the whole flow inside Llm:TimeoutSeconds.
+            async Task<DjLineReply> AskAsync(int attempt, string prompt)
+            {
+                userPrompt = prompt;
+                if (attempt > 1)
+                    startedAt = timeProvider.GetUtcNow();
 
-                    var rulesReply = await PostChatCompletionAsync(
-                        http, EndpointUri.Combine(cfg.Endpoint, "/v1/chat/completions"), cfg, systemPrompt ?? string.Empty,
-                        prompt, DeriveMaxTokens(cfg.MaxCopyChars), timeoutCts.Token);
-                    if (attempt == 1 && updateTasteMemory)
-                        previousBreakTasteNotes = LlmPromptBuilder.DescribeFiredRules(request.Track?.PersonaPick?.FiredRules ?? []);
+                var rulesReply = await PostChatCompletionAsync(
+                    http, EndpointUri.Combine(cfg.Endpoint, "/v1/chat/completions"), cfg, systemPrompt ?? string.Empty,
+                    prompt, DeriveMaxTokens(cfg.MaxCopyChars), timeoutCts.Token);
+                if (attempt == 1 && updateTasteMemory)
+                    previousBreakTasteNotes = LlmPromptBuilder.DescribeFiredRules(request.Track?.PersonaPick?.FiredRules ?? []);
 
-                    var rulesCleanup = CleanupOf(rulesReply, cfg.MaxCopyChars, personaName, soundTagOffers?.Current?.Tags);
-                    LogIfTrimmed(request, personaName, rulesCleanup);
-                    return new DjLineReply(rulesReply.Content, rulesCleanup);
-                }
-
-                void RecordCall(DjLineReply rulesReply, bool flagged)
-                {
-                    var (rulesOutcome, rulesCause) = flagged
-                        ? (LlmCallOutcome.Ok, LlmCallCause.RuleFlagged)
-                        : ClassifyCleanup(rulesReply.Cleanup);
-                    recorder.Record(
-                        personaName, systemPrompt, userPrompt, rulesReply.Raw, startedAt, ElapsedMs(startedAt),
-                        rulesOutcome, statusDetail: null, mode, rulesCause, cfg.Model, callKind);
-                }
+                var rulesCleanup = CleanupOf(rulesReply, cfg.MaxCopyChars, personaName, soundTagOffers?.Current?.Tags);
+                LogIfTrimmed(request, personaName, rulesCleanup);
+                return new DjLineReply(rulesReply.Content, rulesCleanup);
             }
 
-            // T686 (F218.7): quirks are chosen HERE, inside the critical section, so a maxPerShift
-            // spend row is written before this render is dispatched. spendQuirks is true for every
-            // on-air path (segments and announcements) and false only for the preview; an on-air
-            // request without a shift key cannot record a spend, so the selector keeps capped quirks out.
-            var quirkSelection = await SelectQuirksAsync(request, card, spend: spendQuirks, ct);
-            // The repeat check is an on-air post-check: a preview (spendQuirks false) never re-asks or logs.
-            var checkRepeats = repetitionCheck is not null && spendQuirks;
-            var useTaglines = spendQuirks && taglineLedger is not null;
-            var recentEntries = await ReadRecentEntriesAsync(request, checkRepeats || useTaglines, ct);
-            var taglineEntries = await ReadTaglineEntriesAsync(request, recentEntries, useTaglines, ct);
-            var taglines = EvaluateTaglines(card, quirkSelection, taglineEntries, onAir: spendQuirks);
-            // T701/T736 (F218.19, F218.40): on-air only, inside the critical section. The prompt carries the never-mention
-            // list and, for a callback break, the one asked-for memory; the offer row is written before the render.
-            var onAirBreak = spendQuirks && requiredCore is null;
-            var hasPersonaSection = LlmPromptBuilder.HasPersonaSection(persona, card, quirkSelection);
-            var memory = await RecallMemoryAsync(request, onAirBreak, hasPersonaSection, ct);
-            var callbackAsk = await PlanCallbackAsync(
-                request, persona, card, hasPersonaSection, onAirBreak ? handoff : null, ct);
-            // F218.42/F218.23: the asked-for memory joins the facts only where a fact check already runs. Callbacks ride
-            // LeadIn/BackAnnounce only (F218.40), which have no fact block, so today this arm is inert: memory must not
-            // switch the digit/condition-word check on for ordinary patter.
-            var factBlock = CombineFacts(contextFactBlock, callbackAsk is null ? null : LlmPromptBuilder.CallbackFacts(callbackAsk));
-            // F218.37: the block never waits for the memory budget; previews list it too.
-            IReadOnlyList<string> recentLines = recentEntries.Take(LlmPromptBuilder.RecentLinesInPrompt).Select(e => e.Text).ToList();
-            // Read HERE — after WaitAsync above, i.e. already inside the single-flight critical
-            // section — not by the caller before this method was ever invoked (SPEC F83.1, T65
-            // review finding): Orchestrator.EnqueuePatterAsync starts a unit's BackAnnounce and
-            // LeadIn renders concurrently, so reading the field any earlier could race the second
-            // render's snapshot against the first render's own write. Only an on-air call
-            // (updateTasteMemory) reads the real field; a preview always compares against empty.
-            IReadOnlyList<string> previouslyVoicedTasteNotes = updateTasteMemory ? previousBreakTasteNotes : [];
-            // patterFact?.Fact (SPEC F107.5, PLAN T225): already TAKEN by the caller (WriteAsync, via
-            // TakeDuePatterFactForOnAirRender) — this method only renders what it was handed, it
-            // never calls IContextPatterFactSource itself. Null for every WritePreviewAsync call.
-            // showFlavorFact (SPEC F116.3, PLAN T249): the same shape one seam over, already TAKEN by
-            // WriteAsync via TakeDueShowFlavorLineForOnAirRender, and only ever non-null when
-            // patterFact above was null (context wins) — BuildUserContent enforces that structurally
-            // too (its own defense-in-depth `?? ` fallback), so this call passes both through as-is.
-            //
-            // SPEC F144.3 (PLAN T342): an announcement takes its OWN dedicated prompt builder —
-            // BuildAnnouncementUserContent, never BuildUserContent's per-kind switch (see
-            // WriteAnnouncementAsync's own remarks for why Announcement never joins that switch at
-            // all). requiredCore (LOW-5: the same local callKind/factBlock above already derive from)
-            // is non-null on exactly one caller (WriteAnnouncementAsync), so this branch can never
-            // fire for an ordinary WriteAsync/WritePreviewAsync call.
-            var composed = BreakPromptComposer.Compose(new BreakPromptInputs(
-                request, persona, card, mentionOwnName, quirkSelection, recentLines, cfg.MaxCopyChars,
-                stationLocalNow, previouslyVoicedTasteNotes)
+            void RecordCall(DjLineReply rulesReply, bool flagged)
             {
-                Taglines = taglines,
-                Memory = memory,
-                Callback = callbackAsk,
-                SoundTags = soundTagOffers?.Current,
-                AnnouncementMessage = requiredCore,
-                PatterFact = patterFact?.Fact,
-                ShowFlavor = showFlavorFact,
-            });
-            systemPrompt = composed.System;
-            userPrompt = composed.User;
-
-            // No boot-frozen BaseAddress (F36.2) — the endpoint is read from CurrentValue above and an
-            // absolute URI is built per call (EndpointUri preserves a subpath in Llm:Endpoint, e.g.
-            // https://host/openai — a plain new Uri(base, "/v1/...") would drop it, T3 review finding),
-            // so a live PUT to Llm:Endpoint applies on the next render.
-            var requestUri = EndpointUri.Combine(cfg.Endpoint, "/v1/chat/completions");
-
-            var reply = await PostChatCompletionAsync(
-                http, requestUri, cfg, systemPrompt, userPrompt, DeriveMaxTokens(cfg.MaxCopyChars), timeoutCts.Token);
-            var text = reply.Content;
-
-            // Written HERE, STILL inside the single-flight critical section (SPEC F83.1, T65 review
-            // finding) — only for an on-air call (updateTasteMemory), and only once the call has
-            // actually succeeded; an exception anywhere above skips straight to the catch-all below,
-            // leaving the field untouched for whichever break renders next. Doing the write before
-            // singleFlight.Release() (in the finally below) is what guarantees the second render of
-            // a concurrent BackAnnounce/LeadIn pair always sees THIS break's fresh notes rather than
-            // a snapshot taken before this call ever ran.
-            if (updateTasteMemory)
-                previousBreakTasteNotes = LlmPromptBuilder.DescribeFiredRules(request.Track?.PersonaPick?.FiredRules ?? []);
-
-            // Hygiene + the F123.2 sentence-boundary salvage run HERE, inside the one ring-recording
-            // point (SPEC F123.2-F123.4, STORY-319, PLAN T263), so a trim is visible to the ring as
-            // its own outcome instead of only discoverable by re-reading Response after the fact.
-            // gh-#620: a reasoning-only reply is recognised BEFORE hygiene ever sees the (empty) text,
-            // so the fallback WARN can name the real cause; see CleanupOf's own remarks.
-            var cleanup = CleanupOf(reply, cfg.MaxCopyChars, personaName, soundTagOffers?.Current?.Tags);
-            LogIfTrimmed(request, personaName, cleanup);
-
-            // SPEC F138.2/F138.3/F138.4 (STORY-350, STORY-351, PLAN T331/T332) — the truth-gate
-            // stage, covering every LLM-authored kind, not the context lane alone (as of PLAN T342,
-            // also the announcement flavor lane below — a call this method itself, not IsLlmAuthored,
-            // routes here). Composed as ONE
-            // check (CheckTruthGate below), never two chained ladder runs — the T331 reviewer ruling
-            // RunGateLadderAsync's own remarks restate: a second ladder invocation could never
-            // see the first's own re-ask reply, so a ContextSegment render facing BOTH a fact
-            // violation and a clock violation must clear both in the SAME gate/re-ask cycle. factBlock
-            // is non-null ONLY for a ContextSegment render carrying a non-empty fact block (F138.2's
-            // own "never even ask" discipline for the FACTS half specifically — see below); the clock
-            // half of CheckTruthGate always runs for every kind reaching this point, ContextSegment
-            // included (F138.3's own "all patter kinds": LeadIn, BackAnnounce, and — since they
-            // resolve through this exact same seam — SignOff/SignOn get it for free, no separate
-            // wiring needed).
-            //
-            // No Kind-based whole-gate carve-out for a factless ContextSegment (review round-2
-            // finding F1, PLAN T332 — an earlier revision of this method skipped the WHOLE gate,
-            // clock half included, for that case; deleted): CheckTruthGate's own factBlock is-null
-            // guard already keeps F138.2's "never even ask" scoped to the FACTS half alone, so
-            // deleting the second, Kind-based gate here is strictly less code covering strictly more
-            // spec, not a behavior loss. A factless ContextSegment is structurally unreachable on the
-            // AIR path — Orchestrator.BuildContextSegmentRequestAsync's own blank-facts guard
-            // (Orchestrator.cs, "no segment facts (SPEC F107.6)") never builds a ContextSegment
-            // SegmentRequest without one — but IS reachable from GenWave.Host.Api.PersonaController.Preview
-            // (TryParseKind accepts any SegmentKind name, and a preview never supplies ContextFacts at
-            // all), so a factless ContextSegment preview now gets the clock half exactly like every
-            // other kind, rather than silently skipping it. Also gated on TextOf(cleanup): hygiene
-            // already rejecting the reply outright (empty, or over-length with nothing salvageable)
-            // falls straight through to the unchanged switch/record below — there is no candidate text
-            // to check claims against, and the existing OverLength/EmptyCompletion rung already covers
-            // that case correctly. factBlock (LOW-5: hoisted to this method's own top, alongside
-            // callKind/requiredCore) already folds in announcementMessage for exactly this reason —
-            // see that derivation's own remarks.
-            if (TextOf(cleanup) is { } candidate)
-            {
-                var ladderResult = await RunGateLadderAsync(
-                    candidateText =>
-                    {
-                        var truth = CheckTruthGate(
-                            candidateText, factBlock, stationLocalNow, request.Track?.Title, request.StationName,
-                            requiredCore);
-                        if (!truth.Passed)
-                            return new CopyGateVerdict(truth.Violations, []);
-
-                        // SPEC F218.11: only copy that cleared the truth gate is checked for repeats.
-                        return new CopyGateVerdict(
-                            [],
-                            checkRepeats
-                                ? FindRepeats(candidateText, request, personaName, recentEntries, card, quirkSelection, taglines)
-                                : []);
-                    },
-                    LlmPromptBuilder.BuildTruthGateReaskLine, candidate, text);
-                if (ladderResult is not null)
-                    return ladderResult;
-            }
-
-            // Ok still records the RAW reply (SPEC F73.1) regardless of outcome — a full reject
-            // (empty/no-sentence-fits) stays Ok exactly as before T263 (a hygiene decision the caller
-            // makes, not a fact about whether the call itself succeeded; see LlmCallOutcome.Ok's own
-            // remarks); a trim gets its own finer-grained outcome instead (LlmCallOutcome.Trimmed).
-            //
-            // SPEC F139.1 (STORY-353, PLAN T330): the additive Cause field splits the SAME three
-            // shapes finer still — a Trimmed salvage still aired, so it is Success exactly like an
-            // exact Fits; a full Rejected splits on WHY nothing survived (LlmCopyCleanupResult.Rejected's
-            // own WasOverLength, decided once at CleanCopy, never re-derived here).
-            var (ringOutcome, cause) = ClassifyCleanup(cleanup);
-            recorder.Record(
-                personaName, systemPrompt, userPrompt, text, startedAt, ElapsedMs(startedAt),
-                ringOutcome, statusDetail: null, mode, cause, cfg.Model, callKind);
-            // T788: attempt 1 passed the gate or never reached it; today's code aired or templated it as is.
-            // No usable text: ShadowCheckSupport.NoTextOutcome says whether it is dropped or falls to the template rung.
-            await ShadowAttemptOneAsync(
-                TextOf(cleanup) is null
-                    ? ShadowCheckSupport.NoTextOutcome(request, preview: !spendQuirks)
-                    : cleanup is LlmCopyCleanupResult.Trimmed ? TalkLegacyOutcome.Trimmed
-                    : TalkLegacyOutcome.Passed);
-            return cleanup;
-
-            // T788 (F220.19): after today's code decided attempt 1, hand the same reply to the shadow week. Judges only in
-            // shadow mode; a fault inside logs a Warning and changes nothing. Rows are what legacy read: the writer's own lists.
-            async Task ShadowAttemptOneAsync(TalkLegacyOutcome legacyOutcome)
-            {
-                if (shadowCheck is null || !shadowCheck.IsOn())
-                    return;
-
-                var cleanedText = TextOf(cleanup);
-                var openers = await ReadOpenersAsync(request, request.PersonaId ?? persona?.Id ?? 0, ct);
-                // Built inside the check's fault boundary: a throw while shaping the input must never reach the writer.
-                DjLineSnapshotInput BuildInput() => new(
-                    request, 1, cleanedText ?? string.Empty, request.PersonaId ?? persona?.Id ?? 0, personaName ?? string.Empty,
-                    card, factBlock, requiredCore, (stationClock?.Zone ?? timeProvider.LocalTimeZone).Id,
-                    recentEntries, taglineEntries, [], // the tagline window already holds the last hour's rows
-                    quirkSelection is null ? null : LegacyCatchphraseResult.From(card, quirkSelection, taglines),
-                    Preview: !spendQuirks,
-                    Openers: openers);
-                await shadowCheck.CheckAsync(request, BuildInput, text, cleanedText, legacyOutcome, ct);
-            }
-
-            // SPEC F138.4 (STORY-350, PLAN T331) — one truth-gate ladder run: gate
-            // firstCandidate against check; a repeat-only hit first tries the F218.35 sentence trim
-            // (remainder airs if usable), and otherwise exactly ONE re-ask, whose copy is trimmed the same way (its added
-            // prompt line built by buildReaskLine), then reclassify. A LOCAL function (T331 review
-            // finding — this method was pushing 190 lines with a SECOND ladder, PLAN T332's clock
-            // check, landing at this exact seam next) — not a private instance method — because it
-            // needs to REASSIGN userPrompt/startedAt and read http/requestUri/timeoutCts exactly the
-            // way the enclosing method already does (review finding F4b: the SAME reassign-not-shadow
-            // discipline userPrompt already followed for its own prompt text, now shared by startedAt
-            // too, so a fault raised by the re-ask's own call is attributed — prompt AND timing alike
-            // — to that call, never to the first). Returns null when check passed firstCandidate
-            // outright — the caller's own signal to fall through to its unchanged, non-gated
-            // classify/record path above; a non-null return is always this ladder's OWN final word,
-            // and the caller records nothing further.
-            //
-            // PLAN T332 folds facts and clock into ONE call to this same ladder rather than a second
-            // one (CheckTruthGate, the caller's own composite check, below) — never two chained
-            // ladder runs: a second RunGateLadderAsync invocation could never see the first's
-            // own re-ask reply, so it could only ever check the ORIGINAL candidate a second time,
-            // leaving whatever the first ladder's own re-ask actually said unchecked by the second
-            // check entirely. Composing the two checks into one function, called once, is what keeps
-            // this a single gate/re-ask/reclassify cycle regardless of how many claim classes it
-            // covers.
-            //
-            // Plain // comments, not /// (T331 review finding): a local function's XML doc comment
-            // never renders anywhere doc-gen actually reads it today, and would flag CS1587 the day
-            // a future doc-gen pass enables XML output for this project.
-            async Task<LlmCopyCleanupResult?> RunGateLadderAsync(
-                Func<string, CopyGateVerdict> check, Func<IReadOnlyList<ClaimViolation>, string> buildReaskLine,
-                string firstCandidate, string firstRawText)
-            {
-                var gateResult = check(firstCandidate);
-                if (gateResult.Passed)
-                    return null;
-
-                // SPEC F218.12/F218.13 (PLAN T693): the SAME single re-ask serves the repeat check — a
-                // break never costs more than one extra call, whichever check trips it.
-                if (TrimmedRepeat(firstCandidate, gateResult, request, check) is { } trimmed)
-                {
-                    // F218.35: air what is left; no second call. The call itself was fine, so it records as it would uncaught.
-                    PublishRepeatCaught(request, gateResult.RepeatedPhrases, RepeatOutcome.Trimmed);
-                    var (trimOutcome, trimCause) = ClassifyCleanup(cleanup);
-                    recorder.Record(
-                        personaName, systemPrompt, userPrompt, firstRawText, startedAt, ElapsedMs(startedAt),
-                        trimOutcome, statusDetail: null, mode, trimCause, cfg.Model, callKind);
-                    await ShadowAttemptOneAsync(TalkLegacyOutcome.Trimmed);
-                    return new LlmCopyCleanupResult.Fits(trimmed);
-                }
-
-                PublishRepeatCaught(request, gateResult.RepeatedPhrases, RepeatOutcome.ReAsked);
-
-                // The rejected first call gets its own honest ring entry (SPEC F138.4: each call in
-                // the ladder is its own call with its own entry) BEFORE the re-ask fires — never
-                // silently folded into whichever entry the re-ask itself produces.
+                var (rulesOutcome, rulesCause) = flagged
+                    ? (LlmCallOutcome.Ok, LlmCallCause.RuleFlagged)
+                    : ClassifyCleanup(rulesReply.Cleanup);
                 recorder.Record(
-                    personaName, systemPrompt, userPrompt, firstRawText, startedAt, ElapsedMs(startedAt),
-                    LlmCallOutcome.Ok, statusDetail: null, mode, gateResult.RejectCause, cfg.Model, callKind);
-                // T788: attempt 1 is decided (re-ask); record it before the re-ask call so a failing re-ask still leaves the row.
-                await ShadowAttemptOneAsync(TalkLegacyOutcome.ReAsked);
-
-                // Exactly ONE re-ask (F138.4), naming the violation. userPrompt AND startedAt are both
-                // REASSIGNED (never shadowed by a new local) so a fault raised by THIS call — timeout,
-                // non-2xx, connect — is attributed by this method's own catch-all below to the
-                // re-ask's own prompt and its own start time, and degrades through the EXACT SAME path
-                // an ordinary single-call failure already does: no new exception handling, no new
-                // "longer hold". Reusing timeoutCts.Token (not a fresh CancelAfter) is what bounds the
-                // whole ladder to this render's existing Llm:TimeoutSeconds budget — whatever the
-                // first call already spent is gone, and a budget that expires mid-reask throws
-                // OperationCanceledException exactly as it always would have for one call.
-                userPrompt = gateResult.FailedTruth
-                    ? $"{userPrompt}\n{buildReaskLine(gateResult.Violations)}"
-                    : LlmPromptBuilder.BuildRepeatReAsk(userPrompt, gateResult.RepeatedPhrases);
-                startedAt = timeProvider.GetUtcNow();
-                var reaskReply = await PostChatCompletionAsync(
-                    http, requestUri, cfg, systemPrompt, userPrompt, DeriveMaxTokens(cfg.MaxCopyChars), timeoutCts.Token);
-                var reaskText = reaskReply.Content;
-                var reaskCleanup = CleanupOf(reaskReply, cfg.MaxCopyChars, personaName, soundTagOffers?.Current?.Tags);
-                LogIfTrimmed(request, personaName, reaskCleanup);
-
-                // The tri-state (no candidate to even check / checked-and-failed / checked-and-passed)
-                // folds to ONE clear bool (T331 review finding) instead of re-deriving
-                // "is { Passed: false }" at both the classify site and the final-return site below:
-                // reaskViolations is non-null exactly when the gate was actually checked AND failed.
-                var reaskCandidate = TextOf(reaskCleanup);
-                var reaskGateResult = reaskCandidate is null ? null : check(reaskCandidate);
-                var reaskRejection = reaskGateResult is { Passed: false } failed ? failed : null;
-                // F218.35: the re-ask's copy gets the same cut before it is given up on.
-                var reaskTrimmed = reaskCandidate is not null && reaskRejection is not null
-                    ? TrimmedRepeat(reaskCandidate, reaskRejection, request, check)
-                    : null;
-
-                var (reaskOutcome, reaskCause) = reaskRejection is null || reaskTrimmed is not null
-                    ? ClassifyCleanup(reaskCleanup)
-                    : (LlmCallOutcome.Ok, reaskRejection.RejectCause);
-                recorder.Record(
-                    personaName, systemPrompt, userPrompt, reaskText, startedAt, ElapsedMs(startedAt),
-                    reaskOutcome, statusDetail: null, mode, reaskCause, cfg.Model, callKind);
-
-                // F138.4's floor: a still-violating re-ask never airs. A TruthGateRejected here is
-                // what makes TextOf(...) null for it (T331 review finding F3 — its own distinct shape
-                // from a hygiene Rejected, so WriteAsync's own failure WARN can name the real cause),
-                // so the caller (WriteAsync/WritePreviewAsync) degrades it exactly like any other
-                // reject, straight into fallback.WriteAsync — an EXISTING rung, never a new one
-                // invented here. WHERE that rung actually lands differs by kind, unchanged by this
-                // ladder (PLAN T332 investigation): ContextSegment/SignOff/SignOn never reach air even
-                // as template copy — TtsSegmentSource's own non-fresh-copy guard drops the render
-                // outright (F92.4/F92.5/F107.6's skip-never-silence posture); LeadIn/BackAnnounce carry
-                // no such guard, so PatterTemplateRenderer's deterministic template airs instead — its
-                // FIXED PROSE never states a weekday/daypart on its own (see
-                // PatterTemplateRenderer.Expand's own LeadIn/BackAnnounce arms; it does interpolate the
-                // track's own title/artist verbatim, and a title CAN legally name a day — "Saturday
-                // Night Fever" — but that interpolated text is never gate-checked, since a template
-                // render never passes through this ladder at all), the same F92-era floor a hygiene
-                // reject already degraded those two kinds to before this gate ever existed. A re-ask
-                // that passed hygiene but still failed the gate is the only case needing a synthetic
-                // TruthGateRejected instead of reaskCleanup itself: reaskCleanup there still carries
-                // real (unusable) text that must never reach TextOf.
-                if (reaskTrimmed is not null && reaskRejection is not null)
-                {
-                    PublishRepeatCaught(request, reaskRejection.RepeatedPhrases, RepeatOutcome.Trimmed);
-                    return new LlmCopyCleanupResult.Fits(reaskTrimmed);
-                }
-
-                if (reaskRejection is not null)
-                    PublishRepeatCaught(request, reaskRejection.RepeatedPhrases, RepeatOutcome.Template);
-
-                return reaskRejection switch
-                {
-                    null => reaskCleanup,
-                    { FailedTruth: true } => new LlmCopyCleanupResult.TruthGateRejected(reaskRejection.Violations),
-                    _ => new LlmCopyCleanupResult.RepeatRejected(reaskRejection.RepeatedPhrases),
-                };
+                    personaName, systemPrompt, userPrompt, rulesReply.Raw, startedAt, ElapsedMs(startedAt),
+                    rulesOutcome, statusDetail: null, mode, rulesCause, cfg.Model, callKind);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -1640,7 +1060,7 @@ public sealed class LlmCopyWriter(
         catch (Exception ex)
         {
             // userPrompt/startedAt name WHICHEVER call actually faulted (T331 review finding F4b): a
-            // fault raised by RunGateLadderAsync's own re-ask is attributed to the re-ask's own
+            // fault raised by the rules flow's own re-ask is attributed to the re-ask's own
             // prompt and dispatch instant, never the first call's, because both were REASSIGNED (not
             // shadowed) the moment that call fired — see this method's own startedAt remarks above.
             var (outcome, cause, detail) = ClassifyForRing(ex);
@@ -1656,65 +1076,22 @@ public sealed class LlmCopyWriter(
     }
 
     /// <summary>
-    /// The composite truth-gate check <see cref="RunGateLadderAsync"/> gates on (SPEC F138.2,
-    /// F138.3, F144.3, STORY-350, STORY-351, PLAN T332, T342) — kept beside the ladder call site above,
-    /// deliberately small and pure: a straight union of <see cref="CopyClaims.CheckFacts"/>'s
-    /// violations (only when <paramref name="factBlock"/> is non-null — the context/announcement
-    /// lanes' own fact-block claim classes, meaningless for any kind with no fact block to check
-    /// against) with <see cref="CopyClaims.CheckClock"/>'s violations (unconditional — F138.3's own
-    /// "all patter kinds"), plus — as of PLAN T342, only when <paramref name="requiredCore"/> is
-    /// non-null — <see cref="CopyClaims.CheckContainment"/>'s own single violation, into ONE
-    /// <see cref="ClaimCheckResult"/>. This is the whole reason a ContextSegment render can clear both
-    /// claim families (and an announcement render all three) in a SINGLE gate/re-ask cycle instead of
-    /// chained ladder runs (the reviewer-ruled constraint <see cref="RunGateLadderAsync"/>'s own
-    /// remarks restate): the ladder only ever sees one <see cref="ClaimCheckResult"/>, never two, so it
-    /// has no way to run twice even by accident. All three source checks stay <see cref="CopyClaims"/>'s
-    /// own pure static functions of their arguments; this method adds no logic beyond composing their
-    /// violation lists.
-    ///
-    /// <para>
-    /// <paramref name="requiredCore"/> ALSO rides <see cref="CopyClaims.CheckClock"/>'s own
-    /// <c>ownerMessage</c> parameter (HIGH-2 review finding, PLAN T342 round 2), not only
-    /// <see cref="CopyClaims.CheckContainment"/>'s: the SAME owner-trusted text is both "the fact this
-    /// reply must contain" and "the source whose OWN present-frame weekday/daypart words the clock
-    /// check must not punish" — SPEC F144.3's binding owner-trust rule, extended to the clock half
-    /// exactly as it already governs the facts half via <paramref name="factBlock"/> above (which,
-    /// for an announcement render, is this SAME string — see this method's own call site remarks).
-    /// </para>
-    ///
-    /// <para>
-    /// <paramref name="stationName"/> (SPEC F138.8, STORY-364, PLAN T350, gh-#632) rides BOTH
-    /// <see cref="CopyClaims.CheckFacts"/>'s and <see cref="CopyClaims.CheckClock"/>'s own
-    /// <c>stationName</c> parameter — <c>request.StationName</c> at the one call site, never re-derived
-    /// — so the station saying its own name (a digit-run call sign, a present-frame weekday/daypart
-    /// word inside the name) is never flagged as an invented fact or a clock lie, on every kind this
-    /// gate covers.
-    /// </para>
+    /// The capped (<c>maxPerShift</c>) rules the selector did NOT hand this break, treated as spent for the shift.
+    /// The exact shift spend count needs a port change; an unselected capped quirk that airs would also bypass
+    /// the cap (no spend recorded). Read by the catchphrase-limits rule so its shaper and its judge cannot disagree:
+    /// the selector already wrote THIS break's spend row, so a rule it just selected must stay available.
     /// </summary>
-    internal static ClaimCheckResult CheckTruthGate(
-        string copy, string? factBlock, DateTimeOffset stationLocalNow, string? trackTitle, string? stationName,
-        string? requiredCore = null)
-    {
-        // SPEC F219.18: the gate reads the copy with sound tags removed.
-        copy = SoundTags.Strip(copy);
-        var violations = new List<ClaimViolation>();
-        if (factBlock is not null)
-            violations.AddRange(CopyClaims.CheckFacts(copy, factBlock, stationName).Violations);
-
-        violations.AddRange(CopyClaims.CheckClock(
-            copy, stationLocalNow, trackTitle: trackTitle, ownerMessage: requiredCore, stationName: stationName)
-            .Violations);
-
-        if (requiredCore is not null)
-            violations.AddRange(CopyClaims.CheckContainment(copy, requiredCore).Violations);
-
-        return new ClaimCheckResult(violations);
-    }
+    internal static IReadOnlyList<string> CappedNotSelectedRules(PersonaCard? card, QuirkSelection? quirkSelection) =>
+        quirkSelection is null
+            ? []
+            : (card?.QuirkRules ?? [])
+                .Where(r => r.MaxPerShift is not null && !quirkSelection.Lines.Contains(r.Text, StringComparer.Ordinal))
+                .Select(r => r.Text).ToList();
 
     /// <summary>
     /// Posts one chat-completion request and returns the raw reply (SPEC F34.3, F123.1) — the exact
     /// wire call both this writer's first completion and its own F138.4 re-ask fire (STORY-350, PLAN
-    /// T331), extracted so the ladder's second call is provably the SAME request shape as the first
+    /// T331), extracted so the re-ask's call is provably the SAME request shape as the first
     /// rather than a hand-maintained second copy of the body/header/parse logic.
     ///
     /// <para>
@@ -1845,8 +1222,7 @@ public sealed class LlmCopyWriter(
     /// Extracts the airable/previewable text from a <see cref="LlmCopyCleanupResult"/> (SPEC
     /// F123.2): an exact fit and a salvaged trim both hand back real copy — the caller cannot tell
     /// (and does not need to) which one it got, since both are genuinely LLM-authored — and only a
-    /// full reject (hygiene's own, or the F138.4 ladder's <see cref="LlmCopyCleanupResult.TruthGateRejected"/>
-    /// floor, PLAN T331) hands back null, so the caller degrades exactly as it did before T263. Shared
+    /// full reject (hygiene's own, or a rules-flow floor) hands back null, so the caller degrades exactly as it did before T263. Shared
     /// by <see cref="WriteAsync"/> and <see cref="WritePreviewAsync"/> so the two can never read the
     /// closed hierarchy differently.
     /// </summary>
@@ -1856,35 +1232,16 @@ public sealed class LlmCopyWriter(
         LlmCopyCleanupResult.Trimmed trimmed => trimmed.Text,
         LlmCopyCleanupResult.Rejected => null,
         LlmCopyCleanupResult.ReasoningOnly => null,
-        LlmCopyCleanupResult.TruthGateRejected => null,
-        LlmCopyCleanupResult.RepeatRejected => null,
         LlmCopyCleanupResult.RuleRejected => null,
         _ => throw new UnreachableException($"Unhandled {nameof(LlmCopyCleanupResult)} case."),
     };
 
     /// <summary>
-    /// Names the real cause of a null <see cref="TextOf"/> result for <see cref="WriteAsync"/>'s own
-    /// failure WARN (SPEC F69.7, T331 review finding F3, generalized PLAN T332): a hygiene reject
-    /// splits on <see cref="LlmCopyCleanupResult.Rejected.WasOverLength"/> exactly as it always has,
-    /// but a <see cref="LlmCopyCleanupResult.TruthGateRejected"/> floor gets its OWN sentence naming
-    /// the truth gate and every still-violating claim — never the hygiene wording ("empty or exceeded
-    /// Llm:MaxCopyChars after cleanup"), which sends an operator at the wrong levers (endpoint,
-    /// max_tokens) for a failure neither lever can fix.
-    ///
-    /// <para>
-    /// No longer names "the context fact gate" specifically (T331 pickup, PLAN T332 — the wording was
-    /// hardcoded for STORY-350's single check before STORY-351's clock check reused this same floor):
-    /// <see cref="DescribeViolationForLog"/> renders each violation HONESTLY per its own class —
-    /// <see cref="ClaimViolation.IsClockClaim"/> true (a weekday) reads "wrong-day claim", true (a
-    /// daypart) reads "wrong-time-of-day claim"; false (a fact-block violation) reads "unsupported
-    /// claim" — so a clock rejection is never misreported as a fact-block one or vice versa, whichever
-    /// kind's ladder floor produced it.
-    /// </para>
-    ///
-    /// Comma-free, sentence-fragment style (matches every other <see cref="LogFailure"/> reason) —
-    /// this never reaches prompt text, only a log line, but <see cref="ClaimViolation.Token"/> stays
-    /// safe to interpolate directly regardless (that type's own remarks: provably digit-shaped or
-    /// closed-vocabulary).
+    /// Names the real cause of a null <see cref="TextOf"/> result for <see cref="WriteAsync"/>'s own failure WARN (SPEC F69.7):
+    /// a hygiene reject splits on <see cref="LlmCopyCleanupResult.Rejected.WasOverLength"/>, a reasoning-only reply names the
+    /// lever that fixes it, and a rule-flagged floor names the rules - never the hygiene wording, which sends an operator at
+    /// levers (endpoint, max_tokens) a flagged line cannot be fixed by. Comma-free, sentence-fragment style, like every other
+    /// <see cref="LogFailure"/> reason.
     /// </summary>
     // reasoningEffort is rendered through ReasoningEffort.ToWire (closed vocabulary), never raw — this
     // text reaches the authenticated preview surface (WritePreviewAsync's own "never free text" rule).
@@ -1897,11 +1254,6 @@ public sealed class LlmCopyWriter(
         LlmCopyCleanupResult.ReasoningOnly reasoningOnly =>
             $"no answer, only {reasoningOnly.ReasoningChars} chars of reasoning (finish_reason: {reasoningOnly.FinishReason ?? "n/a"}) — " +
             $"a thinking model spent max_tokens on chain-of-thought; Llm:ReasoningEffort is '{ReasoningEffort.ToWire(reasoningEffort) ?? ReasoningEffort.Omit}' (\"none\" stops it)",
-        LlmCopyCleanupResult.TruthGateRejected truthGate =>
-            "the truth gate rejected the re-ask too (" +
-            $"{string.Join(" and ", truthGate.Violations.Select(DescribeViolationForLog).Distinct(StringComparer.OrdinalIgnoreCase))})",
-        LlmCopyCleanupResult.RepeatRejected repeat =>
-            $"the re-ask repeated again ({string.Join(", ", repeat.Phrases)})",
         LlmCopyCleanupResult.RuleRejected rules =>
             RulesFlowSupport.FlaggedAgainReason(rules.RuleNames),
         _ => throw new UnreachableException(
@@ -1909,39 +1261,15 @@ public sealed class LlmCopyWriter(
     };
 
     /// <summary>
-    /// One violation's own honest fragment for <see cref="DescribeNullTextReason"/> (SPEC F138.2,
-    /// F138.3, F144.3, PLAN T332, T342): <see cref="ClaimViolation.Class"/> is checked FIRST for
-    /// <see cref="ClaimClass.AnnouncementCore"/> (PLAN T342 — the opposite-direction violation, a
-    /// missing requirement rather than an unsupported addition, so it earns its own honest wording
-    /// rather than falling into "unsupported claim"), then <see cref="ClaimViolation.IsClockClaim"/> is
-    /// the discriminator this method (and <see cref="LlmPromptBuilder.DescribeViolationForReask"/>, one
-    /// module over) keys the facts-vs-clock split on for everything else — see that property's own
-    /// remarks. Within the clock branch, <paramref name="violation"/>'s own <see cref="ClaimClass"/>
-    /// still separates the two clock claim shapes: a wrong weekday reads "wrong-day claim", a wrong
-    /// daypart reads "wrong-time-of-day claim".
-    /// </summary>
-    static string DescribeViolationForLog(ClaimViolation violation) => violation switch
-    {
-        { Class: ClaimClass.AnnouncementCore } => $"dropped announcement core: {violation.Token}",
-        { IsClockClaim: true, Class: ClaimClass.Daypart } => $"wrong-time-of-day claim: {violation.Token}",
-        { IsClockClaim: true } => $"wrong-day claim: {violation.Token}",
-        _ => $"unsupported claim: {violation.Token}",
-    };
-
-    /// <summary>
     /// Maps a <see cref="LlmCopyCleanupResult"/> to its ring outcome/cause pair (SPEC F73.1, F139.1)
-    /// — extracted (STORY-350, PLAN T331) so <see cref="RequestCleanedCompletionAsync"/>'s ordinary
-    /// success path and its F138.4 re-ask path share ONE classification rather than two hand-kept
-    /// copies of the same switch. Ok still records the RAW reply regardless of outcome — a full
+    /// — one classification shared by every attempt the rules flow records. Ok still records the RAW reply regardless of outcome — a full
     /// reject (empty/no-sentence-fits) stays Ok exactly as before T263 (a hygiene decision the caller
     /// makes, not a fact about whether the call itself succeeded; see <see cref="LlmCallOutcome.Ok"/>'s
     /// own remarks); a trim gets its own finer-grained outcome instead (<see cref="LlmCallOutcome.Trimmed"/>).
     /// The additive Cause field (STORY-353, PLAN T330) splits the SAME three shapes finer still — a
     /// Trimmed salvage still aired, so it is Success exactly like an exact Fits; a full Rejected
     /// splits on WHY nothing survived (<see cref="LlmCopyCleanupResult.Rejected.WasOverLength"/>,
-    /// decided once at <see cref="CleanCopy"/>, never re-derived here). Never called for a cleanup the
-    /// F138.2 truth gate already rejected — that path stamps <see cref="LlmCallCause.TruthGateReject"/>
-    /// itself, bypassing this map entirely (see that call site's own remarks).
+    /// decided once at <see cref="CleanCopy"/>, never re-derived here).
     /// </summary>
     static (LlmCallOutcome Outcome, LlmCallCause Cause) ClassifyCleanup(LlmCopyCleanupResult cleanup) => cleanup switch
     {
@@ -1952,7 +1280,7 @@ public sealed class LlmCopyWriter(
         // gh-#620: the F139 taxonomy is unchanged — a reasoning-only reply IS an empty completion to
         // the ring and the tile; the WARN (DescribeNullTextReason) is where the finer cause is named.
         LlmCopyCleanupResult.ReasoningOnly => (LlmCallOutcome.Ok, LlmCallCause.EmptyCompletion),
-        // T800: present because the switch must be exhaustive: the flow's floor result is never classified per call (each attempt records its own cause).
+        // Present because the switch must be exhaustive: the flow's floor result is never classified per call (each attempt records its own cause).
         LlmCopyCleanupResult.RuleRejected => (LlmCallOutcome.Ok, LlmCallCause.RuleFlagged),
         _ => throw new UnreachableException($"Unhandled {nameof(LlmCopyCleanupResult)} case."),
     };

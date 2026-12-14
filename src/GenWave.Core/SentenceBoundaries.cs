@@ -5,18 +5,14 @@ namespace GenWave.Core;
 /// <summary>
 /// The one sentence-boundary rule (SPEC F123.2, F218.35): a terminator is a boundary only when whitespace or the
 /// end of the text follows (after any closing quote), and a <c>.</c> does not count when the word before it is a
-/// known abbreviation ("Dr.", "St.") or a lone initial ("B.B.", "U.S."). Shared by <c>LlmCopyWriter</c> and
-/// <c>SentenceTrimmer</c> so the abbreviation list lives in exactly one place.
+/// known abbreviation ("Dr.", "St.") or a lone initial ("B.B.", "U.S."). Used by <c>LlmCopyWriter</c>'s
+/// complete-sentence cut, so the abbreviation list lives in exactly one place.
 /// </summary>
 public static partial class SentenceBoundaries
 {
     // A terminator, one optional closing quote mark, then whitespace or end-of-text.
     [GeneratedRegex(@"[.!?][""'”’]?(?=\s|$)")]
     private static partial Regex Plain();
-
-    // The trimmer's wider rule: "…" also terminates, and any run of closing quotes/brackets stays with its sentence.
-    [GeneratedRegex(@"[.!?…][""'”’)]*(?=\s|$)")]
-    private static partial Regex Spoken();
 
     // Abbreviations whose trailing period is never a sentence's end (F123.2 review finding): "St. Vincent", "Dr. Dre".
     // Deliberately short and curated; the bias is toward over-rejecting a boundary.
@@ -27,12 +23,11 @@ public static partial class SentenceBoundaries
 
     /// <summary>
     /// The exclusive end index of every real sentence boundary in <paramref name="text"/>, in order (the end includes
-    /// the terminator and its closing quote). <paramref name="spoken"/> widens the rule for the trimmer: "…" terminates
-    /// and a run of closing quotes or brackets stays with its sentence.
+    /// the terminator and its closing quote).
     /// </summary>
-    public static IEnumerable<int> CutPoints(string text, bool spoken = false)
+    public static IEnumerable<int> CutPoints(string text)
     {
-        foreach (Match match in (spoken ? Spoken() : Plain()).Matches(text))
+        foreach (Match match in Plain().Matches(text))
             if (!IsAbbreviationBoundary(text, match.Index))
                 yield return match.Index + match.Length;
     }

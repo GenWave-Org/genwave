@@ -63,8 +63,9 @@ internal sealed class BenchRunner(HttpClient http, BenchArgs args, TimeProvider 
             }
 
             copies.Add(copy);
-            var verdict = LlmCopyWriter.CheckTruthGate(
-                copy, null, BenchFixtures.LocalNow, request.Track?.Title, request.StationName);
+            // The bench scores the clock claim alone: it offers no fact block and no owner message.
+            var verdict = CopyClaims.CheckClock(
+                SoundTags.Strip(copy), BenchFixtures.LocalNow, trackTitle: request.Track?.Title, stationName: request.StationName);
             if (verdict.Passed)
             {
                 gatePasses++;

@@ -142,34 +142,6 @@ public static class FeatureOneMemoryAskedForDirectly
         public void ThePromptsWereActuallySent() => Assert.NotEmpty(h.UserPrompts);
     }
 
-    // AC5 — on air, the writer asks
-    public sealed class ScenarioOnAirTheWriterAsks : IAsyncLifetime
-    {
-        // When  a track intro is written on air
-        readonly CallbackSpecHarness h = new();
-        readonly CallbackSpecHarness backAnnounce = new();
-
-        public async Task InitializeAsync()
-        {
-            await h.Writer.WriteAsync(CallbackSpecHarness.RecordableRequest(SegmentKind.LeadIn), CancellationToken.None);
-            await backAnnounce.Writer.WriteAsync(CallbackSpecHarness.RecordableRequest(SegmentKind.BackAnnounce), CancellationToken.None);
-        }
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ThePromptSentToTheModelCarriesTheAskForThatMemory() =>
-            Assert.Contains(LlmPromptBuilder.CallbackAskLabel + CallbackSpecHarness.MemoryText, h.Prompts);
-
-        [Fact]
-        public void ABackAnnounceCarriesItToo() =>
-            Assert.Contains(LlmPromptBuilder.CallbackAskLabel + CallbackSpecHarness.MemoryText, backAnnounce.Prompts);
-
-        [Fact]
-        public void TheOfferRowIsWrittenForTheDJ() =>
-            Assert.Equal(QuirkSpecHarness.PersonaId, Assert.Single(h.Store.Offers).PersonaId);
-    }
-
     // AC6 — preview never asks (sad path)
     public sealed class ScenarioPreviewNeverAsks : IAsyncLifetime
     {

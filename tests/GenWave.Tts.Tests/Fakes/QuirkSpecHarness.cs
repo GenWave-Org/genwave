@@ -1,10 +1,13 @@
 namespace GenWave.Tts.Tests.Fakes;
 
+using GenWave.Core.TalkRules;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
+using GenWave.Memory;
+using GenWave.TalkRules;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
@@ -37,12 +40,12 @@ static class QuirkSpecHarness
     public static LlmCopyWriter WriterFor(
         PersonaCard card, IQuirkSelector selector, Func<string, Task>? onSystemPrompt = null, Action? onHttp = null,
         IUtteranceStore? utteranceStore = null,
-        IHttpClientFactory? httpOverride = null, IRepetitionCheck? repetitionCheck = null,
+        IHttpClientFactory? httpOverride = null,
         IStationEventSink? events = null, LlmCallRecorder? recorder = null, LlmCopyStatusHolder? statusHolder = null,
-        ITaglineLedger? taglineLedger = null, ISentenceTrimmer? sentenceTrimmer = null,
+        ITaglineLedger? taglineLedger = null,
         IStationClockProvider? stationClock = null,
-        ILlmContextWindow? contextWindow = null, IMemoryRecallSource? memoryRecall = null,
-        BreakCallbacks? callbacks = null, ISoundTagOfferProvider? soundTagOffers = null)
+        ISoundTagOfferProvider? soundTagOffers = null,
+        IReadOnlyList<ITalkRule>? rules = null)
     {
         IHttpClientFactory http = httpOverride ?? new SingleHandlerHttpClientFactory(new FakeHttpMessageHandler(async (req, _) =>
         {
@@ -65,11 +68,29 @@ static class QuirkSpecHarness
             new TestOptionsMonitor<LlmOptions>(new LlmOptions { Endpoint = "http://fake-llm.local", Model = "m", TimeoutSeconds = 5, MaxCopyChars = 450 }),
             statusHolder ?? new LlmCopyStatusHolder(), new FakeActivePersonaAccessor { Card = card }, NullLogger<LlmCopyWriter>.Instance, TimeProvider.System,
             recorder ?? NewRecorder(),
-            new FakeDegradationModeReader(), utteranceStore: utteranceStore, quirkSelector: selector,
-            stationClock: stationClock, repetitionCheck: repetitionCheck, events: events, taglineLedger: taglineLedger,
-            sentenceTrimmer: sentenceTrimmer,
-            contextWindow: contextWindow, memoryRecall: memoryRecall, callbacks: callbacks,
+            new FakeDegradationModeReader(),
+            DjFlow(events, taglineLedger, rules),
+            utteranceStore: utteranceStore,
+            stationClock: stationClock, taglineLedger: taglineLedger,
             soundTagOffers: soundTagOffers);
+    }
+
+    /// <summary>A DJ-line flow over an empty rule book: the fixed clean-up and the writer's own checks, no rule can flag.</summary>
+    public static DjLineRulesFlow DjFlow(
+        IStationEventSink? events = null, ITaglineLedger? taglineLedger = null, IReadOnlyList<ITalkRule>? rules = null) =>
+        new(new DjLineSnapshotSource(new EveryoneAudience(), taglineLedger ?? new TaglineLedger()),
+            new TalkRuleBook(rules ?? [], new InMemoryTalkRuleSwitches(), new CapturingLogger<TalkRuleBook>()),
+            new RecordingTalkCheckLog(), events ?? new RecordingStationEventSink(), NullLogger<DjLineRulesFlow>.Instance);
+
+    /// <summary>A chat flow over an empty rule book.</summary>
+    public static ChatRulesFlow ChatFlow(IStationEventSink? events = null, IReadOnlyList<ITalkRule>? rules = null) =>
+        new(new ChatSnapshotSource(new EveryoneAudience()),
+            new TalkRuleBook(rules ?? [], new InMemoryTalkRuleSwitches(), new CapturingLogger<TalkRuleBook>()),
+            new RecordingTalkCheckLog(), events ?? new RecordingStationEventSink(), NullLogger<ChatRulesFlow>.Instance);
+
+    sealed class EveryoneAudience : IAudiencePostureProvider
+    {
+        public AudiencePosture Current => AudiencePosture.Everyone;
     }
 
     public static LlmCallRecorder NewRecorder(LlmCallCauseCounters? counters = null) =>

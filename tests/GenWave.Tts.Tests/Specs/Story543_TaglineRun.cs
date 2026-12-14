@@ -38,8 +38,7 @@ sealed class TaglineRun
         var events = new RecordingStationEventSink();
         var card = QuirkSpecHarness.Card(["Sighs, often"], null) with { Tagline = Tagline };
         var writer = QuirkSpecHarness.WriterFor(
-            card, new NoSelection(), utteranceStore: store, httpOverride: QuirkSpecHarness.ScriptedHttp(prompts, [copy, Fresh], systemPrompts),
-            repetitionCheck: new RepetitionCheck(), events: events, taglineLedger: new TaglineLedger());
+            card, new NoSelection(), utteranceStore: store, httpOverride: QuirkSpecHarness.ScriptedHttp(prompts, [copy, Fresh], systemPrompts), events: events, taglineLedger: new TaglineLedger());
         var request = QuirkSpecHarness.Request(ShiftKey.Unscheduled(QuirkSpecHarness.PersonaId, new DateOnly(2026, 11, 9)).ToString());
         var result = writer.WriteAsync(request, CancellationToken.None).GetAwaiter().GetResult();
         return new TaglineRun { Copy = result, Store = store, Events = events, SystemPrompts = systemPrompts };

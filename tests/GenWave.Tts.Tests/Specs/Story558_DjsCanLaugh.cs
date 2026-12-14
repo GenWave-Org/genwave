@@ -102,7 +102,7 @@ public static class FeatureDjsCanLaugh
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())), new LlmCallCauseCounters(TimeProvider.System)),
                 new FakeDegradationModeReader(),
                 NullLogger<CrosstalkScriptWriter>.Instance,
-                TimeProvider.System,
+                TimeProvider.System, QuirkSpecHarness.ChatFlow(),
                 soundTagOffers: new ActiveEngineSoundTagOfferProvider(
                     TestActiveEngine.Named("chatterbox"), new OptionsMonitorSoundTagCapProvider(options)));
             var request = new CrosstalkExchangeRequest(
@@ -135,38 +135,6 @@ public static class FeatureDjsCanLaugh
 
         [Fact]
         public void TheTagIsByteIntact() => Assert.Equal("[clear throat] hello", normalized);
-    }
-
-    // AC4 — a line that differs from a recent one only by a tag
-    public sealed class ScenarioChecksIgnoreThem
-    {
-        const string Recent = "Now let me tell you about the odd little shop around the corner today.";
-        const string Plain = "Let me tell you about the odd little shop around the corner.";
-        const string Tagged = "Let me tell you about the [sigh] odd little shop around the corner.";
-
-        readonly CrosstalkLineMemory memory = new(
-            new RepetitionCheck(), utteranceStore: null, new RecordingStationEventSink(), NullLogger.Instance);
-
-        readonly CrosstalkLineMemory.SpeakerHistory history =
-            new(CrosstalkSpeaker.Host, 7, "Nova", [Recent], []);
-
-        readonly ClaimCheckResult gate = LlmCopyWriter.CheckTruthGate(
-            "The show [sigh] starts at nine tonight.", factBlock: null,
-            new DateTimeOffset(2026, 11, 9, 21, 0, 0, TimeSpan.Zero), trackTitle: null, stationName: "GenWave",
-            requiredCore: "the show starts at nine");
-
-        IReadOnlyList<string> PhrasesOf(string line) =>
-            memory.FindRepeats(
-                    new CrosstalkAiredScript([new CrosstalkAiredLine(CrosstalkSpeaker.Host, line, false)]),
-                    "GenWave", [history])
-                .SelectMany(hit => hit.Phrases)
-                .ToList();
-
-        [Fact]
-        public void TheRepetitionCheckSeesTheSameWords() => Assert.Equal(PhrasesOf(Plain), PhrasesOf(Tagged));
-
-        [Fact]
-        public void TheTruthGateReadsTagFreeCopy() => Assert.True(gate.Passed);
     }
 
     // Sad path

@@ -16,8 +16,8 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
     // AC3 — a stored row replayed with unchanged rules
     public sealed class ScenarioAStoredRowIsReplayed : EngineSettingScenario
     {
-        readonly ShadowWeekRig rig = new(startingMode: "shadow");
-        ReplayBody body = new([], [], 0);
+        readonly ShadowWeekRig rig = new();
+        ReplayBody body = new([], []);
 
         protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
 
@@ -32,12 +32,31 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         public void NoVerdictChanges() => Assert.Empty(body.Changes);
     }
 
+    // T809a — the shadow report is gone; the binder has no unmapped-member rule, so the retired field is ignored (200), not rejected
+    public sealed class ScenarioTheRetiredCompareFieldIsSent : EngineSettingScenario
+    {
+        readonly ShadowWeekRig rig = new();
+        HttpResponseMessage? response;
+
+        protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
+
+        public override async Task InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await rig.WriteLeadInAsync(Service<IServiceProvider>());
+            response = await Client.PostAsJsonAsync("/api/talk-rules/replay", new { days = 7, compare = "legacy" });
+        }
+
+        [Fact]
+        public void ItIsIgnoredAndTheReplayAnswers200() => Assert.Equal(HttpStatusCode.OK, response?.StatusCode);
+    }
+
     // AC4 — POST /api/talk-rules/replay {days: 7} through the running host. Two rows recorded by the real writer; the second is
     // stored as an earlier rule set judged it (the repeat-phrases flag missing), so today's rules disagree with it.
     public sealed class ScenarioTheReplayIsRequested : EngineSettingScenario
     {
-        readonly ShadowWeekRig rig = new(startingMode: "shadow");
-        ReplayBody body = new([], [], 0);
+        readonly ShadowWeekRig rig = new();
+        ReplayBody body = new([], []);
         int llmCallsBefore;
         int rowsBefore;
 
@@ -47,7 +66,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         {
             await base.InitializeAsync();
             await rig.WriteLeadInAsync(Service<IServiceProvider>());
-            var recorded = Assert.Single(rig.Rows);
+            var recorded = rig.Rows[0]; // the flagged first attempt; the rules re-ask writes a second row
             rig.CheckStore.Add(recorded with
             {
                 Verdicts = new TalkList<RuleVerdict>(recorded.Verdicts.Select(v => v.RuleId == "repeat-phrases" ? v with { Flag = null } : v)),
@@ -63,7 +82,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
 
         [Fact]
         public void EachRuleListsItsChangedAttempts() =>
-            Assert.Equal(("repeat-phrases", 2L), (Assert.Single(body.Changes).RuleId, Assert.Single(body.Changes).CheckId));
+            Assert.Equal(("repeat-phrases", 3L), (Assert.Single(body.Changes).RuleId, Assert.Single(body.Changes).CheckId));
 
         [Fact]
         public void TheChangeShowsTheStoredAndTheReplayedFlag() =>
@@ -84,7 +103,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         const int Attempts = 300;
 
         readonly List<bool> accepted = [];
-        readonly ShadowWeekRig rig = new(recordRowsInMemory: false, startingMode: "shadow");
+        readonly ShadowWeekRig rig = new(recordRowsInMemory: false);
         string aired = string.Empty;
 
         protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
@@ -150,10 +169,6 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         [Fact]
         public async Task NinetyOneDaysIsRejectedWith400() =>
             Assert.Equal(HttpStatusCode.BadRequest, (await Client.PostAsJsonAsync("/api/talk-rules/replay", new { days = 91 })).StatusCode);
-
-        [Fact]
-        public async Task AnUnknownCompareIsRejectedWith400() =>
-            Assert.Equal(HttpStatusCode.BadRequest, (await Client.PostAsJsonAsync("/api/talk-rules/replay", new { days = 7, compare = "nope" })).StatusCode);
 
         [Fact]
         public async Task AnUnknownKindIsRejectedWith400() =>

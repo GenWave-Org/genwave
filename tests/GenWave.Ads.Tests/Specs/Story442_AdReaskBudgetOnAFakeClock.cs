@@ -37,7 +37,8 @@ public static class FeatureAdReaskBudgetOnAFakeClock
             new LlmCallRecorder(new LlmCallRing(options), new LlmCallCauseCounters(time)),
             new FakeDegradationModeReader(),
             new NoOpLogger<AdScriptWriter>(),
-            time);
+            time,
+            RealAdRulesFlow.Build());
     }
 
     /// <summary>Never answers: parks until the writer's own attempt budget cancels the request.</summary>
@@ -66,7 +67,7 @@ public static class FeatureAdReaskBudgetOnAFakeClock
             var writer = BuildWriter(time, NeverCompletes());
 
             var clock = Stopwatch.StartNew();
-            var pending = writer.WriteAsync(Request(), _ => new AdScriptValidationOutcome.Accepted(), CancellationToken.None);
+            var pending = writer.WriteAsync(Request(), CancellationToken.None);
             time.Advance(TimeSpan.FromSeconds(BudgetSeconds + 1));
             result = await pending;
             elapsed = clock.Elapsed;

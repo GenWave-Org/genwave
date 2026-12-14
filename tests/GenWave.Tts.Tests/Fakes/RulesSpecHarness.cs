@@ -73,16 +73,15 @@ public sealed class ScriptedShapingRule(
 }
 
 /// <summary>
-/// STORY-570 writer arrangement: a real <see cref="LlmCopyWriter"/> in rules mode over a real <see cref="TalkRuleBook"/> of
+/// STORY-570 writer arrangement: a real <see cref="LlmCopyWriter"/> over a real <see cref="TalkRuleBook"/> of
 /// the given rules, a scripted model, and recording doubles for the utterance store, the check log and the station events.
 /// </summary>
 public sealed class RulesSpecHarness
 {
     public RulesSpecHarness(
         string[] replies, IReadOnlyList<ITalkRule> rules, PersonaCard? card = null, SegmentKind kind = SegmentKind.LeadIn,
-        ITalkRuleSwitches? switches = null, IMemoryRecallSource? memoryRecall = null, BreakCallbacks? callbacks = null,
-        string mode = "rules", SegmentRequest? request = null,
-        IOptionsMonitor<TalkRulesOptions>? modeMonitor = null, TimeProvider? time = null, IOpenerHistory? openerHistory = null,
+        ITalkRuleSwitches? switches = null, SegmentRequest? request = null,
+        TimeProvider? time = null, IOpenerHistory? openerHistory = null,
         RecordingUtteranceStore? utterances = null)
     {
         Rules = rules;
@@ -90,7 +89,6 @@ public sealed class RulesSpecHarness
         var ruleBookLogger = new CapturingLogger<TalkRuleBook>();
         RuleBookLog = ruleBookLogger;
         var flow = new DjLineRulesFlow(
-            modeMonitor ?? new TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = mode }),
             new DjLineSnapshotSource(new AlwaysEveryone(), new TaglineLedger()),
             new TalkRuleBook(rules, switches ?? new InMemoryTalkRuleSwitches(), ruleBookLogger),
             CheckLog, Events, FlowLog);
@@ -103,9 +101,7 @@ public sealed class RulesSpecHarness
             new TestOptionsMonitor<LlmOptions>(new LlmOptions { Endpoint = "http://fake-llm.local", Model = "m", TimeoutSeconds = 5, MaxCopyChars = 450 }),
             new LlmCopyStatusHolder(), new FakeActivePersonaAccessor { Card = card ?? QuirkSpecHarness.Card([], null) },
             NullLogger<LlmCopyWriter>.Instance, time ?? TimeProvider.System, Recorder, new FakeDegradationModeReader(),
-            utteranceStore: Utterances, quirkSelector: new NoQuirks(), events: Events, memoryRecall: memoryRecall,
-            callbacks: callbacks, contextWindow: new FixedContextWindow(MemoryBudget.Standard), rulesFlow: flow,
-            openerHistory: openerHistory);
+            flow, utteranceStore: Utterances, openerHistory: openerHistory);
     }
 
     public IReadOnlyList<ITalkRule> Rules { get; }

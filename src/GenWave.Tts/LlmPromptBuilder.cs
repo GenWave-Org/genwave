@@ -95,7 +95,7 @@ static class LlmPromptBuilder
         string? forThisBreak = null, bool? personaExists = null)
     {
         // Rules form passes personaExists (a persona section exists per HasPersonaSection even when its own lines are empty,
-        // the quirks living under "For this break"); legacy leaves it null and the section text decides, as always.
+        // the quirks living under "For this break"); the unshaped form (crosstalk, PatterBench) leaves it null and the section text decides.
         var hasPersona = personaExists ?? !string.IsNullOrEmpty(personaSection);
 
         // gh-#152: "personality-neutral" and a persona section's "Style: bubbly, energetic,
@@ -172,8 +172,8 @@ static class LlmPromptBuilder
     /// <summary>
     /// gh-#273: the part of a DJ's system prompt that every break shares, for the admin's read-only view: the opening, the house
     /// rules and the persona's soul. Quirks, recent lines, the never-mention list, the name line and the clock line change per
-    /// break and are left out; the Booth log shows each real prompt. Rules mode's persona section is exactly this soul, and
-    /// legacy mode's starts with it, so the text holds in both. Public through <see cref="DjPromptView"/>.
+    /// break and are left out; the Booth log shows each real prompt. The rules form's persona section is exactly this soul, and
+    /// the unshaped form's (crosstalk, PatterBench) starts with it, so the text holds in both. Public through <see cref="DjPromptView"/>.
     /// </summary>
     public static string BuildStandingSystemPrompt(Persona? persona, PersonaCard? card, int maxCopyChars, SoundTagOffer? soundTags) =>
         BuildSystemPrompt(
@@ -201,71 +201,6 @@ static class LlmPromptBuilder
     public static string BuildClockGuardLine(DateTimeOffset stationLocalNow) =>
         $"It is {stationLocalNow.DayOfWeek} {ClaimVocabulary.CategoryForHour(stationLocalNow.Hour)}. " +
         "Never name another day or time of day.";
-
-    /// <summary>
-    /// SPEC F138.4 (STORY-350/351, PLAN T331/T332) — the truth-gate ladder's own re-ask line: names
-    /// every claim <see cref="CopyClaims.CheckFacts"/> and/or <see cref="CopyClaims.CheckClock"/>
-    /// rejected so the retry has something concrete to fix rather than a bare "try again". Generalized
-    /// (PLAN T332 — the original wording named "the facts above" unconditionally, which is wrong for
-    /// a LeadIn/BackAnnounce/SignOff/SignOn re-ask: those prompts carry no fact block at all): each
-    /// violation renders its OWN honest clause (see <see cref="DescribeViolationForReask"/>) — a
-    /// fact-block claim states it was never in the facts, a clock claim states the correct
-    /// weekday/daypart by name — so a ContextSegment re-ask facing BOTH claim families at once (the
-    /// composite check, <c>LlmCopyWriter.CheckTruthGate</c>) still gets ONE re-ask line naming both,
-    /// never a line that misdescribes a clock claim as a missing fact or vice versa. Comma-free (the
-    /// gh-#303 style lesson, same as every other prompt line in this file) — multiple violations join
-    /// on " and " rather than a comma-delimited list. A violation's own <see cref="ClaimViolation.Token"/>
-    /// (and, for a clock claim, its own <see cref="ClaimViolation.Expected"/>) is safe to interpolate
-    /// directly without further escaping (<see cref="ClaimViolation"/>'s own remarks: provably
-    /// digit-shaped or closed-vocabulary, never free text reachable from a fact block or copy).
-    ///
-    /// <see cref="LlmCopyWriter.RequestCleanedCompletionAsync"/> appends this line to the SAME user
-    /// prompt the rejected completion already saw — never a prompt rebuilt from scratch — so the
-    /// re-ask still carries every other instruction (the facts block when there is one, the F138.5
-    /// clock guard line, segment framing, taste color) the original completion had; this method only
-    /// renders the one added line.
-    ///
-    /// <para>
-    /// Deliberately opens with "Your last reply..." rather than a literal "Re-ask:" label (T331 review
-    /// advisory F5): a machine-looking prefix like that is exactly the kind of thing a model can echo
-    /// back verbatim into its own reply, and <see cref="LlmCopyWriter.StripChatPreamble"/> has no rule
-    /// that would ever strip it (that method's own gate is for a MODEL-authored preamble "Here's your
-    /// copy:", not an operator-authored one riding in the prompt itself) — plain declarative English
-    /// carries the same instruction with nothing label-shaped to leak.
-    /// </para>
-    /// </summary>
-    public static string BuildTruthGateReaskLine(IReadOnlyList<ClaimViolation> violations)
-    {
-        var claims = string.Join(
-            " and ", violations.Select(DescribeViolationForReask).Distinct(StringComparer.OrdinalIgnoreCase));
-
-        // "the above" (T332 review round-2 advisory), not "every one of those": the closing sentence
-        // must read naturally whether claims names ONE violation or several — "fixes every one of
-        // those" reads as a grammatical stumble for a single claim ("every one" implies more than
-        // one), while "the above" refers to whatever was just stated regardless of count.
-        return $"Your last reply got this wrong: {claims}. " +
-            "Write a new reply that corrects the above and adds nothing else unsupported.";
-    }
-
-    /// <summary>
-    /// One violation's own honest re-ask clause (SPEC F138.4, F144.3, PLAN T332, T342): keys on
-    /// <see cref="ClaimViolation.Class"/> first — <see cref="ClaimClass.AnnouncementCore"/> (PLAN
-    /// T342) gets its OWN clause, since it names a MISSING requirement, not a claim to retract or
-    /// correct, the opposite shape from the other four classes — then falls back to
-    /// <see cref="ClaimViolation.IsClockClaim"/> (T332 review round-2 finding — the SAME single
-    /// discriminator <c>LlmCopyWriter.DescribeViolationForLog</c> keys its own facts-vs-clock split
-    /// on, one module over) rather than re-testing <see cref="ClaimViolation.Expected"/>'s own
-    /// nullability independently here. A clock violation states the correct weekday/daypart by name,
-    /// since the model has something concrete to correct TO; a fact-block violation states only that
-    /// the claim was never in the facts, since there is no single "correct" fix.
-    /// </summary>
-    static string DescribeViolationForReask(ClaimViolation violation) => violation.Class switch
-    {
-        ClaimClass.AnnouncementCore =>
-            $"you left out or reworded {violation.Token} - speak it again close to word for word, in full",
-        _ when violation.IsClockClaim => $"you said \"{violation.Token}\" but it is actually {violation.Expected}",
-        _ => $"you said \"{violation.Token}\" but that was never stated",
-    };
 
     /// <summary>
     /// gh-#150 — how often a persona-voiced break is asked to work the DJ's own name in. Real
@@ -341,7 +276,7 @@ static class LlmPromptBuilder
     ///
     /// <para>
     /// Accepted residual: whenever the selector picks no quirk this break (chance rolls, caps spent, untracked caps), a card
-    /// with no soul has no legacy section, but the rules form counts <c>card.Quirks.Count &gt; 0</c>, so it gets the persona opening and
+    /// with no soul has no unshaped-form section, but the rules form counts <c>card.Quirks.Count &gt; 0</c>, so it gets the persona opening and
     /// the riders' shapers. The <c>never-mention</c>, <c>callbacks</c> and <c>self-name</c> shapers gate on the same predicate
     /// (<c>HasPersonaSection(persona, card)</c>), where <c>LlmCopyWriter</c> uses <c>HasPersonaSection(persona, card, quirkSelection)</c>.
     /// </para>
@@ -354,7 +289,7 @@ static class LlmPromptBuilder
 
     /// <summary>
     /// The riders that ride only on an actual persona section, in their one order: never-mention list (T701, F218.19), then the
-    /// say-your-own-name line (gh-#150). The legacy section builder's alone now: the rules form moved both riders to the <c>never-mention</c> and <c>self-name</c> shapers.
+    /// say-your-own-name line (gh-#150). The unshaped section builder's alone now (crosstalk, PatterBench): the rules form moved both riders to the <c>never-mention</c> and <c>self-name</c> shapers.
     /// </summary>
     static void AddSectionRiders(
         List<string> lines, bool hasSection, Persona? persona, PersonaCard? card, bool mentionOwnName, MemoryPacket? memory)
@@ -445,13 +380,6 @@ static class LlmPromptBuilder
         block.AddRange(recentLines.Select(t => "- " + TrimTo(t, RecentLineMaxChars)));
         return block;
     }
-
-    /// <summary>
-    /// SPEC F218.12 (re-ask half, wired by T693) - the original user prompt plus a
-    /// <c>do not say: "a", "b"</c> line naming the offending phrases in hit order.
-    /// </summary>
-    public static string BuildRepeatReAsk(string originalUserPrompt, IReadOnlyList<string> phrases) =>
-        $"{originalUserPrompt}\n\ndo not say: {string.Join(", ", phrases.Select(p => $"\"{p}\""))}";
 
     /// <summary>The line that opens a rules-mode re-ask's list of asks (SPEC F220.12).</summary>
     public const string RuleReAskHeading = "Rewrite it. Fix all of these:";
@@ -1202,7 +1130,7 @@ static class LlmPromptBuilder
 
     /// <summary>
     /// The sentence added to the taste line when this break's taste notes overlap the last break's (F83.1). One copy: the
-    /// legacy user prompt appends it to the taste line, and the <c>vary-taste</c> rule offers it under "For this break".
+    /// unshaped user prompt (PatterBench) appends it to the taste line, and the <c>vary-taste</c> rule offers it under "For this break".
     /// </summary>
     public const string TasteRepeatNote =
         "You voiced this same taste note on the last break too - vary the phrasing, or leave it out this time.";

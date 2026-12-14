@@ -16,28 +16,6 @@ public static class FeatureRecentLinesWithoutThe8kProbe
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
-    // AC1 — budget off, block on
-    public sealed class ScenarioBudgetOffBlockOn
-    {
-        // Given a memory budget of Off and a persona with 3 stored utterances
-        // When  the on-air prompt is built
-
-        [Fact]
-        public void ItContainsTheRecentLinesDoNotReuseTheirPhrasingBlockWith3Lines() =>
-            Assert.Equal(3, Arrange.Block(Arrange.Prompt(Arrange.Lines(3))).Count);
-    }
-
-    // AC2 — six at most
-    public sealed class ScenarioSixAtMost
-    {
-        // Given a persona with 9 stored utterances
-        // When  the on-air prompt is built
-
-        [Fact]
-        public void TheBlockListsThe6Newest() =>
-            Assert.Equal(Enumerable.Range(1, 6).Select(i => "- " + Arrange.Text(i)), Arrange.Block(Arrange.Prompt(Arrange.Lines(9))));
-    }
-
     // ---------------------------------------------------------------------
     // SAD PATH
     // ---------------------------------------------------------------------

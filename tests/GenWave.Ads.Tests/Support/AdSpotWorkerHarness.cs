@@ -118,7 +118,7 @@ internal static class AdSpotWorkerHarness
     /// <param name="appVersion">Defaults to <see cref="HarnessAppVersion"/> — a scenario proving the
     /// re-render marker's own display-form spelling (STORY-483, PLAN T589) passes its own
     /// <see cref="AppVersion.From(string?)"/> build instead.</param>
-    /// <param name="rulesFlow">Hands the writer a rules-mode flow (PLAN T802); absent is legacy.</param>
+    /// <param name="rulesFlow">Hands the writer a scripted flow (PLAN T802); absent is the real ad flow over the real ad rules.</param>
     public static Harness Build(
         DateTimeOffset now, IReadOnlyDictionary<string, string?>? stationSettings = null,
         int renderBudgetSeconds = 300, double durationToleranceRatio = 0.4, FakeHttpMessageHandler? llmHandler = null,
@@ -191,11 +191,11 @@ internal static class AdSpotWorkerHarness
         var recorder = new LlmCallRecorder(new LlmCallRing(llmOptions), new LlmCallCauseCounters(timeProvider));
         var scriptWriter = new AdScriptWriter(
             new SingleHandlerHttpClientFactory(handler), llmOptions, recorder, new FakeDegradationModeReader(),
-            new NoOpLogger<AdScriptWriter>(), timeProvider, rulesFlow: rulesFlow);
+            new NoOpLogger<AdScriptWriter>(), timeProvider, rulesFlow ?? RealAdRulesFlow.Build(durationEstimator));
 
         var boothLog = new FakeBoothLogAppender();
         var worker = new AdSpotWorker(
-            store, briefs, sponsors, scriptWriter, renderService, durationEstimator, audiencePosture, catalogWriter,
+            store, briefs, sponsors, scriptWriter, renderService, audiencePosture, catalogWriter,
             adminLookup, stamper, speakers, gate, boothLog, appVersion ?? HarnessAppVersion, adsOptions, llmOptions, configuration, new FixedActiveVoiceEngine(engine),
             timeProvider, workerLogger ?? new NoOpLogger<AdSpotWorker>());
 

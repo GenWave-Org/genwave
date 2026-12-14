@@ -41,8 +41,7 @@ public static class FeatureFlaggedAdsFailTheWriteJob
             var stamper = new AdSpotStamper(store, new FakeAdBedPool(), libraries, adsOptions, new NoOpLogger<AdSpotStamper>());
 
             var service = new AdSpotJobService(
-                store, new FakeSponsorStore(_ => "Cravin's Diner"), scriptWriter, renderService, stamper, new FakePatterDurationEstimator(),
-                new FakeAudiencePostureProvider(), new FakeOnAirRenderSignal { InFlight = false }, adsOptions, llmOptions,
+                store, new FakeSponsorStore(_ => "Cravin's Diner"), scriptWriter, renderService, stamper, new FakeAudiencePostureProvider(), new FakeOnAirRenderSignal { InFlight = false }, adsOptions, llmOptions,
                 new ConfigurationBuilder().Build(), AdTestVoices.Kokoro, TimeProvider.System, new NoOpLogger<AdSpotJobService>());
 
             await service.StartAsync(CancellationToken.None);
