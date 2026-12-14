@@ -173,7 +173,6 @@ describe("Feature: The Talk rules page", () => {
             { ruleId: "ad-phone", checked: 25, flagged: 4 },
           ],
           changes: [],
-          trimSavedLines: 0,
         })
       );
       renderPage();

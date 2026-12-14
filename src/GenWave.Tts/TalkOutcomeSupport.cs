@@ -5,7 +5,7 @@ namespace GenWave.Tts;
 
 /// <summary>
 /// How a talk attempt's outcome is named by the rules flows: what an attempt with no usable text came to, and how a
-/// <see cref="TalkLegacyOutcome"/> (the vocabulary the <c>legacy_outcome</c> column and the replay comparison keep) reads as a
+/// <see cref="TalkLegacyOutcome"/> (the vocabulary the <c>legacy_outcome</c> column keeps) reads as a
 /// rule-book <see cref="TalkOutcome"/>.
 /// </summary>
 internal static class TalkOutcomeSupport

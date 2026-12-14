@@ -17,7 +17,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
     public sealed class ScenarioAStoredRowIsReplayed : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new();
-        ReplayBody body = new([], [], 0);
+        ReplayBody body = new([], []);
 
         protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
 
@@ -32,12 +32,31 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         public void NoVerdictChanges() => Assert.Empty(body.Changes);
     }
 
+    // T809a — the shadow report is gone; the binder has no unmapped-member rule, so the retired field is ignored (200), not rejected
+    public sealed class ScenarioTheRetiredCompareFieldIsSent : EngineSettingScenario
+    {
+        readonly ShadowWeekRig rig = new();
+        HttpResponseMessage? response;
+
+        protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
+
+        public override async Task InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await rig.WriteLeadInAsync(Service<IServiceProvider>());
+            response = await Client.PostAsJsonAsync("/api/talk-rules/replay", new { days = 7, compare = "legacy" });
+        }
+
+        [Fact]
+        public void ItIsIgnoredAndTheReplayAnswers200() => Assert.Equal(HttpStatusCode.OK, response?.StatusCode);
+    }
+
     // AC4 — POST /api/talk-rules/replay {days: 7} through the running host. Two rows recorded by the real writer; the second is
     // stored as an earlier rule set judged it (the repeat-phrases flag missing), so today's rules disagree with it.
     public sealed class ScenarioTheReplayIsRequested : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new();
-        ReplayBody body = new([], [], 0);
+        ReplayBody body = new([], []);
         int llmCallsBefore;
         int rowsBefore;
 
@@ -150,10 +169,6 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         [Fact]
         public async Task NinetyOneDaysIsRejectedWith400() =>
             Assert.Equal(HttpStatusCode.BadRequest, (await Client.PostAsJsonAsync("/api/talk-rules/replay", new { days = 91 })).StatusCode);
-
-        [Fact]
-        public async Task AnUnknownCompareIsRejectedWith400() =>
-            Assert.Equal(HttpStatusCode.BadRequest, (await Client.PostAsJsonAsync("/api/talk-rules/replay", new { days = 7, compare = "nope" })).StatusCode);
 
         [Fact]
         public async Task AnUnknownKindIsRejectedWith400() =>
