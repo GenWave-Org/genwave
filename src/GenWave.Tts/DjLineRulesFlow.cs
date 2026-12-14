@@ -3,27 +3,25 @@ using GenWave.Core.Domain;
 using GenWave.Core.Events;
 using GenWave.Core.TalkRules;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace GenWave.Tts;
 
 /// <summary>
-/// The rules-mode flow for one DJ line (SPEC F220.10-F220.16, F220.29): the shapers add their notes to the prompt, the model is
+/// The flow for one DJ line (SPEC F220.10-F220.16, F220.29): the shapers add their notes to the prompt, the model is
 /// asked, the reply is cleaned, every judge runs over the same snapshot, and a flag from a switched-on rule earns exactly one
 /// re-ask that lists every flagged rule's ask (sorted by rule id). A second flag ends it: template copy, or a dropped line
 /// where template copy never airs. Nothing is trimmed. Every attempt writes a <c>talk_check</c> row; a flag that changes the
 /// outcome writes a <c>rule-flagged</c> booth row.
 /// </summary>
 /// <remarks>
-/// <see cref="LlmCopyWriter"/> branches to this once per talk and keeps the pieces it already owns: the HTTP call, the
+/// <see cref="LlmCopyWriter"/> hands every talk to this and keeps the pieces it already owns: the HTTP call, the
 /// clean-up, the call ring (through <see cref="DjLineRulesCalls"/>) and the template fallback. The mode is read fresh per
-/// talk, like <see cref="DjLineShadowCheck"/>'s. Accepted talk is handed to the recording rules by
+/// talk. Accepted talk is handed to the recording rules by
 /// <see cref="AcceptedAsync"/> once the writer has the utterance id, so a rule that settles something against the
 /// utterance can. The accepted attempt's <c>talk_check</c> row is written there too, after the recorders have run, so a
 /// recorder that threw is on the row (F220.9); every other attempt writes its row when it is decided.
 /// </remarks>
 public sealed class DjLineRulesFlow(
-    IOptionsMonitor<TalkRulesOptions> options,
     ITalkSnapshotSource<DjLineSnapshotInput> snapshots,
     ITalkRuleBook ruleBook,
     ITalkCheckLog checkLog,
@@ -31,9 +29,6 @@ public sealed class DjLineRulesFlow(
     ILogger<DjLineRulesFlow> logger)
 {
     readonly RulesFlowSupport support = new(ruleBook, checkLog, events, logger);
-
-    /// <summary>True when the live mode is rules (F220.10); see <see cref="ShadowCheckSupport.IsRules"/>. Never throws.</summary>
-    public bool IsOn() => ShadowCheckSupport.IsRules(options, logger);
 
     /// <summary>Shape, ask, clean, judge, and re-ask once; see the type remarks. Faults from the model call propagate to the writer.</summary>
     internal async Task<DjLineRulesResult> RunAsync(
@@ -54,7 +49,7 @@ public sealed class DjLineRulesFlow(
             return decided2;
 
         // Still flagged: template copy, or dropped where it never airs (F220.14, F220.15).
-        var outcome = ShadowCheckSupport.NoTextOutcome(render.Input.Request, render.Input.Preview);
+        var outcome = TalkOutcomeSupport.NoTextOutcome(render.Input.Request, render.Input.Preview);
         PublishFlags(render, second.Flags, outcome == TalkLegacyOutcome.Dropped ? RuleFlagOutcome.Dropped : RuleFlagOutcome.Template);
         return new DjLineRulesResult(
             new LlmCopyCleanupResult.RuleRejected(second.Flags.Select(f => support.NameOf(f.Verdict.RuleId)).ToList()), null);
@@ -81,7 +76,7 @@ public sealed class DjLineRulesFlow(
         Write(accepted.Request, accepted.Raw, accepted.Cleaned, accepted.Snapshot, accepted.Verdicts, TalkOutcome.Accepted);
 
     /// <summary>
-    /// The shapers' pass, over a snapshot with no line yet. A bare persona is offered no recent lines, as legacy offers none.
+    /// The shapers' pass, over a snapshot with no line yet. A bare persona is offered no recent lines.
     /// With varied-openers on and an opener repeating, the snapshot carries <see cref="TalkSnapshot.HiddenOpeners"/> so the recent-lines
     /// block leaves out lines opening with it (F220.31, 12-07). Every shaper still sees every row (F220.7), so no other rule's ledger
     /// moves; the judged and stored snapshots never carry the field.
@@ -138,7 +133,7 @@ public sealed class DjLineRulesFlow(
         {
             // Clean-up failed: no line to judge, so no rule runs and nothing is re-asked; the attempt is still recorded (F220.29).
             record(reply, false);
-            var outcome = ShadowCheckSupport.OutcomeOf(ShadowCheckSupport.NoTextOutcome(request, render.Input.Preview));
+            var outcome = TalkOutcomeSupport.OutcomeOf(TalkOutcomeSupport.NoTextOutcome(request, render.Input.Preview));
             Write(request, reply.Raw, null, snapshot, TalkList<RuleVerdict>.Empty, outcome);
             return new Attempt(new DjLineRulesResult(reply.Cleanup, null), []);
         }
@@ -156,7 +151,7 @@ public sealed class DjLineRulesFlow(
         record(reply, true);
         var flaggedOutcome = attempt == 1
             ? TalkOutcome.ReAsked
-            : ShadowCheckSupport.OutcomeOf(ShadowCheckSupport.NoTextOutcome(request, render.Input.Preview));
+            : TalkOutcomeSupport.OutcomeOf(TalkOutcomeSupport.NoTextOutcome(request, render.Input.Preview));
         Write(request, reply.Raw, cleaned, snapshot, verdicts, flaggedOutcome);
         return new Attempt(null, flags);
     }

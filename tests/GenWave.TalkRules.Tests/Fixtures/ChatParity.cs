@@ -5,7 +5,7 @@ using GenWave.Tts;
 
 namespace GenWave.TalkRules.Tests.Fixtures;
 
-/// <summary>Runs one crosstalk reply through today's parser and through the rules on a snapshot the real source built.</summary>
+/// <summary>Runs one crosstalk reply through the rules on a snapshot the real source built.</summary>
 internal static class ChatParity
 {
     static readonly DateTimeOffset Now = TalkSnapshots.DjLine(string.Empty).LocalNow;
@@ -15,19 +15,13 @@ internal static class ChatParity
     public static string Reply(params string[] lines) =>
         string.Join('\n', lines.Select((text, index) => $"{(index % 2 == 0 ? "HOST" : "NEIGHBOR")}: {text}"));
 
-    /// <summary>Whether the parser discards each reply for a truth reason, then whether the rule flags it.</summary>
-    public static (List<bool> Legacy, List<bool> Rule) Verdicts(IJudgingTalkRule rule, IReadOnlyList<string> replies) =>
-        ([.. replies.Select(LegacyRejects)], [.. replies.Select(reply => rule.Judge(SnapshotOf(reply)) is not null)]);
+    /// <summary>Whether the rule flags each reply.</summary>
+    public static List<bool> Verdicts(IJudgingTalkRule rule, IReadOnlyList<string> replies) =>
+        [.. replies.Select(reply => rule.Judge(SnapshotOf(reply)) is not null)];
 
-    /// <summary>Whether the parser discards each reply as over its <paramref name="targetSeconds"/>, then whether the rule flags it.</summary>
-    public static (List<bool> Legacy, List<bool> Rule) LengthVerdicts(IJudgingTalkRule rule, IReadOnlyList<string> replies, int targetSeconds) =>
-        ([.. replies.Select(reply => CrosstalkScriptParser.Parse(reply, 400, targetSeconds, Now, "GenWave", KeepTags)
-            is CrosstalkWriteResult.Discarded { Cause: LlmCallCause.OverLength })],
-         [.. replies.Select(reply => rule.Judge(SnapshotOf(reply, targetSeconds)) is not null)]);
-
-    static bool LegacyRejects(string reply) =>
-        CrosstalkScriptParser.Parse(reply, 400, 600, Now, "GenWave", KeepTags)
-            is CrosstalkWriteResult.Discarded { Cause: LlmCallCause.TruthGateReject };
+    /// <summary>Whether the rule flags each reply against its <paramref name="targetSeconds"/>.</summary>
+    public static List<bool> LengthVerdicts(IJudgingTalkRule rule, IReadOnlyList<string> replies, int targetSeconds) =>
+        [.. replies.Select(reply => rule.Judge(SnapshotOf(reply, targetSeconds)) is not null)];
 
     static TalkSnapshot SnapshotOf(string reply, int targetSeconds = 600)
     {

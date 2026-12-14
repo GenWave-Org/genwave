@@ -24,12 +24,7 @@ sealed class CallbackSpecHarness
         Writer = QuirkSpecHarness.WriterFor(
             QuirkSpecHarness.Card([], null), new NoQuirks(),
             utteranceStore: Utterances,
-            httpOverride: QuirkSpecHarness.ScriptedHttp(UserPrompts, [reply]),
-            contextWindow: new FixedContextWindow(budget ?? MemoryBudget.Standard),
-            memoryRecall: new NoMemoryRecall(),
-            callbacks: new BreakCallbacks(
-                new CallbackPlanner(Store, new AlwaysPassDraw()), new FixedRate(6),
-                new FakePersonaRoster("DJ Nova", "Rusty Strings"), NullLogger<BreakCallbacks>.Instance));
+            httpOverride: QuirkSpecHarness.ScriptedHttp(UserPrompts, [reply]));
     }
 
     public RecordingCallbackStore Store { get; }

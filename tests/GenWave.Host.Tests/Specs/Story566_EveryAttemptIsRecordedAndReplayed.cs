@@ -16,7 +16,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
     // AC3 — a stored row replayed with unchanged rules
     public sealed class ScenarioAStoredRowIsReplayed : EngineSettingScenario
     {
-        readonly ShadowWeekRig rig = new(startingMode: "shadow");
+        readonly ShadowWeekRig rig = new();
         ReplayBody body = new([], [], 0);
 
         protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);
@@ -36,7 +36,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
     // stored as an earlier rule set judged it (the repeat-phrases flag missing), so today's rules disagree with it.
     public sealed class ScenarioTheReplayIsRequested : EngineSettingScenario
     {
-        readonly ShadowWeekRig rig = new(startingMode: "shadow");
+        readonly ShadowWeekRig rig = new();
         ReplayBody body = new([], [], 0);
         int llmCallsBefore;
         int rowsBefore;
@@ -47,7 +47,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         {
             await base.InitializeAsync();
             await rig.WriteLeadInAsync(Service<IServiceProvider>());
-            var recorded = Assert.Single(rig.Rows);
+            var recorded = rig.Rows[0]; // the flagged first attempt; the rules re-ask writes a second row
             rig.CheckStore.Add(recorded with
             {
                 Verdicts = new TalkList<RuleVerdict>(recorded.Verdicts.Select(v => v.RuleId == "repeat-phrases" ? v with { Flag = null } : v)),
@@ -63,7 +63,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
 
         [Fact]
         public void EachRuleListsItsChangedAttempts() =>
-            Assert.Equal(("repeat-phrases", 2L), (Assert.Single(body.Changes).RuleId, Assert.Single(body.Changes).CheckId));
+            Assert.Equal(("repeat-phrases", 3L), (Assert.Single(body.Changes).RuleId, Assert.Single(body.Changes).CheckId));
 
         [Fact]
         public void TheChangeShowsTheStoredAndTheReplayedFlag() =>
@@ -84,7 +84,7 @@ public static class FeatureEveryAttemptIsRecordedAndReplayed
         const int Attempts = 300;
 
         readonly List<bool> accepted = [];
-        readonly ShadowWeekRig rig = new(recordRowsInMemory: false, startingMode: "shadow");
+        readonly ShadowWeekRig rig = new(recordRowsInMemory: false);
         string aired = string.Empty;
 
         protected override void ConfigureServices(IServiceCollection services) => rig.Configure(services);

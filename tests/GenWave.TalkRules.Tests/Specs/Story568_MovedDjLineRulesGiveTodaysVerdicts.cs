@@ -11,7 +11,7 @@ namespace GenWave.TalkRules.Tests.Specs;
 
 public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
 {
-    // AC1 — the fact fixtures (digits, weekday, condition words), against today's truth gate
+    // AC1 — the fact fixtures (digits, weekday, condition words)
     public sealed class ScenarioOfferedFacts : IAsyncLifetime
     {
         private const string Facts = "Sunday, 21 degrees, sunny.";
@@ -32,20 +32,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             new("It is 22 degrees and sunny.", SeveralLines),
             new("It is 25 degrees and snowing.", null),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
 
         public Task InitializeAsync()
         {
-            (legacyFlags, ruleFlags) = DjParity.Verdicts(new OfferedFactsRule(), Cases);
+            ruleFlags = DjParity.Verdicts(new OfferedFactsRule(), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ItFlagsExactlyTheLinesCheckFactsFlags() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void ItFlagsTheDigitTheWeekdayAndTheWeatherWord() =>
@@ -80,26 +75,21 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             ChatParity.Reply("It is 25 degrees.", "Sure is.", "Yes."),
             ChatParity.Reply("Nice day.", "Looks like [laughs] snow.", "Sure is."),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
 
         public Task InitializeAsync()
         {
-            (legacyFlags, ruleFlags) = ChatParity.Verdicts(new OfferedFactsRule(), Replies);
+            ruleFlags = ChatParity.Verdicts(new OfferedFactsRule(), Replies);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
 
         [Fact]
-        public void ItAgreesWithTheCrosstalkParser() => Assert.Equal(legacyFlags, ruleFlags);
-
-        [Fact]
         public void OnlyAWeatherWordIsFlagged() => Assert.Equal([true, false, false, true], ruleFlags);
     }
 
-    // AC2 — the clock fixtures (the clock reads Sunday 12:00), against today's truth gate
+    // AC2 — the clock fixtures (the clock reads Sunday 12:00)
     public sealed class ScenarioDayAndTime : IAsyncLifetime
     {
         private static readonly DjParityCase[] Cases =
@@ -113,20 +103,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             new("It's [sigh] Monday."),
             new("Next, it's Monday by the Mamas.", Crossing: "It's Monday"),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
 
         public Task InitializeAsync()
         {
-            (legacyFlags, ruleFlags) = DjParity.Verdicts(new DayAndTimeRule(), Cases);
+            ruleFlags = DjParity.Verdicts(new DayAndTimeRule(), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ItFlagsExactlyTheLinesCheckClockFlags() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void ItFlagsTheWrongDayAndTheWrongTimeOfDay() =>
@@ -144,20 +129,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             new(Reply, Track: "It's Monday"),
             new(Reply, Owner: "It's Monday by the Mamas"),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
 
         public Task InitializeAsync()
         {
-            (legacyFlags, ruleFlags) = DjParity.Verdicts(new DayAndTimeRule(), Cases);
+            ruleFlags = DjParity.Verdicts(new DayAndTimeRule(), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheTitleAndTheOwnersMessageAreExemptJustAsTheTruthGateExemptsThem() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void TheTitleIsNotFlagged() => Assert.False(ruleFlags[0]);
@@ -176,20 +156,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             ChatParity.Reply("Good morning.", "Sure is.", "Yes."),
             ChatParity.Reply("Good afternoon.", "Sure is.", "Yes."),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
 
         public Task InitializeAsync()
         {
-            (legacyFlags, ruleFlags) = ChatParity.Verdicts(new DayAndTimeRule(), Replies);
+            ruleFlags = ChatParity.Verdicts(new DayAndTimeRule(), Replies);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ItAgreesWithTheCrosstalkParser() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void OnlyTheWrongDayAndTheWrongTimeOfDayAreFlagged() => Assert.Equal([true, false, true, false], ruleFlags);
@@ -207,13 +182,11 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             new("Dinner is ready, [sigh] come and get it.", Owner: OwnerMessage),
             new("Dinner is ready, come and get it.", FactBlock: "Sunday.\n\nSunny.", Owner: OwnerMessage),
         ];
-
-        private List<bool> legacyFlags = [];
         private List<bool> ruleFlags = [];
 
         public Task InitializeAsync()
         {
-            (legacyFlags, ruleFlags) = DjParity.Verdicts(new OwnerMessageRule(), Cases);
+            ruleFlags = DjParity.Verdicts(new OwnerMessageRule(), Cases);
             return Task.CompletedTask;
         }
 
@@ -221,9 +194,6 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
 
         [Fact]
         public void ItIsFlagged() => Assert.True(ruleFlags[0]);
-
-        [Fact]
-        public void ItAgreesWithTheTruthGate() => Assert.Equal(legacyFlags, ruleFlags);
 
         [Fact]
         public void TheWordsInOrderWithOtherCapitalsAndPunctuationAreNotFlagged() => Assert.False(ruleFlags[1]);
@@ -237,7 +207,7 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
 
         public Task InitializeAsync()
         {
-            (_, ruleFlags) = DjParity.Verdicts(new OwnerMessageRule(), [new("Something smells good in the kitchen.")]);
+            ruleFlags = DjParity.Verdicts(new OwnerMessageRule(), [new("Something smells good in the kitchen.")]);
             return Task.CompletedTask;
         }
 
@@ -247,7 +217,7 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
         public void ATalkWithNoOwnerMessageIsNotJudged() => Assert.False(ruleFlags[0]);
     }
 
-    // AC4 — the repeat fixtures, against today's DJ-line repeat check
+    // AC4 — the repeat fixtures
     public sealed class ScenarioRepeatedPhrases : IAsyncLifetime
     {
         private const string Said = "We have a really lovely long set coming up next";
@@ -284,20 +254,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             // 11 — nothing said before
             new("We have a really lovely long set coming up for you tonight", []),
         ];
-
-        private List<string> legacyNamed = [];
         private List<string> ruleNamed = [];
 
         public Task InitializeAsync()
         {
-            (legacyNamed, ruleNamed) = RepeatParity.DjVerdicts(new RepeatPhrasesRule(new RepetitionCheck()), Cases);
+            ruleNamed = RepeatParity.DjVerdicts(new RepeatPhrasesRule(new RepetitionCheck()), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ItNamesExactlyThePhrasesTheSharedRunCheckNames() => Assert.Equal(legacyNamed, ruleNamed);
 
         [Fact]
         public void ItFlagsTheFiveWordRunsInsideTheTenRealLines() =>
@@ -323,20 +288,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             // 1 — unavailable again, but only four words follow it: the shared run has nothing left to name
             new("Stay golden my friends and keep it going", [.. Filler(2), new("Stay golden my friends and keep it going")], Tagline),
         ];
-
-        private List<string> legacyNamed = [];
         private List<string> ruleNamed = [];
 
         public Task InitializeAsync()
         {
-            (legacyNamed, ruleNamed) = RepeatParity.DjVerdicts(new RepeatPhrasesRule(new RepetitionCheck()), Cases);
+            ruleNamed = RepeatParity.DjVerdicts(new RepeatPhrasesRule(new RepetitionCheck()), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheRuleNamesWhatTheSharedRunPartNames() => Assert.Equal(legacyNamed, ruleNamed);
 
         [Fact]
         public void OnlyTheWordsOutsideTheTaglineAreNamed() =>
@@ -365,20 +325,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             .. Pair("tony", c => c with { PersonaName = "Tony" }),
             .. Pair("radiorama", c => c with { StationName = "Radiorama" }),
         ];
-
-        private List<string> legacyNamed = [];
         private List<string> ruleNamed = [];
 
         public Task InitializeAsync()
         {
-            (legacyNamed, ruleNamed) = RepeatParity.DjVerdicts(new RepeatPhrasesRule(new RepetitionCheck()), Cases);
+            ruleNamed = RepeatParity.DjVerdicts(new RepeatPhrasesRule(new RepetitionCheck()), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheRuleNamesWhatTheSharedRunCheckNames() => Assert.Equal(legacyNamed, ruleNamed);
 
         [Fact]
         public void OnlyTheRunsWithNoExclusionAreFlagged() =>
@@ -407,15 +362,13 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
         public void OnlyTheWordsOutsideTheTaglineAreNamed() => Assert.Equal("and keep it going tonight folks", flag?.Evidence);
     }
 
-    // AC4 — a known difference from today: a quirk's own words are skipped too (PLAN T784 note: legacy skips tagline spans only).
-    // The shadow report must explain it; if it shows, raise it with Dean.
+    // AC4 — a quirk's own words are skipped too, not only tagline spans (PLAN T784 note).
     public sealed class ScenarioQuirkPhrasesAreSkippedToo : IAsyncLifetime
     {
         private const string Copy = "Honestly log it that was a banger";
         private const string QuirkRule = "Finish with log it that was a banger";
 
         private RuleFlag? ruleFlag;
-        private bool legacyFlags;
 
         public Task InitializeAsync()
         {
@@ -423,7 +376,6 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             var snapshot = RepeatParity.DjSnapshot(new RepeatParityCase(Copy, [said]));
             var speaker = snapshot.Speakers[0] with { CardPhrases = new TalkList<string>([QuirkRule]) };
             ruleFlag = new RepeatPhrasesRule(new RepetitionCheck()).Judge(snapshot with { Speakers = new TalkList<TalkSpeaker>([speaker]) });
-            legacyFlags = RepeatParity.LegacyDjFlags(new RepeatParityCase(Copy, [said]));
             return Task.CompletedTask;
         }
 
@@ -432,8 +384,6 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
         [Fact]
         public void TheRuleDoesNotFlagTheQuirkWords() => Assert.Null(ruleFlag);
 
-        [Fact]
-        public void TodaysCheckStillFlagsThem() => Assert.True(legacyFlags);
     }
 
     // AC5 — a capped catchphrase not offered this break, and an unavailable tagline
@@ -465,20 +415,15 @@ public static class FeatureMovedDjLineRulesGiveTodaysVerdicts
             new(FloorFiller, [], CappedQuirk: PlainQuirk),
             new(FloorFiller, [], CappedQuirk: PlainQuirk, CappedQuirkOffered: true),
         ];
-
-        private List<string> legacyNamed = [];
         private List<string> ruleNamed = [];
 
         public Task InitializeAsync()
         {
-            (legacyNamed, ruleNamed) = CatchphraseParity.Verdicts(JudgingOnlyCatchphraseLimits.Rule(), Cases);
+            ruleNamed = CatchphraseParity.Verdicts(JudgingOnlyCatchphraseLimits.Rule(), Cases);
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheRuleNamesWhatTheQuirkAndTaglineHitsName() => Assert.Equal(legacyNamed, ruleNamed);
 
         [Fact]
         public void TheCatchphraseIsFlagged() => Assert.Equal("log it that was a banger", ruleNamed[BangerSpent]);

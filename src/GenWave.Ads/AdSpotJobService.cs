@@ -71,7 +71,6 @@ public sealed class AdSpotJobService : BackgroundService
     readonly AdScriptWriter scriptWriter;
     readonly AdRenderService renderService;
     readonly AdSpotStamper stamper;
-    readonly IPatterDurationEstimator durationEstimator;
     readonly IAudiencePostureProvider audiencePosture;
     readonly IOnAirRenderSignal onAirRenderSignal;
     readonly IOptionsMonitor<AdsOptions> adsOptions;
@@ -103,7 +102,6 @@ public sealed class AdSpotJobService : BackgroundService
         AdScriptWriter scriptWriter,
         AdRenderService renderService,
         AdSpotStamper stamper,
-        IPatterDurationEstimator durationEstimator,
         IAudiencePostureProvider audiencePosture,
         IOnAirRenderSignal onAirRenderSignal,
         IOptionsMonitor<AdsOptions> adsOptions,
@@ -118,7 +116,6 @@ public sealed class AdSpotJobService : BackgroundService
         this.scriptWriter = scriptWriter;
         this.renderService = renderService;
         this.stamper = stamper;
-        this.durationEstimator = durationEstimator;
         this.audiencePosture = audiencePosture;
         this.onAirRenderSignal = onAirRenderSignal;
         this.adsOptions = adsOptions;
@@ -406,11 +403,11 @@ public sealed class AdSpotJobService : BackgroundService
 
         // tone: null — a spot has no tone column of its own; AdScriptRequests.Build still carries
         // sponsor.Tone through as HouseTone regardless (the house-tone fallback, PLAN T441 ruling).
-        var (writeRequest, validate) = AdScriptRequests.Build(
+        var writeRequest = AdScriptRequests.Build(
             sponsor, spot.Brief, tone: null, spot.SpotSeconds, audiencePosture.Current,
-            llmOptions.CurrentValue.MaxCopyChars, adsOptions.CurrentValue.DurationToleranceRatio, durationEstimator);
+            llmOptions.CurrentValue.MaxCopyChars, adsOptions.CurrentValue.DurationToleranceRatio);
 
-        var result = await scriptWriter.WriteAsync(writeRequest, validate, ct);
+        var result = await scriptWriter.WriteAsync(writeRequest, ct);
 
         switch (result)
         {

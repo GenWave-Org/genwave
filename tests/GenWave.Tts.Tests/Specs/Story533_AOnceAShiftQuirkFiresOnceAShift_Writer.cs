@@ -33,42 +33,6 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftWriter
         }
     }
 
-    public sealed class ScenarioOnAirSelectsBeforeTheRenderIsDispatched
-    {
-        // Given an on-air break request for persona 7 carrying a shift key
-        // When  the writer renders it
-        // Then  the selector is asked to spend, with the parsed key, before the completion is sent,
-        //       and its chosen lines (not a fresh sample) reach the prompt
-
-        readonly List<string> events = [];
-        readonly ScriptedSelector selector;
-        string? systemPrompt;
-
-        public ScenarioOnAirSelectsBeforeTheRenderIsDispatched()
-        {
-            selector = new ScriptedSelector(events);
-            var writer = WriterFor(
-                Card("Raw card quirk"), selector,
-                onSystemPrompt: prompt => { systemPrompt = prompt; return Task.CompletedTask; },
-                onHttp: () => events.Add("http"));
-            writer.WriteAsync(Request(Shift.ToString()), CancellationToken.None).GetAwaiter().GetResult();
-        }
-
-        [Fact]
-        public void SelectionHappensBeforeTheCompletionIsSent() => Assert.Equal(["select", "http"], events);
-
-        [Fact]
-        public void TheSelectorIsAskedToSpend() => Assert.True(selector.SeenSpend);
-
-        [Fact]
-        public void TheSelectorGetsThePersonaAndTheParsedShiftKey() =>
-            Assert.Equal((PersonaId, Shift), (selector.SeenPersonaId, selector.SeenShiftKey));
-
-        [Fact]
-        public void TheChosenLinesReachThePromptInPlaceOfAFreshSample() =>
-            Assert.Contains("Quirks: Chosen quirk line", systemPrompt);
-    }
-
     public sealed class ScenarioAnAnnouncementWithoutAShiftKeyCannotAirACappedQuirk
     {
         // Given a card whose only quirk is maxPerShift: 1 with perBreakChance 1.0
@@ -97,22 +61,4 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftWriter
         public void NoSpendIsRecorded() => Assert.Empty(ledger.Spends);
     }
 
-    public sealed class ScenarioOnAirWithAShiftKeySpendsTheCappedQuirk
-    {
-        // Given the same maxPerShift: 1 / perBreakChance 1.0 card
-        // When  an on-air break request carrying a shift key is written
-        // Then  exactly one spend row for that quirk and shift is recorded (the preview sibling in Host.Tests records none)
-
-        readonly RecordingQuirkLedger ledger = new();
-
-        public ScenarioOnAirWithAShiftKeySpendsTheCappedQuirk()
-        {
-            var card = Card(CappedQuirk, new QuirkRule(CappedQuirk, MaxPerShift: 1, PerBreakChance: 1.0));
-            WriterFor(card, new QuirkSelector(ledger, new Random(1)))
-                .WriteAsync(Request(Shift.ToString()), CancellationToken.None).GetAwaiter().GetResult();
-        }
-
-        [Fact]
-        public void OneSpendRowIsRecorded() => Assert.Equal([$"{CappedQuirk} @ {Shift}"], ledger.Spends);
-    }
 }

@@ -36,8 +36,7 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftCrosstalk
                 new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
             NullLogger<CrosstalkScriptWriter>.Instance,
-            TimeProvider.System,
-            new QuirkSelector(ledger, new Random(1)));
+            TimeProvider.System, QuirkSpecHarness.ChatFlow());
 
         var request = new CrosstalkExchangeRequest(
             host, neighbor, "GenWave", ShowName: "Night Shift", Daypart: null, StationLocalNow: DateTimeOffset.UtcNow);
@@ -46,47 +45,4 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftCrosstalk
         return prompts;
     }
 
-    public sealed class ScenarioAHostCardWithACappedQuirk
-    {
-        // Given a host card with a capped rule (maxPerShift 1, perBreakChance 1.0) and a plain quirk
-        // When  ten crosstalk scripts are written
-        // Then  the capped quirk is in no posted prompt
-        // And   no spend row is recorded
-        // And   the plain quirk is still in the prompts
-
-        readonly RecordingQuirkLedger ledger = new();
-        readonly List<string> prompts;
-
-        public ScenarioAHostCardWithACappedQuirk() =>
-            prompts = WriteScripts(10, CardWith(capped: true), CardWith(capped: false), ledger);
-
-        [Fact]
-        public void TheCappedQuirkIsInNoPrompt() => Assert.DoesNotContain(prompts, p => p.Contains(CappedQuirk));
-
-        [Fact]
-        public void NoSpendRowIsRecorded() => Assert.Empty(ledger.Spends);
-
-        [Fact]
-        public void ThePlainQuirkIsStillInThePrompts() => Assert.Contains(prompts, p => p.Contains(PlainQuirk));
-    }
-
-    public sealed class ScenarioBNeighborCardWithACappedQuirk
-    {
-        // Given a neighbour card with a capped rule and a plain quirk
-        // When  ten crosstalk scripts are written
-        // Then  the capped quirk is in no posted prompt
-        // And   no spend row is recorded
-
-        readonly RecordingQuirkLedger ledger = new();
-        readonly List<string> prompts;
-
-        public ScenarioBNeighborCardWithACappedQuirk() =>
-            prompts = WriteScripts(10, CardWith(capped: false), CardWith(capped: true), ledger);
-
-        [Fact]
-        public void TheCappedQuirkIsInNoPrompt() => Assert.DoesNotContain(prompts, p => p.Contains(CappedQuirk));
-
-        [Fact]
-        public void NoSpendRowIsRecorded() => Assert.Empty(ledger.Spends);
-    }
 }

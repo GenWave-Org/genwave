@@ -11,6 +11,7 @@ using GenWave.Core.Events;
 using GenWave.Core.TalkRules;
 using GenWave.TalkRules;
 using GenWave.Tts.Tests.Fakes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 public static class FeatureFlaggedAdsFail
@@ -139,9 +140,6 @@ public static class FeatureFlaggedAdsFail
 
         [Fact]
         public void TheModelIsAskedOnce() => Assert.Single(harness.UserPrompts);
-
-        [Fact]
-        public void TheLegacyValidatorIsNotRun() => Assert.Equal(0, harness.LegacyValidations);
 
         [Fact]
         public void TheRowIsAccepted() => Assert.Equal(TalkOutcome.Accepted, Assert.Single(harness.CheckLog.Records).Outcome);
@@ -276,40 +274,6 @@ public static class FeatureFlaggedAdsFail
         public void TheCleanReplyAirs() => Assert.Equal(CleanAgain, AdRulesSpecHarness.AiredOf(result));
     }
 
-    // F220.10 — the mode is read once per ad
-    public sealed class ScenarioTheModeIsReadOnce : IAsyncLifetime
-    {
-        sealed class CountingMonitor : IOptionsMonitor<TalkRulesOptions>
-        {
-            readonly TalkRulesOptions options = new() { Mode = "rules" };
-
-            public int Reads { get; private set; }
-
-            public TalkRulesOptions CurrentValue
-            {
-                get
-                {
-                    Reads++;
-                    return options;
-                }
-            }
-
-            public TalkRulesOptions Get(string? name) => options;
-
-            public IDisposable? OnChange(Action<TalkRulesOptions, string?> listener) => null;
-        }
-
-        readonly CountingMonitor monitor = new();
-
-        public async Task InitializeAsync() =>
-            await new AdRulesSpecHarness([Clean], [Judge("a-rule", "Alpha rule", Never)], modeMonitor: monitor).WriteAsync();
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheLiveModeIsReadOnceForTheAd() => Assert.Equal(1, monitor.Reads);
-    }
-
     // T804a (F220.9) — an ad's recorder that throws reaches the booth, naming the sponsor and no persona
     public sealed class ScenarioAnAdRecorderThrows : IAsyncLifetime
     {
@@ -336,5 +300,67 @@ public static class FeatureFlaggedAdsFail
 
         [Fact]
         public void TheBrokenEventNamesTheSponsor() => Assert.Equal(AdRulesSpecHarness.SponsorName, broken.Speaker);
+    }
+
+    /// <summary>A flow that refuses every reply on shape, so the writer's own bounding and cause mapping can be read off the result.</summary>
+    sealed class ShapeRefusingFlow(string ruleId, string reason) : IAdRulesFlow
+    {
+        public Task<AdRulesResult> RunAsync(AdScriptWriteRequest request, string userPrompt, AdRulesCalls calls, CancellationToken ct) =>
+            Task.FromResult<AdRulesResult>(new AdRulesResult.ShapeRefused("raw", ruleId, reason));
+
+        public ValueTask AcceptedAsync(AdRulesAccepted accepted, CancellationToken ct) => ValueTask.CompletedTask;
+    }
+
+    static async Task<(AdScriptWriteResult.Failed Failed, LlmCallRing Ring)> RefuseOnShapeAsync(string ruleId, string reason)
+    {
+        var ring = new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions()));
+        var writer = new AdScriptWriter(
+            QuirkSpecHarness.ScriptedHttp([], [], []),
+            new TestOptionsMonitor<LlmOptions>(new LlmOptions { Endpoint = "http://fake-llm.local", Model = "m", TimeoutSeconds = 5 }),
+            new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
+            new FakeDegradationModeReader(),
+            NullLogger<AdScriptWriter>.Instance,
+            TimeProvider.System,
+            new ShapeRefusingFlow(ruleId, reason));
+        var result = await writer.WriteAsync(AdRulesSpecHarness.Request(), CancellationToken.None);
+        return (Assert.IsType<AdScriptWriteResult.Failed>(result), ring);
+    }
+
+    // The writer bounds an untrusted shape reason before it reaches the result and the ring (CWE-117)
+    public sealed class ScenarioAnOverLongShapeReason
+    {
+        [Fact]
+        public async Task TheFailedReasonIsBoundedAndHasNoControlCharacters()
+        {
+            var reason = string.Concat(Enumerable.Repeat("bad\r\nline\t", 50));
+            Assert.True(reason.Length >= 500);
+
+            var (failed, ring) = await RefuseOnShapeAsync("format", reason);
+
+            Assert.True(failed.Reason.Length < 200);
+            Assert.DoesNotContain(failed.Reason, char.IsControl);
+            Assert.All(ring.Snapshot(), call => Assert.DoesNotContain(call.StatusDetail ?? string.Empty, char.IsControl));
+        }
+    }
+
+    // Each shape rule id maps to its own ring cause; an unknown id falls back to the generic truth-gate bucket
+    public sealed class ScenarioTheRuleIdMapsToItsOwnCause
+    {
+        [Theory]
+        [InlineData("format", LlmCallCause.MalformedResponse)]
+        [InlineData("stage_direction", LlmCallCause.MalformedResponse)]
+        [InlineData("duration", LlmCallCause.OverLength)]
+        [InlineData("brand_collision", LlmCallCause.TruthGateReject)]
+        [InlineData("phone_shape", LlmCallCause.TruthGateReject)]
+        [InlineData("audience_posture", LlmCallCause.TruthGateReject)]
+        [InlineData("some_future_rule", LlmCallCause.TruthGateReject)]
+        public async Task TheRingCauseIsHonestPerRule(string ruleId, LlmCallCause expected)
+        {
+            var (failed, ring) = await RefuseOnShapeAsync(ruleId, "refused");
+
+            Assert.Equal(ruleId, failed.RuleId);
+            Assert.Equal(expected, failed.Cause);
+            Assert.Equal(expected, Assert.Single(ring.Snapshot()).Cause);
+        }
     }
 }

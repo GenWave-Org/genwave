@@ -7,11 +7,11 @@ namespace GenWave.TalkRules;
 /// <summary>
 /// Varies taste notes. Shaping only, and pure: it keeps no state. When this break's notes (<see cref="TalkSnapshot.TasteNotes"/>) overlap the notes
 /// the last on-air break carried (<see cref="TalkSnapshot.PreviousTasteNotes"/>), the note is <see cref="LlmPromptBuilder.TasteRepeatNote"/>, the
-/// sentence the legacy user prompt appends to the taste line too (F83.1).
+/// sentence the user prompt appends to the taste line too (F83.1).
 /// <list type="bullet">
-/// <item>The writer owns the last-break memory: it fills <c>PreviousTasteNotes</c> from the field it already keeps, so the legacy timing (replaced
-/// only once a reply returns, so a failed call does not count) is unchanged.</item>
-/// <item>No previous notes, or none that overlap, is no note. A preview and an announcement are left out, as legacy leaves them out.</item>
+/// <item>The writer owns the last-break memory: it fills <c>PreviousTasteNotes</c> from the field it already keeps, which is replaced
+/// only once a reply returns, so a failed call does not count.</item>
+/// <item>No previous notes, or none that overlap, is no note. A preview and an announcement are left out.</item>
 /// <item>A switched-off rule is never called, so it adds nothing and remembers nothing (F220.10).</item>
 /// </list>
 /// </summary>

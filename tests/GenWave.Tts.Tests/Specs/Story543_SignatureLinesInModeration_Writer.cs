@@ -168,32 +168,4 @@ public static class FeatureSignatureLinesInModerationWriter
     // SAD PATH
     // ---------------------------------------------------------------------
 
-    // AC10 — over quota it is a repeat
-    public sealed class ScenarioOverQuotaItIsARepeat
-    {
-        // Given the tagline is unavailable and the copy says it anyway
-        // When  the repetition check runs
-
-        readonly TaglineRun run = TaglineRun.Arrange(usedAt: [1, 2], copy: TaglineRun.CopyWithTagline);
-
-        [Fact]
-        public void ItReportsOneHitNamingTheTagline() =>
-            Assert.Equal([TaglineRun.Tagline], Assert.Single(run.Events.Events.OfType<RepeatCaught>()).Phrase.Split(", ", StringSplitOptions.None));
-    }
-
-    // F218.31 — the quota counts the whole rolling hour, not the newest ten lines.
-    public sealed class ScenarioUsesBeyondTheNewestTenStillCountTowardTheHour
-    {
-        // Given 12 utterances 4 minutes apart, the tagline used 44 and 48 minutes ago (beyond the newest ten)
-        // When  WriteAsync runs on air with a copy that says the tagline
-        readonly TaglineRun run = TaglineRun.Arrange(usedAt: [11, 12], copy: TaglineRun.CopyWithTagline, entries: 12, minutesApart: 4);
-
-        [Fact]
-        public void ExactlyOneRepeatCaughtNamesTheTagline() =>
-            Assert.Equal([TaglineRun.Tagline], Assert.Single(run.Events.Events.OfType<RepeatCaught>()).Phrase.Split(", ", StringSplitOptions.None));
-
-        [Fact]
-        public void TheFirstPromptCarriesTheSaidLatelyLine() =>
-            Assert.Contains(LlmPromptBuilder.SaidLatelyPrefix + $"\"{TaglineRun.Tagline}\"", run.SystemPrompts[0], StringComparison.Ordinal);
-    }
 }

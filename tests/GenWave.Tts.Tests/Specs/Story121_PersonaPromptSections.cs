@@ -45,7 +45,7 @@ public static class FeaturePersonaPromptSections
             new LlmCallRecorder(
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader());
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
 
     static string ExtractSystemContent(string body)
     {

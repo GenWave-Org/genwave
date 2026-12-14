@@ -10,17 +10,13 @@ import {
   narrowReplay,
   outcomeLabel,
   TALK_KIND_LABELS,
-  todaysChecksStillDecide,
   type TalkFlaggedAttemptDto,
   type TalkKind,
   type TalkRuleDto,
-  type TalkRulesMode,
 } from "@/lib/talk-rules-api";
 
 export interface TalkRulesClientProps {
   initialRules: TalkRuleDto[];
-  /** `TalkRules:Mode`, or `null` when it could not be read. */
-  mode: TalkRulesMode | null;
 }
 
 type FlagsState = { kind: "loading" } | { kind: "failed" } | { kind: "loaded"; lines: TalkFlaggedAttemptDto[] };
@@ -47,7 +43,7 @@ function linesLabel(count: number): string {
   return `${count} ${count === 1 ? "line" : "lines"}`;
 }
 
-export function TalkRulesClient({ initialRules, mode }: TalkRulesClientProps): ReactNode {
+export function TalkRulesClient({ initialRules }: TalkRulesClientProps): ReactNode {
   const [rules, setRules] = useState<TalkRuleDto[]>(initialRules);
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -132,12 +128,6 @@ export function TalkRulesClient({ initialRules, mode }: TalkRulesClientProps): R
 
   return (
     <div className="max-w-3xl">
-      {todaysChecksStillDecide(mode) && (
-        <p role="note" className="rounded-[6px] border border-line bg-surface p-3 text-[0.85rem] text-ink">
-          Today&apos;s checks still decide what airs. Switching a rule here does not change what airs yet.
-        </p>
-      )}
-
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button variant="secondary" onClick={() => void replay()} disabled={replaying} aria-busy={replaying}>
           {replaying ? "Checking…" : "Check against last week"}

@@ -39,6 +39,7 @@
          the real-crossing fact here, not in GenWave.Tts.Tests, keeps every reference in this repo
          pointing the same direction the shipped dependency graph will. -->
     <ProjectReference Include="..\..\src\GenWave.Tts\GenWave.Tts.csproj" />
+    <ProjectReference Include="..\..\src\GenWave.TalkRules\GenWave.TalkRules.csproj" />
   </ItemGroup>
 
 </Project>

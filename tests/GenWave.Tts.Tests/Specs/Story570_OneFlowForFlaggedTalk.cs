@@ -203,7 +203,7 @@ public static class FeatureOneFlowForFlaggedTalk
         public async Task InitializeAsync()
         {
             composed = await GoldenPromptFixtures.DjLinesInRulesFormAsync();
-            posted = await GoldenPromptFixtures.DjLinesFromTheRulesWriterAsync();
+            posted = await GoldenPromptFixtures.DjLinesAsync();
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
@@ -220,7 +220,7 @@ public static class FeatureOneFlowForFlaggedTalk
 
     // AC7 note — a quirk card with no soul whose selection comes back empty: the persona opening, nothing after it.
     // The real catchphrase-limits rule runs over a selector that offers nothing; the exact rules-form system prompt is pinned
-    // as Golden/rules-quirk-card-no-soul-empty-selection.system.txt (a new file; the legacy goldens are untouched).
+    // as Golden/rules-quirk-card-no-soul-empty-selection.system.txt.
     public sealed class ScenarioAQuirkCardWithNoSoulAndAnEmptySelection : IAsyncLifetime
     {
         string system = "";
@@ -583,40 +583,6 @@ public static class FeatureOneFlowForFlaggedTalk
         public void TheAcceptedSnapshotHasNoUtteranceId() => Assert.Null(Assert.Single(recorder.Accepted).UtteranceId);
     }
 
-    // T800 — the mode is read once per talk, however many places use it
-    public sealed class ScenarioTheModeIsReadOnce : IAsyncLifetime
-    {
-        sealed class CountingMonitor : IOptionsMonitor<TalkRulesOptions>
-        {
-            readonly TalkRulesOptions options = new() { Mode = "rules" };
-
-            public int Reads { get; private set; }
-
-            public TalkRulesOptions CurrentValue
-            {
-                get
-                {
-                    Reads++;
-                    return options;
-                }
-            }
-
-            public TalkRulesOptions Get(string? name) => options;
-
-            public IDisposable? OnChange(Action<TalkRulesOptions, string?> listener) => null;
-        }
-
-        readonly CountingMonitor monitor = new();
-
-        public async Task InitializeAsync() =>
-            await new RulesSpecHarness([First], [new ScriptedJudgingRule("a-rule", "Alpha rule", Never)], modeMonitor: monitor).WriteAsync();
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheLiveModeIsReadOnceForTheTalk() => Assert.Equal(1, monitor.Reads);
-    }
-
     // T798 notes — the taste notes and the extra-line flag reach the snapshots the rules see
     public sealed class ScenarioATasteBreakFollowsAnEarlierOne : IAsyncLifetime
     {
@@ -796,26 +762,6 @@ public static class FeatureOneFlowForFlaggedTalk
 
         [Fact]
         public void TheSecondRowIsAccepted() => Assert.Equal(TalkOutcome.Accepted, harness.CheckLog.Records[1].Outcome);
-    }
-
-    public sealed class ScenarioLegacyModeWithTheFlowWired : IAsyncLifetime
-    {
-        readonly ScriptedJudgingRule judge = new("a-rule", "Alpha rule", s => Always("Ask.", s));
-        RulesSpecHarness harness = null!;
-
-        public async Task InitializeAsync()
-        {
-            harness = new RulesSpecHarness([First], [judge], mode: "legacy");
-            await harness.WriteAsync();
-        }
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void NoRuleRuns() => Assert.Empty(judge.Judged);
-
-        [Fact]
-        public void NoCheckRowIsWritten() => Assert.Empty(harness.CheckLog.Records);
     }
 
     static CallbacksRule CallbacksRuleFor(RecordingCallbackStore store)

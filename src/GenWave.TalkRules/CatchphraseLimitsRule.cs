@@ -9,20 +9,20 @@ namespace GenWave.TalkRules;
 
 /// <summary>
 /// Catchphrase limits, the judging half. Flags a line that says a catchphrase the speaker may not say now, as the
-/// last two hits of <see cref="RepetitionCheck"/> do today (<c>LlmCopyWriter.FindRepeats</c>): a capped quirk that was not offered this
+/// quirk and tagline hits of <see cref="RepetitionCheck"/>: a capped quirk that was not offered this
 /// break (the memo's <c>Spent</c>), and a tagline the ledger marks unavailable (the memo's <c>Unavailable</c>).
 /// <list type="bullet">
 /// <item>Reads only its own <see cref="CatchphraseLimitsMemo"/> (F220.8). No memo, or a preview render, means nothing is judged:
 /// a missing memo reads as "nothing offered" and nothing is spent (F220.9).</item>
 /// <item>The hits come from the shared run with no recent lines, so only the quirk and tagline halves can fire; the repeat half is <c>repeat-phrases</c>.</item>
 /// <item>A catchphrase is said where the line holds a contiguous run of <see cref="RepetitionCheck.KeyRunWords"/> of its words, the rule the ledger counts by.</item>
-/// <item>No difference from today: legacy runs this check on air only and so does this rule.</item>
+/// <item>It runs on air only: a preview is not judged.</item>
 /// </list>
 /// <para>The shaping half runs before the writer is asked (T796): it picks the break's quirks with <see cref="IQuirkSelector"/> (which spends a
 /// per-shift quirk as it hands it out, so an offer stays spent even if the talk is rejected, F220.15), weighs the speaker's taglines
 /// with <see cref="ITaglineLedger"/>, and offers the writer the Quirks block and its "Said lately" skip list. The text comes from
-/// <see cref="LlmPromptBuilder.BuildQuirksBlock"/>, the one method the legacy prompt uses too. It writes the
-/// <see cref="CatchphraseLimitsMemo"/> this judge reads. A preview picks without spending and weighs no taglines, as today.</para>
+/// <see cref="LlmPromptBuilder.BuildQuirksBlock"/>, the one method that builds the Quirks block. It writes the
+/// <see cref="CatchphraseLimitsMemo"/> this judge reads. A preview picks without spending and weighs no taglines.</para>
 /// <para>A speaker's recent lines and shift key come from the snapshot; the card is read by id.</para>
 /// </summary>
 public sealed class CatchphraseLimitsRule(

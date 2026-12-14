@@ -50,14 +50,7 @@ public static class FeatureDjLineSnapshot
             QuirkRules = [new QuirkRule("Says \"stay golden\" now and then", MaxPerShift: 1), new QuirkRule("Greets the weather")],
         };
 
-    static LegacyCatchphraseResult Legacy() =>
-        LegacyCatchphraseResult.From(
-            Card(),
-            new QuirkSelection(["Greets the weather"], []),
-            [new TaglineStatus("stay golden", true), new TaglineStatus("oh boy", false), new TaglineStatus("good grief", false)]);
-
     static DjLineSnapshotInput Input(
-        LegacyCatchphraseResult? legacy = null,
         bool withTrack = true,
         IReadOnlyList<UtteranceEntry>? newest = null,
         IReadOnlyList<UtteranceEntry>? taglineWindow = null,
@@ -65,7 +58,7 @@ public static class FeatureDjLineSnapshot
         new(Request(withTrack), 2, "Next up [laughs] Song A, stay golden.", PersonaId, "Flip", Card(),
             "It is snowing in Calgary.\nYou once said you hated rain.",
             "Say hi to Dean.", "America/Edmonton",
-            newest ?? [], taglineWindow ?? [], lastHour ?? [], legacy);
+            newest ?? [], taglineWindow ?? [], lastHour ?? []);
 
     static UtteranceEntry Line(long id, string text, TimeSpan ago, bool fallback = false) =>
         new(id, PersonaId, null, UtteranceKind.Patter, "LeadIn",
@@ -143,14 +136,6 @@ public static class FeatureDjLineSnapshot
             Assert.Equal(new TalkSpeaker(PersonaId, "Flip", ExpectedCardPhrases), Assert.Single(snapshot.Speakers));
     }
 
-    // Feature: card phrases do not depend on the shadow result
-    public sealed class ScenarioCardPhrasesIgnoreTheLegacyResult
-    {
-        [Fact]
-        public void PhrasesAreEqualWithAndWithoutLegacy() =>
-            Assert.Equal(Build(Input()).Speakers, Build(Input(Legacy())).Speakers);
-    }
-
     // Feature: the source reads the tagline spans from the ledger
     public sealed class ScenarioTheSourceAsksTheLedgerAboutTheCard
     {
@@ -203,29 +188,6 @@ public static class FeatureDjLineSnapshot
             Assert.Equal(Now - TimeSpan.FromMinutes(2), snapshot.RecentLines[0].WrittenAt);
     }
 
-    // Feature: shadow leaves the catchphrase memo
-    public sealed class ScenarioShadowLeavesTheCatchphraseMemo
-    {
-        readonly JsonElement memo =
-            Build(Input(Legacy())).MemoOf(new CatchphraseLimitsProbe()) ?? throw new InvalidOperationException("No memo.");
-
-        static List<string> Strings(JsonElement array) => array.EnumerateArray().Select(e => e.GetString() ?? "").ToList();
-
-        [Fact]
-        public void TheOfferedQuirksAreRecorded() => Assert.Equal(["Greets the weather"], Strings(memo.GetProperty("offered")));
-
-        [Fact]
-        public void TheAllowedTaglinesAreRecorded() => Assert.Equal(["stay golden"], Strings(memo.GetProperty("allowed")));
-
-        [Fact]
-        public void TheUnavailableTaglinesAreRecorded() =>
-            Assert.Equal(["oh boy", "good grief"], Strings(memo.GetProperty("unavailable")));
-
-        [Fact]
-        public void TheSpentCappedRulesAreRecorded() =>
-            Assert.Equal(["Says \"stay golden\" now and then"], Strings(memo.GetProperty("spent")));
-    }
-
     // Feature: the crossing track survives without a current track
     public sealed class ScenarioACrossingTrackWithNoCurrentTrack
     {
@@ -235,148 +197,23 @@ public static class FeatureDjLineSnapshot
         public void TheCrossingTitleIsPresent() => Assert.Equal("Song B", snapshot.Track?.Crossing?.Title);
     }
 
-    // Feature: no legacy result, no memo
-    public sealed class ScenarioNoLegacyResultLeavesNoMemo
-    {
-        readonly TalkSnapshot snapshot = Build(Input());
-
-        [Fact]
-        public void TheCatchphraseMemoIsAbsent() => Assert.Null(snapshot.MemoOf(new CatchphraseLimitsProbe()));
-    }
-
     // Feature: the same snapshot for the same input
     public sealed class ScenarioTheSameInputBuildsTheSameSnapshot
     {
         [Fact]
         public void TwoBuildsAreEqual() =>
             Assert.Equal(
-                Build(Input(Legacy(), newest: [Line(1, "Earlier line", TimeSpan.FromMinutes(20))])),
-                Build(Input(Legacy(), newest: [Line(1, "Earlier line", TimeSpan.FromMinutes(20))])));
+                Build(Input(newest: [Line(1, "Earlier line", TimeSpan.FromMinutes(20))])),
+                Build(Input(newest: [Line(1, "Earlier line", TimeSpan.FromMinutes(20))])));
     }
 
     // Feature: the snapshot is storable
     public sealed class ScenarioTheSnapshotRoundTrips
     {
-        readonly TalkSnapshot snapshot = Build(Input(Legacy(), newest: [Line(1, "Template", TimeSpan.FromMinutes(20), fallback: true)]));
+        readonly TalkSnapshot snapshot = Build(Input(newest: [Line(1, "Template", TimeSpan.FromMinutes(20), fallback: true)]));
 
         [Fact]
         public void ItEqualsTheOriginalAfterTheJsonCodec() =>
             Assert.Equal(snapshot, TalkSnapshotJson.Deserialize(TalkSnapshotJson.Serialize(snapshot)));
-    }
-
-    sealed class UnusedSnapshotSource : ITalkSnapshotSource<DjLineSnapshotInput>
-    {
-        public ValueTask<TalkSnapshot> BuildAsync(DjLineSnapshotInput input, CancellationToken ct) =>
-            throw new InvalidOperationException("The snapshot source is never reached when the input cannot be built.");
-    }
-
-    sealed class UnusedRuleBook : ITalkRuleBook
-    {
-        public IReadOnlyList<ITalkRule> Rules => [];
-
-        public ValueTask<IReadOnlyDictionary<string, bool>> SwitchesAsync(TalkKinds kind, CancellationToken ct) =>
-            ValueTask.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-
-        public ValueTask<TalkShaping> ShapeAsync(TalkSnapshot before, CancellationToken ct) => throw new InvalidOperationException();
-
-        public ValueTask<TalkList<RuleVerdict>> JudgeAsync(TalkSnapshot after, CancellationToken ct) => throw new InvalidOperationException();
-
-        public ValueTask<TalkList<string>> AcceptedAsync(TalkSnapshot accepted, CancellationToken ct) => throw new InvalidOperationException();
-    }
-
-    sealed class SilentCheckLog : ITalkCheckLog
-    {
-        public bool TryRecord(TalkCheckRecord record) => true;
-    }
-
-    // Feature: building the shadow input is inside the fault boundary (T788, F220.19)
-    public sealed class ScenarioTheInputCannotBeBuilt
-    {
-        [Fact]
-        public async Task TheCheckDoesNotThrow()
-        {
-            var check = new DjLineShadowCheck(
-                new GenWave.Tts.Tests.Fakes.TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = "shadow" }),
-                new UnusedSnapshotSource(), new UnusedRuleBook(), new SilentCheckLog(),
-                new GenWave.Tts.Tests.Fakes.CapturingLogger<DjLineShadowCheck>());
-            var request = new SegmentRequest(SegmentKind.LeadIn, "af_heart", "GenWave", Track: null, Now, "test-station");
-
-            var thrown = await Record.ExceptionAsync(async () => await check.CheckAsync(
-                request, () => throw new InvalidOperationException("input"), "raw", "cleaned", TalkLegacyOutcome.Passed, CancellationToken.None));
-
-            Assert.Null(thrown);
-        }
-    }
-
-    sealed class RecordingCheckLog : ITalkCheckLog
-    {
-        public List<TalkCheckRecord> Records { get; } = [];
-
-        public bool TryRecord(TalkCheckRecord record)
-        {
-            Records.Add(record);
-            return true;
-        }
-    }
-
-    sealed class EmptyRuleBook : ITalkRuleBook
-    {
-        public IReadOnlyList<ITalkRule> Rules => [];
-
-        public ValueTask<IReadOnlyDictionary<string, bool>> SwitchesAsync(TalkKinds kind, CancellationToken ct) =>
-            ValueTask.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-
-        public ValueTask<TalkShaping> ShapeAsync(TalkSnapshot before, CancellationToken ct) => throw new InvalidOperationException();
-
-        public ValueTask<TalkList<RuleVerdict>> JudgeAsync(TalkSnapshot after, CancellationToken ct) =>
-            ValueTask.FromResult(TalkList<RuleVerdict>.Empty);
-
-        public ValueTask<TalkList<string>> AcceptedAsync(TalkSnapshot accepted, CancellationToken ct) =>
-            ValueTask.FromResult(TalkList<string>.Empty);
-    }
-
-    // Feature: a rejected preview is recorded as what it was, a dropped line (T788, F220.19). WritePreviewAsync never templates.
-    public sealed class ScenarioARejectedPreviewIsRecordedAsDropped : IAsyncLifetime
-    {
-        readonly RecordingCheckLog checkLog = new();
-
-        public async Task InitializeAsync()
-        {
-            var handler = new GenWave.Tts.Tests.Fakes.FakeHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = new StringContent(
-                    JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = "" } } } }),
-                    System.Text.Encoding.UTF8, "application/json"),
-            }));
-            var check = new DjLineShadowCheck(
-                new GenWave.Tts.Tests.Fakes.TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = "shadow" }),
-                new DjLineSnapshotSource(new PostureProbe(AudiencePosture.Mature)), new EmptyRuleBook(), checkLog,
-                new GenWave.Tts.Tests.Fakes.CapturingLogger<DjLineShadowCheck>());
-            var writer = new LlmCopyWriter(
-                new TemplateCopyWriter(new PatterTemplateRenderer()),
-                new GenWave.Tts.Tests.Fakes.SingleHandlerHttpClientFactory(handler),
-                new GenWave.Tts.Tests.Fakes.TestOptionsMonitor<LlmOptions>(new LlmOptions
-                {
-                    Endpoint = "http://fake-llm.local", Model = "test-model", TimeoutSeconds = 5, MaxCopyChars = 450,
-                }),
-                new LlmCopyStatusHolder(),
-                new GenWave.Tts.Tests.Fakes.FakeActivePersonaAccessor(),
-                new GenWave.Tts.Tests.Fakes.CapturingLogger<LlmCopyWriter>(),
-                TimeProvider.System,
-                new LlmCallRecorder(
-                    new LlmCallRing(new GenWave.Tts.Tests.Fakes.TestOptionsMonitor<LlmOptions>(new LlmOptions())),
-                    new LlmCallCauseCounters(TimeProvider.System)),
-                new GenWave.Tts.Tests.Fakes.FakeDegradationModeReader(),
-                shadowCheck: check);
-            var request = new SegmentRequest(SegmentKind.LeadIn, "af_heart", "GenWave", Track: null, Now, "test-station");
-
-            await writer.WritePreviewAsync(request, personaOverride: null, CancellationToken.None);
-        }
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void ExactlyOneRowIsWrittenAndItIsDropped() =>
-            Assert.Equal(TalkLegacyOutcome.Dropped, Assert.Single(checkLog.Records).LegacyOutcome);
     }
 }

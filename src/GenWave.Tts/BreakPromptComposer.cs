@@ -2,8 +2,8 @@ namespace GenWave.Tts;
 
 /// <summary>
 /// The one place a break's system and user prompts are composed from <see cref="LlmPromptBuilder"/>
-/// (SPEC F218.27). <see cref="LlmCopyWriter"/> composes on air through it, and tools/PatterBench
-/// through the same call, so the bench's prompt cannot drift from what airs.
+/// (SPEC F218.27). <see cref="LlmCopyWriter"/> composes on air through it with the rules' shaping;
+/// tools/PatterBench composes the unshaped form, so the bench's prompt is not what airs.
 /// </summary>
 internal static class BreakPromptComposer
 {

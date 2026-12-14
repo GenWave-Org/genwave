@@ -6,7 +6,7 @@ import { render, screen, waitFor, within, fireEvent, act } from "@testing-librar
 import "@testing-library/jest-dom/jest-globals";
 import { TalkRulesClient } from "../app/(authed)/talk-rules/TalkRulesClient";
 import { NAV_GROUPS } from "../app/(authed)/_components/nav-items";
-import type { TalkRuleDto, TalkRulesMode } from "../lib/talk-rules-api";
+import type { TalkRuleDto } from "../lib/talk-rules-api";
 
 const RULES: TalkRuleDto[] = [
   {
@@ -41,8 +41,8 @@ function json(body: unknown, status = 200): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
 }
 
-function renderPage(mode: TalkRulesMode | null = "shadow"): void {
-  render(<TalkRulesClient initialRules={RULES} mode={mode} />);
+function renderPage(): void {
+  render(<TalkRulesClient initialRules={RULES} />);
 }
 
 function ruleItems(): HTMLElement[] {
@@ -188,28 +188,6 @@ describe("Feature: The Talk rules page", () => {
     });
   });
 
-  describe("Scenario: today's checks still decide", () => {
-    const NOTE = "Today's checks still decide what airs. Switching a rule here does not change what airs yet.";
-
-    it("says today's checks still decide what airs in shadow", () => {
-      renderPage("shadow");
-
-      expect(screen.getByText(NOTE)).toBeInTheDocument();
-    });
-
-    it("says today's checks still decide what airs in legacy", () => {
-      renderPage("legacy");
-
-      expect(screen.getByText(NOTE)).toBeInTheDocument();
-    });
-
-    it("shows no such note in mode rules", () => {
-      renderPage("rules");
-
-      expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
-    });
-  });
-
   describe("Scenario: saving a switch fails", () => {
     beforeEach(async () => {
       fetchMock.mockResolvedValue(json({ detail: "boom" }, 500));
@@ -245,7 +223,7 @@ describe("Feature: The Talk rules page", () => {
 
   describe("Scenario: a rule could not run once (T804a)", () => {
     beforeEach(() => {
-      render(<TalkRulesClient initialRules={[{ ...RULES[0]!, broken7d: { chat: 1 } }]} mode="shadow" />);
+      render(<TalkRulesClient initialRules={[{ ...RULES[0]!, broken7d: { chat: 1 } }]} />);
     });
 
     it("says time, not times", () => {

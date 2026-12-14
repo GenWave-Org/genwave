@@ -100,7 +100,7 @@ public static partial class CopyClaims
     /// <para>
     /// <b>The station's own name is a supported fact everywhere it appears (SPEC F138.8, STORY-364,
     /// PLAN T350, gh-#632):</b> <paramref name="stationName"/> — <c>SegmentRequest.StationName</c>,
-    /// threaded through from <see cref="LlmCopyWriter.CheckTruthGate"/> — joins the SAME span-exemption
+    /// passed in by the <c>day-and-time</c> and <c>offered-facts</c> rules — joins the SAME span-exemption
     /// mechanism <see cref="CheckClock"/>'s own <c>trackTitle</c>/<c>ownerMessage</c> parameters already
     /// use (<see cref="FindTitleSpans"/>/<see cref="IsExempt"/>, never a second exemption mechanism): a
     /// digit-run token, or a present-frame weekday word, that falls entirely inside a literal
@@ -204,8 +204,8 @@ public static partial class CopyClaims
     /// <para>
     /// <b>Owner-message exemption (HIGH-2 review finding, SPEC F144.3's own binding owner-trust rule):
     /// </b> <paramref name="ownerMessage"/> — <see cref="LlmCopyWriter.WriteAnnouncementAsync"/>'s own
-    /// <c>message</c>, passed through from <see cref="LlmCopyWriter.CheckTruthGate"/>'s
-    /// <c>requiredCore</c> — is a SECOND exemption source, span-based exactly like
+    /// <c>message</c>, carried to the rules as the talk's
+    /// owner-message core — is a SECOND exemption source, span-based exactly like
     /// <paramref name="trackTitle"/> above (the same <see cref="FindTitleSpans"/>/<see cref="IsExempt"/>
     /// mechanism, reused rather than duplicated): a weekday/daypart claim whose own matched word falls
     /// entirely inside a literal occurrence of the owner's own message is never even asked to match the
@@ -238,7 +238,7 @@ public static partial class CopyClaims
     /// above — the SAME <see cref="FindTitleSpans"/>/<see cref="IsExempt"/> mechanism, never a fourth
     /// bespoke one. A weekday or daypart word falling entirely inside a literal occurrence of the
     /// station's own name is never a claim, on every lane that calls this method — the ordinary patter
-    /// kinds, the announcement lane (via <see cref="LlmCopyWriter.CheckTruthGate"/>), and crosstalk (via
+    /// kinds, the announcement lane (via the rules), and crosstalk (via
     /// <c>CrosstalkScriptParser.Parse</c>) alike. An empty, blank, or null <paramref name="stationName"/>
     /// exempts nothing.
     /// </para>

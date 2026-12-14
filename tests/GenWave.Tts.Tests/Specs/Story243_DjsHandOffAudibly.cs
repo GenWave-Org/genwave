@@ -295,7 +295,7 @@ public static class FeatureDjsHandOffAudibly
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                controller);
+                controller, QuirkSpecHarness.DjFlow());
             var gated = new DegradationGatedCopyWriter(
                 controller, llmWriter, template, new TestOptionsMonitor<DegradationOptions>(new DegradationOptions()),
                 TimeProvider.System);
@@ -344,7 +344,7 @@ public static class FeatureDjsHandOffAudibly
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader());
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
 
         [Fact]
         public async Task SignOffCopyComesFromTheMockCompletionNotTheTemplate()

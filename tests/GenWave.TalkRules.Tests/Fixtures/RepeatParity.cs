@@ -8,8 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace GenWave.TalkRules.Tests.Fixtures;
 
 /// <summary>
-/// Runs repeat fixtures through today's repeat paths (<c>LlmCopyWriter.FindRepeats</c> for a DJ line,
-/// <c>CrosstalkLineMemory</c> for a chat) and through the rule on a snapshot the real source built from the same rows.
+/// Runs repeat fixtures through the rule on a snapshot the real source built from the rows.
 /// </summary>
 internal static class RepeatParity
 {
@@ -20,15 +19,15 @@ internal static class RepeatParity
     static readonly TaglineLedger Ledger = new();
 
     /// <summary>
-    /// The phrases the DJ-line shared-run check names for each case (empty when it names none), then the rule's.
+    /// The phrases the rule names for each DJ-line case (empty when it names none).
     /// Compares what is named, not only whether anything is.
     /// </summary>
-    public static (List<string> Legacy, List<string> Rule) DjVerdicts(IJudgingTalkRule rule, IReadOnlyList<RepeatParityCase> cases) =>
-        ([.. cases.Select(LegacyDjNamed)], [.. cases.Select(c => NamedBy(rule, DjSnapshot(c)))]);
+    public static List<string> DjVerdicts(IJudgingTalkRule rule, IReadOnlyList<RepeatParityCase> cases) =>
+        [.. cases.Select(c => NamedBy(rule, DjSnapshot(c)))];
 
-    /// <summary>The phrases the chat repeat check names for each case across the whole reply, then the rule's.</summary>
-    public static (List<string> Legacy, List<string> Rule) ChatVerdicts(IJudgingTalkRule rule, IReadOnlyList<ChatRepeatCase> cases) =>
-        ([.. cases.Select(LegacyChatNamed)], [.. cases.Select(c => NamedBy(rule, ChatSnapshot(c)))]);
+    /// <summary>The phrases the rule names for each chat case across the whole reply.</summary>
+    public static List<string> ChatVerdicts(IJudgingTalkRule rule, IReadOnlyList<ChatRepeatCase> cases) =>
+        [.. cases.Select(c => NamedBy(rule, ChatSnapshot(c)))];
 
     static string NamedBy(IJudgingTalkRule rule, TalkSnapshot snapshot) => rule.Judge(snapshot)?.Evidence ?? string.Empty;
 
@@ -52,35 +51,6 @@ internal static class RepeatParity
             store.RecentAsync(NeighborId, 10, CancellationToken.None).GetAwaiter().GetResult().ToList());
         return new ChatSnapshotSource(new FixedAudiencePosture(), Ledger).BuildAsync(input, CancellationToken.None)
             .AsTask().GetAwaiter().GetResult();
-    }
-
-    /// <summary>
-    /// The DJ-line check as the writer calls it (the store's newest ten rows, the ledger's tagline statuses), as a bool.
-    /// </summary>
-    public static bool LegacyDjFlags(RepeatParityCase c) => LegacyDjHits(c).Count > 0;
-
-    /// <summary>
-    /// What today's check names that the rule judges: the shared-run phrases. The named hit per unavailable tagline
-    /// (<c>catchphrase-limits</c>, T785) is dropped. A spent-quirk hit is too, but the writer is given no quirk selection here, so none exist.
-    /// </summary>
-    static string LegacyDjNamed(RepeatParityCase c) => string.Join(", ", LegacyDjHits(c).Distinct(StringComparer.Ordinal));
-
-    static List<string> LegacyDjHits(RepeatParityCase c)
-    {
-        var newest = Rows(HostId, c.Recent).Take(10).ToList();
-        var card = CardOf(c.PersonaName, c.Tagline);
-        var taglines = Ledger.Evaluate(card, newest, [], Now);
-        var unavailable = taglines.Where(t => !t.Available).Select(t => t.Span).ToHashSet(StringComparer.Ordinal);
-        return [.. LlmCopyWriter.FindRepeats(new RepetitionCheck(), c.Copy, Request(c), c.PersonaName, newest, card, null, taglines)
-            .Where(phrase => !unavailable.Contains(phrase))];
-    }
-
-    static string LegacyChatNamed(ChatRepeatCase c)
-    {
-        var memory = new CrosstalkLineMemory(new RepetitionCheck(), StoreOf(c), NoOpStationEventSink.Instance, NullLogger.Instance);
-        var histories = memory.ReadHistoriesAsync(ChatRequest(c), CancellationToken.None).GetAwaiter().GetResult();
-        return string.Join(", ", memory.FindRepeats(ScriptOf(c), "GenWave", histories)
-            .SelectMany(hit => hit.Phrases).Distinct(StringComparer.Ordinal));
     }
 
     static SegmentRequest Request(RepeatParityCase c) =>

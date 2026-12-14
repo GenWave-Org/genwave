@@ -52,65 +52,9 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftPrompt
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
-    // AC5 — the positive line
-    // entry point: LlmCopyWriter.WriteAsync (prompt posted to the LLM)
-    public sealed class ScenarioThePositiveLine
-    {
-        // Given the break where the maxPerShift quirk is chosen
-        // When  the prompt is built
-
-        readonly string prompt = PromptWith(Card(CappedQuirk, CappedOnce(CappedQuirk)));
-
-        [Fact]
-        public void ItContainsOneLineOfTheThisIsYourOneOfTheShiftLandItClass() =>
-            Assert.Equal(
-                [string.Format(CultureInfo.InvariantCulture, LlmPromptBuilder.CappedQuirkLandItFormat, CappedQuirk)],
-                Lines(prompt).Where(l => l.StartsWith(LandItPrefix, StringComparison.Ordinal)).ToArray());
-
-        [Fact]
-        public void TheQuirksBlockContainsNoDoNotOrNeverPhrasing() =>
-            Assert.DoesNotMatch(@"\b(do not|never)\b", PostedQuirksBlock(prompt).ToLowerInvariant());
-    }
-
-    // AC5 — one line per capped quirk, however many are chosen
-    public sealed class ScenarioTwoCappedLinesThisBreak
-    {
-        // Given two maxPerShift quirks both chosen this break
-        // When  the prompt is built
-
-        readonly string prompt = PromptWith(Card(
-            [CappedQuirk, SecondCappedQuirk], [CappedOnce(CappedQuirk), CappedOnce(SecondCappedQuirk)]));
-
-        [Fact]
-        public void ItContainsALandItLineForEach() =>
-            Assert.Equal(
-                [SecondCappedQuirk, CappedQuirk],
-                Lines(prompt).Where(l => l.StartsWith(LandItPrefix, StringComparison.Ordinal)).Select(l => l.Split('"')[1]).Order().ToArray());
-
-        [Fact]
-        public void TheQuirksBlockContainsNoDoNotOrNeverPhrasing() =>
-            Assert.DoesNotMatch(@"\b(do not|never)\b", PostedQuirksBlock(prompt).ToLowerInvariant());
-    }
-
     // ---------------------------------------------------------------------
     // SAD PATH
     // ---------------------------------------------------------------------
-
-    // AC5 (sad) — a break with no capped line chosen carries no annotation
-    public sealed class ScenarioNoCappedLineThisBreak
-    {
-        // Given a maxPerShift: 1 quirk that is already spent this shift, beside a plain quirk
-        // When  the prompt is built
-
-        readonly string prompt = PromptWith(
-            Card([CappedQuirk, PlainQuirk], [CappedOnce(CappedQuirk)]), alreadySpent: 1);
-
-        [Fact]
-        public void ThePromptCarriesThePlainQuirk() => Assert.Contains($"Quirks: {PlainQuirk}", prompt);
-
-        [Fact]
-        public void ThePromptCarriesNoLandItLine() => Assert.DoesNotContain(LandItPrefix, prompt);
-    }
 
     // AC5 (sad) — a card with no rules at all carries no annotation either
     public sealed class ScenarioNoRulesOnTheCard

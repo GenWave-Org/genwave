@@ -114,13 +114,6 @@ public static class TtsServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        // F220.18: TalkRules:Mode, read per written talk through the monitor so a live PUT applies to the next one.
-        services
-            .AddOptions<TalkRulesOptions>()
-            .Bind(configuration.GetSection(TalkRulesOptions.Section))
-            .Validate(options => TalkRulesModes.IsValid(options.Mode), "TalkRules:Mode must be legacy, shadow or rules.")
-            .ValidateOnStart();
-
         // gh-#253: the live Llm:MaxCopyChars seam the patter-duration estimator's cold tier reads
         // (ICopyBoundsProvider lives in GenWave.Abstractions; LlmOptions lives HERE, so this project
         // owns the adapter). TryAdd so a host or test that binds its own bounds source wins.
@@ -326,21 +319,12 @@ public static class TtsServiceCollectionExtensions
             // hygiene instance the feeder does, never a second parallel writer.
             .AddSingleton<LlmCopyWriter>()
             // DJ-line snapshot source (SPEC F220.7, PLAN T780): builds the talk-rule snapshot from the writer's inputs.
-            // Not wired into the writer yet.
             .AddSingleton<ITalkSnapshotSource<DjLineSnapshotInput>, DjLineSnapshotSource>()
-            // Shadow hook (SPEC F220.18-F220.19, PLAN T788): LlmCopyWriter resolves it optionally; it judges only while the
-            // live TalkRules:Mode is shadow.
-            .AddSingleton<DjLineShadowCheck>()
-            // DJ-line rules-mode flow (SPEC F220.10-F220.16, PLAN T800): LlmCopyWriter resolves it optionally and hands the
-            // whole render over while the live TalkRules:Mode is rules.
+            // DJ-line flow (SPEC F220.10-F220.16, PLAN T800): LlmCopyWriter hands every render to it.
             .AddSingleton<DjLineRulesFlow>()
             // Chat snapshot source (SPEC F220.7, PLAN T781): same shape for crosstalk.
             .AddSingleton<ITalkSnapshotSource<ChatSnapshotInput>, ChatSnapshotSource>()
-            // Chat shadow hook (SPEC F220.18-F220.19, PLAN T789): CrosstalkScriptWriter resolves it optionally; it judges only
-            // while the live TalkRules:Mode is shadow.
-            .AddSingleton<ChatShadowCheck>()
-            // Chat rules-mode flow (SPEC F220.10-F220.16, PLAN T801): CrosstalkScriptWriter resolves it optionally and hands the
-            // whole chat over while the live TalkRules:Mode is rules.
+            // Chat flow (SPEC F220.10-F220.16, PLAN T801): CrosstalkScriptWriter hands every chat to it.
             .AddSingleton<ChatRulesFlow>()
             // The life extractor's own completion seam (SPEC F218.17, PLAN T704): same endpoint/key/timeout, called
             // only from the background LifeExtractionService, never from the render path.

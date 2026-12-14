@@ -89,7 +89,9 @@ public sealed class EngineEndpointRecorder : HttpMessageHandler
 /// <c>Tts:PiperPrimaryEndpoint</c> is set either way — a Kokoro + fallback install, where the
 /// registry holds no piper.
 /// </summary>
-file sealed class EngineSettingFactory(bool withChatterbox, EngineEndpointRecorder recorder, Action<IServiceCollection> configure) : WebApplicationFactory<Program>
+file sealed class EngineSettingFactory(
+    bool withChatterbox, EngineEndpointRecorder recorder, Action<IServiceCollection> configure,
+    IReadOnlyDictionary<string, string>? extraSettings = null) : WebApplicationFactory<Program>
 {
     internal const string Password = "test-password-engine";
 
@@ -98,6 +100,8 @@ file sealed class EngineSettingFactory(bool withChatterbox, EngineEndpointRecord
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", Password);
+        foreach (var (key, value) in extraSettings ?? new Dictionary<string, string>())
+            builder.UseSetting(key, value);
         if (withChatterbox)
         {
             builder.UseSetting("Tts:Engines:chatterbox:Endpoint", "http://chatterbox:8004");
@@ -123,9 +127,9 @@ public abstract class EngineSettingScenario : IAsyncLifetime
     readonly WebApplicationFactory<Program> factory;
     readonly EngineEndpointRecorder recorder = new();
 
-    protected EngineSettingScenario(bool withChatterbox = true)
+    protected EngineSettingScenario(bool withChatterbox = true, IReadOnlyDictionary<string, string>? extraSettings = null)
     {
-        factory = new EngineSettingFactory(withChatterbox, recorder, ConfigureServices);
+        factory = new EngineSettingFactory(withChatterbox, recorder, ConfigureServices, extraSettings);
         Client = factory.CreateClient();
     }
 

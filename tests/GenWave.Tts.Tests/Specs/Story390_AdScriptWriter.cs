@@ -4,6 +4,11 @@ namespace GenWave.Tts.Tests.Specs;
 
 using GenWave.Core.Domain;
 using GenWave.Tts.Tests.Fakes;
+using GenWave.Ads;
+using GenWave.Core.Abstractions;
+using GenWave.Core.TalkRules;
+using GenWave.TalkRules;
+using Microsoft.Extensions.Logging.Abstractions;
 
 public static class FeatureAdScriptWriter
 {
@@ -15,43 +20,10 @@ public static class FeatureAdScriptWriter
         AudiencePosture posture = AudiencePosture.Everyone) =>
         new(brand, premise, tone, spotSeconds, posture, maxLineChars, toleranceRatio);
 
-    static Func<string, AdScriptValidationOutcome> AlwaysAccepts() =>
-        static _ => new AdScriptValidationOutcome.Accepted();
-
-    static Func<string, AdScriptValidationOutcome> AlwaysRefuses(string ruleId, string reason) =>
-        _ => new AdScriptValidationOutcome.Refused(ruleId, reason);
-
-    /// <summary>Accepts unconditionally, capturing the exact raw text the writer handed it — the spy
-    /// PLAN T400 review F2(a) needs to prove line breaks survive hygiene, without needing the real
-    /// GenWave.Ads.AdScriptValidator (that half lives in GenWave.Ads.Tests' own
-    /// FeatureAdScriptWriterMeetsTheRealValidator, PLAN T400 review F2(b)).</summary>
-    static (Func<string, AdScriptValidationOutcome> Validate, Func<string> Captured) CapturingAccept()
-    {
-        string? captured = null;
-        Func<string, AdScriptValidationOutcome> validate = raw =>
-        {
-            captured = raw;
-            return new AdScriptValidationOutcome.Accepted();
-        };
-        return (validate, () => captured ?? throw new InvalidOperationException("validate was never called"));
-    }
-
-    /// <summary>Refuses the FIRST call, accepts every call after — the re-ask ladder's own shape,
-    /// without needing the underlying completion text to differ between attempts (this writer hands
-    /// whatever the mock server replies with to the SAME delegate both times; only the delegate's own
-    /// state needs to change).</summary>
-    static Func<string, AdScriptValidationOutcome> RefusesOnceThenAccepts(string ruleId, string reason)
-    {
-        var calls = 0;
-        return _ => Interlocked.Increment(ref calls) == 1
-            ? new AdScriptValidationOutcome.Refused(ruleId, reason)
-            : new AdScriptValidationOutcome.Accepted();
-    }
-
     /// <summary>The one constructor arg list in this file (mirrors Story326_BoothWritesForTwo's own
     /// BuildWriterWithRingAndLogger idiom) — every other builder below is expressed in terms of this.</summary>
     static (AdScriptWriter Writer, LlmCallRing Ring, CapturingLogger<AdScriptWriter> Logger) BuildWriterWithRingAndLogger(
-        string endpoint, int timeoutSeconds = 5)
+        string endpoint, int timeoutSeconds = 5, IReadOnlyList<ITalkRule>? rules = null)
     {
         var ring = new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions()));
         var logger = new CapturingLogger<AdScriptWriter>();
@@ -66,7 +38,14 @@ public static class FeatureAdScriptWriter
             new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
             logger,
-            TimeProvider.System);
+            TimeProvider.System,
+            new AdRulesFlow(
+                new AdSnapshotSource(new AdRulesSpecHarness.HeuristicEstimator()),
+                new TalkRuleBook(rules ?? [], new InMemoryTalkRuleSwitches(), new CapturingLogger<TalkRuleBook>()),
+                new RecordingTalkCheckLog(), new RecordingStationEventSink(),
+                new FakeStationIdentityProvider(new StationIdentity("station-1", "GenWave", "voice-station")),
+                new FakeStationClockProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.FromHours(-6))),
+                NullLogger<AdRulesFlow>.Instance));
         return (writer, ring, logger);
     }
 
@@ -103,7 +82,7 @@ public static class FeatureAdScriptWriter
             var (writer, ring, _) = BuildWriterWithRingAndLogger(mock.BaseUri.ToString());
 
             // When the writer generates one spot...
-            await writer.WriteAsync(Request(), AlwaysAccepts(), CancellationToken.None);
+            await writer.WriteAsync(Request(), CancellationToken.None);
 
             // Then LlmCallRing gains exactly one LlmCallKind.AdScript entry (F160.1).
             var record = Assert.Single(ring.Snapshot());
@@ -119,7 +98,7 @@ public static class FeatureAdScriptWriter
             var writer = BuildWriter(mock.BaseUri.ToString());
 
             // When the writer generates one spot...
-            await writer.WriteAsync(Request(spotSeconds: 30), AlwaysAccepts(), CancellationToken.None);
+            await writer.WriteAsync(Request(spotSeconds: 30), CancellationToken.None);
 
             // Then the prompt carries the 30s template's own structure beats (SPEC F160.2).
             var systemPrompt = ExtractSystemPrompt(mock.Requests[0].Body);
@@ -139,163 +118,13 @@ public static class FeatureAdScriptWriter
             var request = Request(brand: "Cravin's Diner", premise: "A retro diner with a twist", tone: "warm and playful");
 
             // When the writer generates one spot...
-            await writer.WriteAsync(request, AlwaysAccepts(), CancellationToken.None);
+            await writer.WriteAsync(request, CancellationToken.None);
 
             // Then the prompt carries the sampled brief's own brand/premise/tone (SPEC F160.2).
             var userContent = ExtractUserContent(mock.Requests[0].Body);
             Assert.Contains("Cravin's Diner", userContent, StringComparison.Ordinal);
             Assert.Contains("A retro diner with a twist", userContent, StringComparison.Ordinal);
             Assert.Contains("warm and playful", userContent, StringComparison.Ordinal);
-        }
-    }
-
-    public sealed class ScenarioMultiVoiceLineStructureSurvivesHygiene
-    {
-        [Fact]
-        public async Task TheDelegateReceivesEveryVoiceOnItsOwnLineWithTagsIntact()
-        {
-            // Given a real 4-beat multi-voice reply — hook/pitch/tagline/CTA, alternating voices...
-            var wellFormedReply = string.Join('\n', new[]
-            {
-                "ANNOUNCER: Cravin's Diner has a deal so good it's almost illegal.",
-                "VOICE1: Almost. Stop by and taste the difference tonight.",
-                "ANNOUNCER: Cravin's Diner. Taste the difference.",
-                "VOICE1: Call 555-0142 today.",
-            });
-            await using var mock = await MockCompletionsServer.StartAsync();
-            mock.ReplyContent = wellFormedReply;
-            var (validate, captured) = CapturingAccept();
-            var writer = BuildWriter(mock.BaseUri.ToString());
-
-            // When the writer generates one spot...
-            await writer.WriteAsync(Request(), validate, CancellationToken.None);
-
-            // Then the delegate receives the reply with its own line structure intact — NOT
-            // LlmCopyWriter.ApplyCopyHygiene's whole-blob newline-collapse (PLAN T400 review F1
-            // BLOCKER), which would merge every voice after the first into ANNOUNCER's own line.
-            var lines = captured().Split('\n');
-            Assert.Equal(4, lines.Length);
-            Assert.StartsWith("ANNOUNCER:", lines[0], StringComparison.Ordinal);
-            Assert.StartsWith("VOICE1:", lines[1], StringComparison.Ordinal);
-            Assert.StartsWith("ANNOUNCER:", lines[2], StringComparison.Ordinal);
-            Assert.StartsWith("VOICE1:", lines[3], StringComparison.Ordinal);
-        }
-    }
-
-    public sealed class ScenarioTheReAskLadder : IAsyncLifetime
-    {
-        const string RuleId = "format";
-        const string Reason = "no ANNOUNCER line appeared";
-
-        MockCompletionsServer mock = null!;
-        LlmCallRing ring = null!;
-        AdScriptWriteResult result = null!;
-
-        public async Task InitializeAsync()
-        {
-            // Given a draft the validator refuses ONCE, naming a rule, then accepts...
-            mock = await MockCompletionsServer.StartAsync();
-            mock.ReplyContent = "VOICE1: Cravin's Diner, open late.";
-            var (writer, builtRing, _) = BuildWriterWithRingAndLogger(mock.BaseUri.ToString());
-            ring = builtRing;
-
-            // When the writer generates one spot...
-            result = await writer.WriteAsync(Request(), RefusesOnceThenAccepts(RuleId, Reason), CancellationToken.None);
-        }
-
-        public async Task DisposeAsync() => await mock.DisposeAsync();
-
-        [Fact]
-        public void OneViolationTriggersExactlyOneReAskNamingTheRule()
-        {
-            // Then exactly TWO completions were issued — the original draft plus one re-ask, never more.
-            Assert.Equal(2, mock.RequestCount);
-
-            // And the re-ask's own user prompt names the violated rule and its reason.
-            var reaskUserContent = ExtractUserContent(mock.Requests[1].Body);
-            Assert.Contains($"violated the '{RuleId}' rule", reaskUserContent, StringComparison.Ordinal);
-            Assert.Contains(Reason, reaskUserContent, StringComparison.Ordinal);
-        }
-
-        [Fact]
-        public void ACleanSecondDraftPasses() =>
-            // Then the spot is written — a clean second draft is not wasted just because the first
-            // one broke a rule.
-            Assert.IsType<AdScriptWriteResult.Success>(result);
-
-        [Fact]
-        public void BothAttemptsAreEachTheirOwnAdScriptRingRow()
-        {
-            // Then the ring holds TWO LlmCallKind.AdScript rows — the rejected first draft AND the
-            // re-ask (PLAN T400 review F3) — never silently folded into one entry (SPEC F127.11's own
-            // "why was there no spot" answerability, the same discipline CrosstalkScriptWriter's own
-            // ladder-adjacent rejects already carry).
-            var records = ring.Snapshot();
-            Assert.Equal(2, records.Count);
-            Assert.All(records, record => Assert.Equal(LlmCallKind.AdScript, record.Kind));
-        }
-    }
-
-    public sealed class ScenarioRuleIdMapsHonestlyToItsOwnCause
-    {
-        // PLAN T400 review F4: a validator refusal is mapped per-rule, never flattened to one bucket —
-        // the CrosstalkScriptParser precedent (a shape mistake is MalformedResponse, a length/duration
-        // miss is OverLength, a content-truth-shaped miss is TruthGateReject).
-        [Theory]
-        [InlineData("format", LlmCallCause.MalformedResponse)]
-        [InlineData("stage_direction", LlmCallCause.MalformedResponse)]
-        [InlineData("duration", LlmCallCause.OverLength)]
-        [InlineData("brand_collision", LlmCallCause.TruthGateReject)]
-        [InlineData("phone_shape", LlmCallCause.TruthGateReject)]
-        [InlineData("audience_posture", LlmCallCause.TruthGateReject)]
-        public async Task ARuleIdStampsItsOwnMappedCause(string ruleId, LlmCallCause expectedCause)
-        {
-            // Given a draft the validator refuses on EVERY attempt under the SAME rule id...
-            await using var mock = await MockCompletionsServer.StartAsync();
-            mock.ReplyContent = "VOICE1: Cravin's Diner, open late.";
-            var (writer, ring, _) = BuildWriterWithRingAndLogger(mock.BaseUri.ToString());
-
-            // When the writer generates one spot...
-            await writer.WriteAsync(Request(), AlwaysRefuses(ruleId, "a reason"), CancellationToken.None);
-
-            // Then every ring row this rule id produced (the first draft AND its one re-ask) stamps
-            // the rule's own honestly-mapped F139 cause.
-            Assert.All(ring.Snapshot(), record => Assert.Equal(expectedCause, record.Cause));
-        }
-    }
-
-    public sealed class ScenarioAnUntrustedReasonIsBounded
-    {
-        [Fact]
-        public async Task AnOverLongControlCharLadenReasonIsTruncatedBeforeTheReAskPrompt()
-        {
-            // PLAN T400 review F7: Reason arrives from an ARBITRARY caller-supplied delegate — this
-            // writer never trusts it to already be bounded.
-            var hugeReason = "bad" + '\r' + new string('x', 500) + '\a';
-            await using var mock = await MockCompletionsServer.StartAsync();
-            mock.ReplyContent = "VOICE1: Cravin's Diner, open late.";
-            var writer = BuildWriter(mock.BaseUri.ToString());
-
-            await writer.WriteAsync(Request(), RefusesOnceThenAccepts("format", hugeReason), CancellationToken.None);
-
-            var reaskUserContent = ExtractUserContent(mock.Requests[1].Body);
-            Assert.DoesNotContain(hugeReason, reaskUserContent, StringComparison.Ordinal);
-            Assert.DoesNotContain('\r', reaskUserContent);
-            Assert.DoesNotContain('\a', reaskUserContent);
-        }
-
-        [Fact]
-        public async Task AnOverLongReasonIsAlsoBoundedOnTheFinalFailure()
-        {
-            var hugeReason = new string('x', 500);
-            await using var mock = await MockCompletionsServer.StartAsync();
-            mock.ReplyContent = "VOICE1: Cravin's Diner, open late.";
-            var writer = BuildWriter(mock.BaseUri.ToString());
-
-            var result = await writer.WriteAsync(Request(), AlwaysRefuses("format", hugeReason), CancellationToken.None);
-
-            var failed = Assert.IsType<AdScriptWriteResult.Failed>(result);
-            Assert.True(failed.Reason.Length < 200, $"Reason was {failed.Reason.Length} chars");
         }
     }
 
@@ -313,32 +142,13 @@ public static class FeatureAdScriptWriter
             var writer = BuildWriter(mock.BaseUri.ToString());
 
             // When the writer generates one spot...
-            var result = await writer.WriteAsync(Request(), AlwaysAccepts(), CancellationToken.None);
+            var result = await writer.WriteAsync(Request(), CancellationToken.None);
 
             // Then nothing advances — no spot, and no canned/template fallback (F160.1): a transport
             // fault never carries a rule id, and is never re-asked.
             var failed = Assert.IsType<AdScriptWriteResult.Failed>(result);
             Assert.Null(failed.RuleId);
             Assert.Equal(1, mock.RequestCount);
-        }
-
-        [Fact]
-        public async Task ASecondViolationFailsTheSpotWithTheRuleId()
-        {
-            // Given a draft the validator refuses on EVERY attempt, first draft and re-ask alike...
-            await using var mock = await MockCompletionsServer.StartAsync();
-            mock.ReplyContent = "VOICE1: Cravin's Diner, open late.";
-            var writer = BuildWriter(mock.BaseUri.ToString());
-
-            // When the writer generates one spot...
-            var result = await writer.WriteAsync(
-                Request(), AlwaysRefuses("format", "no ANNOUNCER line appeared"), CancellationToken.None);
-
-            // Then the spot fails, fail_reason = the rule id (the F138 ladder shape) — and the ladder
-            // spent exactly its one re-ask, never a third attempt.
-            var failed = Assert.IsType<AdScriptWriteResult.Failed>(result);
-            Assert.Equal("format", failed.RuleId);
-            Assert.Equal(2, mock.RequestCount);
         }
     }
 
@@ -353,7 +163,7 @@ public static class FeatureAdScriptWriter
             mock.ReplyContent = "ANNOUNCER: Cravin's Diner, open late. Call 555-0142.";
             var writer = BuildWriter(mock.BaseUri.ToString());
 
-            await writer.WriteAsync(Request(), AlwaysAccepts(), CancellationToken.None);
+            await writer.WriteAsync(Request(), CancellationToken.None);
 
             var systemPrompt = ExtractSystemPrompt(mock.Requests[0].Body);
             Assert.Contains("\"ANNOUNCER: <line>\"", systemPrompt, StringComparison.Ordinal);
@@ -364,7 +174,7 @@ public static class FeatureAdScriptWriter
         }
     }
 
-    public sealed class ScenarioTheRawReplyIsNormalisedBeforeTheValidator
+    public sealed class ScenarioTheRawReplyIsNormalisedBeforeTheRules
     {
         // gh-#696: the reference model's shape quirks, each folded deterministically BEFORE the
         // fail-closed validator sees the script (the LLM path only — owner text stays verbatim).
@@ -461,17 +271,20 @@ public static class FeatureAdScriptWriter
             // gh-#696 (the first-contact finding): with ONE Llm:TimeoutSeconds budget shared across both
             // attempts, a first draft that spent most of it left the re-ask nothing — on the reference
             // station's CPU-bound 3B model that was 49 s of 90 s, so the re-ask timed out on every tick.
-            // Given a 3-second budget, a backend that answers after 1.8 s, and a validator that refuses
+            // Given a 3-second budget, a backend that answers after 1.8 s, and a rule that flags
             // the first draft (a shared budget would leave the re-ask 1.2 s — a timeout)...
             await using var mock = await MockCompletionsServer.StartAsync();
             mock.ReplyContent = "ANNOUNCER: Cravin's Diner, open late. Call 555-0142.";
             mock.ServeDelayMs = 1800;
-            var (writer, _, _) = BuildWriterWithRingAndLogger(mock.BaseUri.ToString(), timeoutSeconds: 3);
+            var calls = 0;
+            var flagsOnce = new ScriptedJudgingRule(
+                "format", "Format",
+                _ => Interlocked.Increment(ref calls) == 1 ? new RuleFlag("format", "Say a spoken line.", "no spoken text") : null,
+                TalkKinds.Ad);
+            var (writer, _, _) = BuildWriterWithRingAndLogger(mock.BaseUri.ToString(), timeoutSeconds: 3, rules: [flagsOnce]);
 
             // When the write runs...
-            var result = await writer.WriteAsync(
-                Request(), RefusesOnceThenAccepts("format", "the ANNOUNCER line has no spoken text"),
-                CancellationToken.None);
+            var result = await writer.WriteAsync(Request(), CancellationToken.None);
 
             // Then the re-ask completes inside ITS OWN budget — a success, two completions made.
             Assert.IsType<AdScriptWriteResult.Success>(result);

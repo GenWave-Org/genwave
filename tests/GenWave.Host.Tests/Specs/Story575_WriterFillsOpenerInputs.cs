@@ -39,7 +39,7 @@ public static class FeatureWriterFillsOpenerInputs
     // AC6 — a DJ line written on the running host
     public sealed class ScenarioADjLine : EngineSettingScenario
     {
-        readonly ShadowWeekRig rig = new(startingMode: "rules", reply: Clean);
+        readonly ShadowWeekRig rig = new(reply: Clean);
         private readonly FakeOpenerHistory history = new();
 
         protected override void ConfigureServices(IServiceCollection services)
@@ -75,7 +75,7 @@ public static class FeatureWriterFillsOpenerInputs
     public sealed class ScenarioNotADjLine : EngineSettingScenario
     {
         readonly ShadowWeekRig rig = new(
-            startingMode: "rules", replies: [ShadowWeekRig.ChatReply, ShadowWeekRig.AdSayingTheSponsorsNumber]);
+            replies: [ShadowWeekRig.ChatReply, ShadowWeekRig.AdSayingTheSponsorsNumber]);
         private readonly FakeOpenerHistory history = new();
 
         protected override void ConfigureServices(IServiceCollection services)
@@ -105,7 +105,7 @@ public static class FeatureWriterFillsOpenerInputs
     // AC9 — the opener read throws
     public sealed class ScenarioTheStoreFails : EngineSettingScenario
     {
-        readonly ShadowWeekRig rig = new(startingMode: "rules", reply: Clean);
+        readonly ShadowWeekRig rig = new(reply: Clean);
         string aired = string.Empty;
 
         protected override void ConfigureServices(IServiceCollection services)

@@ -13,6 +13,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using GenWave.Core.Domain;
+using GenWave.Core.TalkRules;
 using GenWave.Tts.Tests.Fakes;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -53,7 +54,7 @@ public static class FeatureEveryDjLineIsOnTheRecordCopy
 
     static LlmCopyWriter BuildWriter(
         Func<int, string> reply, RecordingUtteranceStore store, IDegradationModeReader? degradation = null,
-        string endpoint = "http://fake-llm.local") =>
+        string endpoint = "http://fake-llm.local", IReadOnlyList<ITalkRule>? rules = null) =>
         new(
             new TemplateCopyWriter(new PatterTemplateRenderer()),
             RepliesWith(reply),
@@ -71,9 +72,11 @@ public static class FeatureEveryDjLineIsOnTheRecordCopy
             new LlmCallRecorder(
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
-            degradation ?? new FakeDegradationModeReader(),
-            new FakeStationClockProvider(FixedStationLocalNow),
+            degradation ?? new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow(rules: rules), stationClock: new FakeStationClockProvider(FixedStationLocalNow),
             utteranceStore: store);
+
+    static readonly ScriptedJudgingRule AlwaysFlags =
+        new("always", "Always", _ => new RuleFlag("always", "Ask again.", "evidence"));
 
     static string TemplateLine() =>
         new PatterTemplateRenderer().Expand(LeadInRequest());
@@ -126,9 +129,9 @@ public static class FeatureEveryDjLineIsOnTheRecordCopy
         readonly RecordingUtteranceStore store = new();
 
         public async Task InitializeAsync() =>
-            // Given the truth gate rejects the copy twice (the wrong weekday, asked and re-asked)
+            // Given a rule flags the copy twice (asked and re-asked)
             // When  the template line is used instead
-            await BuildWriter(_ => WrongWeekdayCopy, store).WriteAsync(LeadInRequest(), CancellationToken.None);
+            await BuildWriter(_ => WrongWeekdayCopy, store, rules: [AlwaysFlags]).WriteAsync(LeadInRequest(), CancellationToken.None);
 
         public Task DisposeAsync() => Task.CompletedTask;
 
@@ -192,7 +195,7 @@ public static class FeatureEveryDjLineIsOnTheRecordCopy
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                controller,
+                controller, QuirkSpecHarness.DjFlow(),
                 utteranceStore: store);
             var gated = new DegradationGatedCopyWriter(
                 controller, llmWriter, template, new TestOptionsMonitor<DegradationOptions>(new DegradationOptions()), TimeProvider.System);

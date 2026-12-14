@@ -1,6 +1,6 @@
 namespace GenWave.TalkRules.Tests.Fixtures;
 
-/// <summary>One DJ-line reply with the inputs both the legacy truth gate and the rules read.</summary>
+/// <summary>One DJ-line reply with the inputs the rules read.</summary>
 /// <param name="Copy">The cleaned reply, sound tags still in it.</param>
 /// <param name="FactBlock">The raw fact block, blank lines and all; null when no facts are offered.</param>
 /// <param name="Track">The current track's title, when there is one.</param>

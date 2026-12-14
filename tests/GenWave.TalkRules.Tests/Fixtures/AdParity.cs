@@ -6,7 +6,7 @@ using GenWave.Tts;
 
 namespace GenWave.TalkRules.Tests.Fixtures;
 
-/// <summary>Runs one ad reply through today's validator and through a rule on a snapshot the real <see cref="AdSnapshotSource"/> built.</summary>
+/// <summary>Runs one ad reply through a rule on a snapshot the real <see cref="AdSnapshotSource"/> built.</summary>
 internal static class AdParity
 {
     public const string SponsorName = "Cravin's Diner";
@@ -29,20 +29,13 @@ internal static class AdParity
             .BuildAsync(new AdSnapshotInput(reply, request, "GenWave", Now, "America/Edmonton", 1), CancellationToken.None)
             .AsTask().GetAwaiter().GetResult();
 
-    /// <summary>The rule id today's validator refuses a generated reply with (ValidateGenerated: the writer's own check, gh-#1139) (after the same hygiene the source applies), or null when it accepts.</summary>
-    public static string? LegacyRuleId(string reply, AdScriptValidationRequest request, IPatterDurationEstimator estimator) =>
-        AdScriptValidator.ValidateGenerated(AdScriptWriter.ApplyLineAwareHygiene(reply), request, estimator)
-            is AdScriptValidationResult.Refused { Violation.RuleId: var ruleId } ? ruleId : null;
-
-    /// <summary>Per case: the validator's refusing rule id, then whether the rule flags the snapshot.</summary>
-    public static (List<string?> Legacy, List<bool> Rule) Verdicts(
-        IJudgingTalkRule rule, IReadOnlyList<AdParityCase> cases) =>
-        ([.. cases.Select(c => LegacyRuleId(c.Reply, c.Request, c.Estimator))],
-         [.. cases.Select(c => rule.Judge(Snapshot(c.Reply, c.Request, c.Estimator)) is not null)]);
+    /// <summary>Whether the rule flags each case.</summary>
+    public static List<bool> Verdicts(IJudgingTalkRule rule, IReadOnlyList<AdParityCase> cases) =>
+        [.. cases.Select(c => rule.Judge(Snapshot(c.Reply, c.Request, c.Estimator)) is not null)];
 
     static readonly IJudgingTalkRule[] AdRules = [new FitsTimeRule(), new OtherBrandsRule(), new CleanLanguageRule(), new PhoneNumberRule()];
 
-    /// <summary>How many of the four ad rules flag the case. A parity case must trip at most one, so today's first-refusal-wins validator cannot hide a second family.</summary>
+    /// <summary>How many of the four ad rules flag the case. A case must trip at most one, so a second family cannot hide behind the first.</summary>
     public static int FamiliesTripped(AdParityCase c)
     {
         var snapshot = Snapshot(c.Reply, c.Request, c.Estimator);

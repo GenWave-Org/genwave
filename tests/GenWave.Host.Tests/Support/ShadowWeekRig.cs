@@ -19,7 +19,7 @@ namespace GenWave.Host.Tests.Support;
 /// field initializer (the base fixture builds the host in its constructor) and passes its services through <see cref="Configure"/>.
 /// </summary>
 public sealed class ShadowWeekRig(
-    bool recordRowsInMemory = true, bool ruleBookThrows = false, string? startingMode = null, string? reply = null,
+    bool recordRowsInMemory = true, bool ruleBookThrows = false, string? reply = null,
     bool hostSaidTheEarlierLine = false, string[]? replies = null)
 {
     /// <summary>A line the rules flag as a repeat that today's code never sees: the row sits only in the hour-window read.</summary>
@@ -126,8 +126,6 @@ public sealed class ShadowWeekRig(
             options.Endpoint = "http://llm.test";
             options.Model = "test-model";
         });
-        if (startingMode is not null)
-            services.Configure<TalkRulesOptions>(options => options.Mode = startingMode);
 
         services.AddHttpClient(LlmCopyWriter.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => llm);
         services.AddLogging(logging => logging.AddProvider(Logs));
@@ -186,18 +184,14 @@ public sealed class ShadowWeekRig(
 
     /// <summary>
     /// Writes one ad script through the host's real ad writer and returns the aired script, empty when nothing airs. The
-    /// sponsor has <see cref="SponsorPhone"/> on file; <paramref name="validatorRefuses"/> makes the caller's validator refuse
-    /// every draft, so the writer asks once more and then gives up.
+    /// sponsor has <see cref="SponsorPhone"/> on file.
     /// </summary>
-    public async Task<string> WriteAdAsync(IServiceProvider services, bool validatorRefuses = false)
+    public async Task<string> WriteAdAsync(IServiceProvider services)
     {
         var request = new AdScriptWriteRequest(
             "Cravin's Diner", null, null, 30, AudiencePosture.Everyone, 450, 0.4, Phone: SponsorPhone, IsPackOwned: false);
-        Func<string, AdScriptValidationOutcome> validate = _ => validatorRefuses
-            ? new AdScriptValidationOutcome.Refused("duration", "the script runs long")
-            : new AdScriptValidationOutcome.Accepted();
 
-        var result = await services.GetRequiredService<AdScriptWriter>().WriteAsync(request, validate, CancellationToken.None);
+        var result = await services.GetRequiredService<AdScriptWriter>().WriteAsync(request, CancellationToken.None);
         return result is AdScriptWriteResult.Success success ? success.Script : string.Empty;
     }
 

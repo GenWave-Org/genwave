@@ -118,7 +118,7 @@ public static class FeatureEndpointLiveRepoint
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader());
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
 
             var before = await writer.WriteAsync(LeadInRequest(), CancellationToken.None);
             Assert.Equal(mockA.ReplyContent, before.Text);

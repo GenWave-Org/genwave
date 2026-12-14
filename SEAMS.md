@@ -44,9 +44,9 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **187 seams across 10 projects.**
+> **185 seams across 10 projects.**
 
-## GenWave.Ads (5 seams)
+## GenWave.Ads (4 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -54,7 +54,6 @@
 | `GenWave.Core.Abstractions.IAdSpotVend` | `GenWave.Ads.AdSpotPipeline` | Singleton | also registered: `GenWave.Core.Abstractions.NoOpAdSpotVend` (GenWave.Core) |
 | `GenWave.Core.TalkRules.ITalkSnapshotSource<GenWave.Ads.AdSnapshotInput>` | `GenWave.Ads.AdSnapshotSource` | Singleton | — |
 | `GenWave.Tts.IAdRulesFlow` | `GenWave.Ads.AdRulesFlow` | Singleton | — |
-| `GenWave.Tts.IAdShadowCheck` | `GenWave.Ads.AdShadowCheck` | Singleton | — |
 
 ## GenWave.Context (2 seams)
 
@@ -210,7 +209,7 @@
 | `GenWave.Core.TalkRules.ITalkFlagReader` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleSwitches` | `GenWave.MediaLibrary.Station.TalkRuleSwitchRepository` | Singleton | — |
 
-## GenWave.Memory (7 seams)
+## GenWave.Memory (6 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -219,7 +218,6 @@
 | `GenWave.Core.Abstractions.IMemoryRecallSource` | `GenWave.Memory.MemoryRecallSource` | Singleton | — |
 | `GenWave.Core.Abstractions.IQuirkSelector` | `GenWave.Memory.QuirkSelector` | Singleton | — |
 | `GenWave.Core.Abstractions.IRepetitionCheck` | `GenWave.Memory.RepetitionCheck` | Singleton | — |
-| `GenWave.Core.Abstractions.ISentenceTrimmer` | `GenWave.Memory.SentenceTrimmer` | Singleton | — |
 | `GenWave.Core.Abstractions.ITaglineLedger` | `GenWave.Memory.TaglineLedger` | Singleton | — |
 
 ## GenWave.Orchestration (10 seams)

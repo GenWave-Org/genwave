@@ -64,7 +64,7 @@ public static class FeatureCopyFitsItsBreak
             logger,
             TimeProvider.System,
             new LlmCallRecorder(ring, new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader());
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow());
         return (writer, ring, logger);
     }
 

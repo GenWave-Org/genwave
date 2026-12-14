@@ -36,7 +36,7 @@ public static class FeatureCancelWhileWaitingForTheStationWritesNothing
             var recorder = new LlmCallRecorder(new LlmCallRing(llmOptions), new LlmCallCauseCounters(TimeProvider.System));
             var scriptWriter = new AdScriptWriter(
                 new SingleHandlerHttpClientFactory(handler), llmOptions, recorder, new FakeDegradationModeReader(),
-                new NoOpLogger<AdScriptWriter>(), TimeProvider.System);
+                new NoOpLogger<AdScriptWriter>(), TimeProvider.System, RealAdRulesFlow.Build());
             var adsOptions = new FakeOptionsMonitor<AdsOptions>(new AdsOptions());
             var gate = new FakeOnAirRenderSignal { InFlight = true };
 
@@ -53,8 +53,7 @@ public static class FeatureCancelWhileWaitingForTheStationWritesNothing
             var configuration = new ConfigurationBuilder().Build();
 
             var service = new AdSpotJobService(
-                store, sponsors, scriptWriter, renderService, stamper, new FakePatterDurationEstimator(),
-                new FakeAudiencePostureProvider(), gate, adsOptions, llmOptions, configuration, AdTestVoices.Kokoro, TimeProvider.System,
+                store, sponsors, scriptWriter, renderService, stamper, new FakeAudiencePostureProvider(), gate, adsOptions, llmOptions, configuration, AdTestVoices.Kokoro, TimeProvider.System,
                 new NoOpLogger<AdSpotJobService>());
 
             await service.StartAsync(CancellationToken.None);

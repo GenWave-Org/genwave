@@ -33,11 +33,6 @@ export function kindLabel(token: string): string {
   return isTalkKind(token) ? TALK_KIND_LABELS[token] : token;
 }
 
-/** `TalkRules:Mode`'s settings key (SPEC F220.18). */
-export const TALK_RULES_MODE_KEY = "TalkRules:Mode";
-
-export type TalkRulesMode = "legacy" | "shadow" | "rules";
-
 export interface TalkRuleDto {
   id: string;
   name: string;
@@ -146,21 +141,4 @@ export function narrowReplay(raw: unknown): TalkRulesReplayDto | null {
     counts.push({ ruleId, checked, flagged });
   }
   return { counts };
-}
-
-/** The `TalkRules:Mode` value from a `GET /api/settings` body; `null` when absent or unreadable. */
-export function talkRulesModeFrom(settings: unknown): TalkRulesMode | null {
-  if (!Array.isArray(settings)) return null;
-  for (const row of settings) {
-    if (!isRecord(row) || row["key"] !== TALK_RULES_MODE_KEY) continue;
-    const value = typeof row["value"] === "string" ? row["value"].trim().toLowerCase() : "";
-    if (value === "legacy" || value === "shadow" || value === "rules") return value;
-  }
-  return null;
-}
-
-/** True when today's checks still decide what airs (SPEC F220.19). Unknown mode counts as yes — never
- * claim the rules decide without proof. */
-export function todaysChecksStillDecide(mode: TalkRulesMode | null): boolean {
-  return mode !== "rules";
 }

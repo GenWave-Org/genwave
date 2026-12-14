@@ -3,12 +3,11 @@ using GenWave.Core.Domain;
 using GenWave.Core.Events;
 using GenWave.Core.TalkRules;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace GenWave.Tts;
 
 /// <summary>
-/// The rules-mode flow for one two-DJ chat (SPEC F220.10-F220.16, F220.29): the chat twin of <see cref="DjLineRulesFlow"/>. The
+/// The flow for one two-DJ chat (SPEC F220.10-F220.16, F220.29): the chat twin of <see cref="DjLineRulesFlow"/>. The
 /// shapers add their notes to the prompt, the model is asked, the reply is parsed (the fixed clean-up), every judge runs over the
 /// same snapshot, and a flag from a switched-on rule earns exactly one re-ask that lists every flagged rule's ask (sorted by rule
 /// id). A second flag drops the chat; a chat never falls back to a template. A clean-up failure (a malformed reply) is dropped with
@@ -16,13 +15,12 @@ namespace GenWave.Tts;
 /// <c>rule-flagged</c> booth row naming the host.
 /// </summary>
 /// <remarks>
-/// <see cref="CrosstalkScriptWriter"/> branches to this once per chat and keeps what it already owns: the HTTP call and the parse
+/// <see cref="CrosstalkScriptWriter"/> hands every chat to this and keeps what it already owns: the HTTP call and the parse
 /// (through <see cref="ChatRulesCalls"/>), the ring and the stored lines. The two flows share <see cref="RulesFlowSupport"/> (flags,
 /// the broken-rule marks, the check row, the booth row) and differ in the snapshot, the clean-up and the fall-back. As in the DJ
 /// flow, the accepted attempt's row waits for <see cref="AcceptedAsync"/> so a recorder that threw is on it (F220.9).
 /// </remarks>
 public sealed class ChatRulesFlow(
-    IOptionsMonitor<TalkRulesOptions> options,
     ITalkSnapshotSource<ChatSnapshotInput> snapshots,
     ITalkRuleBook ruleBook,
     ITalkCheckLog checkLog,
@@ -30,9 +28,6 @@ public sealed class ChatRulesFlow(
     ILogger<ChatRulesFlow> logger)
 {
     readonly RulesFlowSupport support = new(ruleBook, checkLog, events, logger);
-
-    /// <summary>True when the live mode is rules (F220.10); see <see cref="ShadowCheckSupport.IsRules"/>. Never throws.</summary>
-    public bool IsOn() => ShadowCheckSupport.IsRules(options, logger);
 
     /// <summary>
     /// Shape, ask, parse, judge, and re-ask once; see the type remarks. <paramref name="input"/> is the snapshot input with no script

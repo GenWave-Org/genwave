@@ -31,13 +31,12 @@ public sealed class ChatRulesSpecHarness
         "Good evening, and welcome to the late shift.\nEvening, the kettle is on.\nThen the night is in good hands.";
 
     public ChatRulesSpecHarness(
-        string[] replies, IReadOnlyList<ITalkRule> rules, string mode = "rules", IOptionsMonitor<TalkRulesOptions>? modeMonitor = null,
+        string[] replies, IReadOnlyList<ITalkRule> rules,
         IUtteranceStore? utterances = null, ITalkSnapshotSource<ChatSnapshotInput>? snapshots = null)
     {
         var ruleBookLogger = new CapturingLogger<TalkRuleBook>();
         RuleBookLog = ruleBookLogger;
         var flow = new ChatRulesFlow(
-            modeMonitor ?? new TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = mode }),
             snapshots ?? new ChatSnapshotSource(new AlwaysEveryone()),
             new TalkRuleBook(rules, new InMemoryTalkRuleSwitches(), ruleBookLogger),
             CheckLog, Events, NullLogger<ChatRulesFlow>.Instance);
@@ -49,11 +48,8 @@ public sealed class ChatRulesSpecHarness
             new FakeDegradationModeReader(),
             NullLogger<CrosstalkScriptWriter>.Instance,
             TimeProvider.System,
-            repetitionCheck: new RepetitionCheck(),
-            utteranceStore: utterances ?? Utterances,
-            events: Events,
-            sentenceTrimmer: new SentenceTrimmer(),
-            rulesFlow: flow);
+            flow,
+            utteranceStore: utterances ?? Utterances);
     }
 
     public CrosstalkScriptWriter Writer { get; }

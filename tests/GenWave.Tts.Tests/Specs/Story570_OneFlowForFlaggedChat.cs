@@ -400,38 +400,4 @@ public static class FeatureOneFlowForFlaggedChat
         public void TheClockGuardMovesOutOfTheScaffold() =>
             Assert.DoesNotContain("Never name another day or time of day.", harness.SystemPrompts[0], StringComparison.Ordinal);
     }
-
-    // T801 — the mode is read once per chat
-    public sealed class ScenarioTheModeIsReadOnce : IAsyncLifetime
-    {
-        sealed class CountingMonitor : IOptionsMonitor<TalkRulesOptions>
-        {
-            readonly TalkRulesOptions options = new() { Mode = "rules" };
-
-            public int Reads { get; private set; }
-
-            public TalkRulesOptions CurrentValue
-            {
-                get
-                {
-                    Reads++;
-                    return options;
-                }
-            }
-
-            public TalkRulesOptions Get(string? name) => options;
-
-            public IDisposable? OnChange(Action<TalkRulesOptions, string?> listener) => null;
-        }
-
-        readonly CountingMonitor monitor = new();
-
-        public async Task InitializeAsync() =>
-            await new ChatRulesSpecHarness([Clean], [Judge("a-rule", "Alpha rule", Never)], modeMonitor: monitor).WriteAsync();
-
-        public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheLiveModeIsReadOnceForTheChat() => Assert.Equal(1, monitor.Reads);
-    }
 }

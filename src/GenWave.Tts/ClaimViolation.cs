@@ -37,13 +37,8 @@ public sealed record ClaimViolation(ClaimClass Class, string Token, string? Expe
     /// <summary>
     /// True when this violation carries a correct-value fix (<see cref="Expected"/> set) — i.e. it
     /// came from <see cref="CopyClaims.CheckClock"/>, never <see cref="CopyClaims.CheckFacts"/> (see
-    /// this record's own remarks above on which checker sets <see cref="Expected"/> and why). PLAN
-    /// T332 review round-2 finding: <c>LlmCopyWriter.DescribeViolationForLog</c> and
-    /// <c>LlmPromptBuilder.DescribeViolationForReask</c> both key their own clock-vs-facts split on
-    /// this ONE property now, rather than each independently re-deriving "is this a clock violation"
-    /// from <see cref="Expected"/>'s own nullability at two separate call sites across a module
-    /// boundary — a duplication that could silently drift the day either one grew a different (wrong)
-    /// test.
+    /// this record's own remarks above on which checker sets <see cref="Expected"/> and why). One discriminator, so no
+    /// caller re-derives "is this a clock violation" from <see cref="Expected"/>'s own nullability.
     /// </summary>
     [MemberNotNullWhen(true, nameof(Expected))]
     public bool IsClockClaim => Expected is not null;

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.TalkRules;
@@ -7,9 +6,7 @@ namespace GenWave.Tts;
 
 /// <summary>
 /// Fills a <see cref="TalkSnapshot"/> for one DJ-line attempt from the writer's own inputs (F220.7: the same
-/// whatever rules are switched on). Pure: no reads. The only switch-dependent part is the shadow
-/// <see cref="CatchphraseLimitsMemo"/>, present exactly when the input carries the legacy result. Card phrases
-/// come from the card alone, so they are the same in every mode.
+/// whatever rules are switched on). Pure: no reads. The memos are empty: the shapers write their own into the snapshot the judges read.
 /// </summary>
 /// <param name="audiencePosture">The station's audience posture.</param>
 /// <param name="taglineLedger">Reads the card's tagline spans; absent means no tagline spans (T713 convention).</param>
@@ -35,7 +32,7 @@ public sealed class DjLineSnapshotSource(
             new TalkStation(request.StationName, audiencePosture.Current.ToString()),
             TalkRecentLines.Of(input.NewestRows.Concat(input.TaglineWindowRows).Concat(input.LastHourRows)),
             null,
-            MemosOf(input.Legacy),
+            TalkMemos.Empty,
             Preview: input.Preview,
             Openers: input.Openers,
             ShiftKey: request.ShiftKeyText));
@@ -53,7 +50,7 @@ public sealed class DjLineSnapshotSource(
             factBlock.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
-    /// <summary>The crossing track survives without a current track (title null), as the legacy check passes it regardless.</summary>
+    /// <summary>The crossing track survives without a current track (title null), as the rules judge it regardless.</summary>
     static TalkTrack? TrackOf(SegmentRequest request)
     {
         var crossing = request.CrossingTrackTitle is { } crossingTitle
@@ -64,13 +61,4 @@ public sealed class DjLineSnapshotSource(
             : crossing is null ? null : new TalkTrack(null, string.Empty, null, null, crossing);
     }
 
-    static TalkMemos MemosOf(LegacyCatchphraseResult? legacy)
-    {
-        if (legacy is null)
-            return TalkMemos.Empty;
-
-        return TalkMemos.Empty.With(
-            CatchphraseLimitsMemo.RuleId,
-            JsonSerializer.SerializeToElement(CatchphraseLimitsMemo.Of(legacy), TalkSnapshotJson.Options));
-    }
 }

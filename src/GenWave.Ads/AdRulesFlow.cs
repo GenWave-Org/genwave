@@ -3,12 +3,11 @@ using GenWave.Core.Events;
 using GenWave.Core.TalkRules;
 using GenWave.Tts;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace GenWave.Ads;
 
 /// <summary>
-/// The rules-mode flow for one ad spot (SPEC F220.10-F220.16, F220.29): the ad twin of <c>DjLineRulesFlow</c> and
+/// The flow for one ad spot (SPEC F220.10-F220.16, F220.29): the ad twin of <c>DjLineRulesFlow</c> and
 /// <c>ChatRulesFlow</c>. The model is asked, the reply gets the fixed clean-up (the writer's line-aware hygiene, then the parse and
 /// stage-direction checks, with no phone rewrite), every judge runs over the same snapshot, and a flag from a switched-on rule earns
 /// exactly one re-ask that lists every flagged rule's ask (sorted by rule id). A second flag fails the spot and its reason names every
@@ -20,11 +19,10 @@ namespace GenWave.Ads;
 /// Lives here, not beside the other flows, because the ad snapshot does and GenWave.Tts never references this project (L10);
 /// <see cref="AdScriptWriter"/> reaches it through <see cref="IAdRulesFlow"/>. The shared flow pieces are
 /// <see cref="RulesFlowSupport"/>. No rule shapes ads today, so there is no shaping step and the prompts are the writer's own; the
-/// first ad shaper adds it here. The duration, brand, phone and posture checks the legacy validator ran are the fits-time,
+/// first ad shaper adds it here. The duration, brand, phone and posture checks are the fits-time,
 /// other-brands, phone-number and clean-language rules.
 /// </remarks>
 public sealed class AdRulesFlow(
-    IOptionsMonitor<TalkRulesOptions> options,
     ITalkSnapshotSource<AdSnapshotInput> snapshots,
     ITalkRuleBook ruleBook,
     ITalkCheckLog checkLog,
@@ -34,9 +32,6 @@ public sealed class AdRulesFlow(
     ILogger<AdRulesFlow> logger) : IAdRulesFlow
 {
     readonly RulesFlowSupport support = new(ruleBook, checkLog, events, logger);
-
-    /// <inheritdoc />
-    public bool IsOn() => ShadowCheckSupport.IsRules(options, logger);
 
     /// <inheritdoc />
     public async Task<AdRulesResult> RunAsync(AdScriptWriteRequest request, string userPrompt, AdRulesCalls calls, CancellationToken ct)

@@ -174,16 +174,6 @@ static class AdScriptPromptBuilder
     }
 
     /// <summary>
-    /// SPEC F160.3's ladder shape — the ONE re-ask line, appended to the SAME user prompt the rejected
-    /// draft already saw (never a prompt rebuilt from scratch, the <c>LlmPromptBuilder.BuildTruthGateReaskLine</c>
-    /// precedent one project over), naming the violated rule and the validator's own reason so the
-    /// retry has something concrete to fix rather than a bare "try again".
-    /// </summary>
-    public static string BuildReaskLine(string ruleId, string reason) =>
-        $"Your last draft violated the '{ruleId}' rule: {reason}. Write a new draft that fixes this " +
-        "and obeys every other instruction above.";
-
-    /// <summary>
     /// The fictional example phone <see cref="BuildSystemPrompt"/> cites (SPEC F199.1, STORY-466 AC1/AC2):
     /// "555-01" + <c>hash % 100</c> of the sponsor name trimmed and lower-cased (the sponsor's slug — there
     /// is no separate slug column). The hash is <see cref="Fnv1a32"/>, not <see cref="string.GetHashCode()"/>,

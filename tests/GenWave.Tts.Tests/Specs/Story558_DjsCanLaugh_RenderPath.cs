@@ -53,7 +53,7 @@ public static class FeatureDjsCanLaughOnTheRenderPathUnits
                 "NEIGHBOR: It really was [wave] and then some more.\n" +
                 "HOST: Stick around, more good times are coming right up.";
             var result = CrosstalkScriptParser.Parse(
-                Script, 500, 30, new DateTimeOffset(2026, 11, 9, 22, 0, 0, TimeSpan.Zero), keepTags: ChatterboxTags);
+                Script, 500, keepTags: ChatterboxTags);
 
             var accepted = Assert.IsType<CrosstalkWriteResult.Accepted>(result);
             Assert.Equal("Well [laugh] that was something to hear today.", accepted.Script.Lines[0].Text);
@@ -113,7 +113,7 @@ public static class FeatureDjsCanLaughOnTheRenderPathUnits
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())), new LlmCallCauseCounters(TimeProvider.System)),
                 new FakeDegradationModeReader(),
                 NullLogger<CrosstalkScriptWriter>.Instance,
-                TimeProvider.System,
+                TimeProvider.System, QuirkSpecHarness.ChatFlow(),
                 soundTagOffers: new ActiveEngineSoundTagOfferProvider(
                     TestActiveEngine.Named("chatterbox"),
                     new OptionsMonitorSoundTagCapProvider(new TestOptionsMonitor<TtsSoundTagsOptions>(new TtsSoundTagsOptions { MaxPerBreak = 1 }))));

@@ -28,13 +28,12 @@ public sealed class AdRulesSpecHarness
     public const string WrongPhone = "ANNOUNCER: Cravin's Diner has the best pie in town.\nANNOUNCER: Call 222-0199 today.";
 
     public AdRulesSpecHarness(
-        string[] replies, IReadOnlyList<ITalkRule> rules, string mode = "rules", IOptionsMonitor<TalkRulesOptions>? modeMonitor = null,
+        string[] replies, IReadOnlyList<ITalkRule> rules,
         RecordingTalkCheckLog? checkLog = null)
     {
         CheckLog = checkLog ?? new RecordingTalkCheckLog();
         var ruleBookLogger = new CapturingLogger<TalkRuleBook>();
         var flow = new AdRulesFlow(
-            modeMonitor ?? new TestOptionsMonitor<TalkRulesOptions>(new TalkRulesOptions { Mode = mode }),
             new AdSnapshotSource(new HeuristicEstimator()),
             new TalkRuleBook(rules, new InMemoryTalkRuleSwitches(), ruleBookLogger),
             CheckLog, Events,
@@ -48,7 +47,7 @@ public sealed class AdRulesSpecHarness
             new FakeDegradationModeReader(),
             NullLogger<AdScriptWriter>.Instance,
             TimeProvider.System,
-            rulesFlow: flow);
+            flow);
     }
 
     public AdScriptWriter Writer { get; }
@@ -65,26 +64,16 @@ public sealed class AdRulesSpecHarness
 
     public LlmCallCauseCounters Counters { get; } = new(TimeProvider.System);
 
-    /// <summary>How many times the legacy validate delegate was called.</summary>
-    public int LegacyValidations { get; private set; }
-
     public static AdScriptWriteRequest Request() =>
         new(SponsorName, "A diner with pie", "warm", 30, AudiencePosture.Everyone, 200, 0.4, Phone: SponsorPhone, IsPackOwned: false);
 
     public Task<AdScriptWriteResult> WriteAsync() =>
-        Writer.WriteAsync(
-            Request(),
-            _ =>
-            {
-                LegacyValidations++;
-                return new AdScriptValidationOutcome.Accepted();
-            },
-            CancellationToken.None);
+        Writer.WriteAsync(Request(), CancellationToken.None);
 
     /// <summary>The aired script, empty when the spot was not written.</summary>
     public static string AiredOf(AdScriptWriteResult result) => result is AdScriptWriteResult.Success success ? success.Script : string.Empty;
 
-    sealed class HeuristicEstimator : IPatterDurationEstimator
+    public sealed class HeuristicEstimator : IPatterDurationEstimator
     {
         public PatterDurationEstimate Estimate(SegmentKind kind, string? personaName, string voice) =>
             new(TimeSpan.FromSeconds(5), PatterEstimateConfidence.Heuristic);

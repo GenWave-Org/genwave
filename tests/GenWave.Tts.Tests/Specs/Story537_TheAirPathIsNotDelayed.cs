@@ -86,8 +86,7 @@ public static class FeatureTheAirPathIsNotDelayed
                 new LlmCallRecorder(
                     new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                     new LlmCallCauseCounters(TimeProvider.System)),
-                new FakeDegradationModeReader(),
-                new FakeStationClockProvider(now),
+                new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow(),stationClock: new FakeStationClockProvider(now),
                 lifeExtractor: extractor);
 
             var request = new SegmentRequest(SegmentKind.LeadIn, "af_heart", "GenWave",

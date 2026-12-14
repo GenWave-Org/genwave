@@ -64,12 +64,11 @@ public static class FeaturePreviewRenderJobRequiresWav
             var scriptWriter = new AdScriptWriter(
                 new SingleHandlerHttpClientFactory(new FakeHttpMessageHandler((_, _) =>
                     throw new InvalidOperationException("A preview job never reaches the LLM."))),
-                llmOptions, recorder, new FakeDegradationModeReader(), new NoOpLogger<AdScriptWriter>(), TimeProvider.System);
+                llmOptions, recorder, new FakeDegradationModeReader(), new NoOpLogger<AdScriptWriter>(), TimeProvider.System, RealAdRulesFlow.Build());
             var configuration = new ConfigurationBuilder().Build();
 
             var service = new AdSpotJobService(
-                store, sponsors, scriptWriter, renderService, stamper, new FakePatterDurationEstimator(),
-                new FakeAudiencePostureProvider(), new FakeOnAirRenderSignal(), adsOptions, llmOptions, configuration, AdTestVoices.Kokoro,
+                store, sponsors, scriptWriter, renderService, stamper, new FakeAudiencePostureProvider(), new FakeOnAirRenderSignal(), adsOptions, llmOptions, configuration, AdTestVoices.Kokoro,
                 TimeProvider.System, new NoOpLogger<AdSpotJobService>());
 
             await service.StartAsync(CancellationToken.None);

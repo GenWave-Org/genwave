@@ -168,30 +168,6 @@ public static class FeatureStationNameIsNeverALie
         }
     }
 
-    public sealed class ScenarioCrosstalkKeepsTheStationsOwnNameOffTheTruthGate
-    {
-        // Given a well-formed HOST/NEIGHBOR script that names the station "Sunny 101.5" by name
-        // (LOW-3 review finding: CrosstalkScriptParser's own TruthShapeChecks table ran with no
-        // station-name exemption at all — a station named "Sunny 101.5" tripped its own
-        // ConditionWord shape on "Sunny" every time the booth said its own name),
-        // When CrosstalkScriptParser.Parse checks it with that same station name threaded through.
-        [Fact]
-        public void TheScriptIsAcceptedNotDiscarded()
-        {
-            const string stationName = "Sunny 101.5";
-            const string raw =
-                "HOST: You're locked into Sunny 101.5, glad you could join us today.\n" +
-                "NEIGHBOR: Glad to be here, always a good time on this show.\n" +
-                "HOST: Stick around, more good times are coming right up.";
-            var stationLocalNow = new DateTimeOffset(2026, 8, 18, 15, 0, 0, TimeSpan.Zero);
-
-            var result = CrosstalkScriptParser.Parse(
-                raw, maxLineChars: 200, durationTargetSeconds: 60, stationLocalNow, stationName);
-
-            Assert.IsType<CrosstalkWriteResult.Accepted>(result);
-        }
-    }
-
     public sealed class ScenarioTheContextLaneIsUnchangedForEverythingElse
     {
         // Given ContextFactBlock and the station "GWAV 108.8",

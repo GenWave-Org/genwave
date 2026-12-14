@@ -74,6 +74,7 @@ public static class FeaturePersonaPromptAssemblyAndClock
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
             new FakeDegradationModeReader(),
+            QuirkSpecHarness.DjFlow(),
             stationClock);
 
     static string ExtractMessageContent(string body, string role)
@@ -91,46 +92,6 @@ public static class FeaturePersonaPromptAssemblyAndClock
     // ---------------------------------------------------------------------
     // AC1 — quirks sampled (F71.3)
     // ---------------------------------------------------------------------
-
-    public sealed class ScenarioQuirksAreSampled : IAsyncLifetime
-    {
-        static readonly string[] AllQuirks =
-            ["QuirkAlpha", "QuirkBravo", "QuirkCharlie", "QuirkDelta", "QuirkEcho"];
-
-        MockCompletionsServer mock = null!;
-        FakeActivePersonaAccessor accessor = null!;
-
-        public async Task InitializeAsync()
-        {
-            mock = await MockCompletionsServer.StartAsync();
-            accessor = new FakeActivePersonaAccessor { Persona = BuildPersona(), Card = BuildCard(AllQuirks) };
-        }
-
-        public async Task DisposeAsync() => await mock.DisposeAsync();
-
-        [Fact]
-        public async Task EveryPromptShowsTwoOrThreeQuirksNeverAllFive()
-        {
-            // Given a persona with five quirks
-            var writer = BuildWriter(mock.BaseUri.ToString(), accessor);
-
-            // When many prompts are assembled
-            const int Iterations = 40;
-            for (var i = 0; i < Iterations; i++)
-                await writer.WriteAsync(LeadInRequest(), CancellationToken.None);
-
-            Assert.Equal(Iterations, mock.RequestCount);
-
-            // Then each prompt contains 2-3 quirks and never all five (F71.3, AC1)
-            foreach (var captured in mock.Requests)
-            {
-                var systemContent = ExtractMessageContent(captured.Body, "system");
-                var shownCount = AllQuirks.Count(quirk => systemContent.Contains(quirk));
-
-                Assert.InRange(shownCount, 2, 3);
-            }
-        }
-    }
 
     // ---------------------------------------------------------------------
     // AC2 — the DJ's clock (F71.8)

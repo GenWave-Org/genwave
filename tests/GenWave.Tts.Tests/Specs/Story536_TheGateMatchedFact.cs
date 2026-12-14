@@ -271,8 +271,7 @@ public static class FeatureTheGateMatchedFact
             new LlmCallRecorder(
                 new LlmCallRing(new TestOptionsMonitor<LlmOptions>(new LlmOptions())),
                 new LlmCallCauseCounters(TimeProvider.System)),
-            new FakeDegradationModeReader(),
-            new FakeStationClockProvider(StationLocalNow),
+            new FakeDegradationModeReader(), QuirkSpecHarness.DjFlow(),stationClock: new FakeStationClockProvider(StationLocalNow),
             patterFactSource: patterFacts);
 
         return await writer.WriteAsync(request, CancellationToken.None);

@@ -5,17 +5,14 @@ using GenWave.Tts;
 
 namespace GenWave.TalkRules.Tests.Fixtures;
 
-/// <summary>Runs one DJ-line input through today's truth gate and through the rules on a snapshot the real source built.</summary>
+/// <summary>Runs one DJ-line input through the rules on a snapshot the real source built.</summary>
 internal static class DjParity
 {
     static readonly DateTimeOffset Now = TalkSnapshots.DjLine(string.Empty).LocalNow;
 
-    /// <summary>Whether <c>LlmCopyWriter.CheckTruthGate</c> rejects each case, then whether the rule flags it.</summary>
-    public static (List<bool> Legacy, List<bool> Rule) Verdicts(IJudgingTalkRule rule, IReadOnlyList<DjParityCase> cases) =>
-        ([.. cases.Select(LegacyRejects)], [.. cases.Select(c => rule.Judge(SnapshotOf(c)) is not null)]);
-
-    static bool LegacyRejects(DjParityCase c) =>
-        !LlmCopyWriter.CheckTruthGate(c.Copy, c.FactBlock, Now, c.Track, "GenWave", c.Owner).Passed;
+    /// <summary>Whether the rule flags each case.</summary>
+    public static List<bool> Verdicts(IJudgingTalkRule rule, IReadOnlyList<DjParityCase> cases) =>
+        [.. cases.Select(c => rule.Judge(SnapshotOf(c)) is not null)];
 
     static TalkSnapshot SnapshotOf(DjParityCase c)
     {

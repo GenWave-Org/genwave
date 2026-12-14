@@ -13,19 +13,18 @@ namespace GenWave.TalkRules;
 /// <list type="bullet">
 /// <item>Recent lines: the speaker's newest rows (<see cref="LlmCopyWriter.RepetitionWindow"/> for a DJ line,
 /// <see cref="CrosstalkLineMemory.Window"/> for a chat), then the template (fallback) rows dropped.</item>
-/// <item>On a DJ line, card phrases (tagline spans and raw quirk rule texts) are always skipped, as allowed phrases. Legacy skips tagline spans only,
-/// so a repeated quirk phrase is flagged today and not here (PLAN T784; the shadow report must explain it).</item>
+/// <item>On a DJ line, card phrases (tagline spans and raw quirk rule texts) are always skipped, as allowed phrases. A repeated quirk phrase is never flagged here (PLAN T784).</item>
 /// <item>In a chat no card phrase is skipped, matching <c>CrosstalkLineMemory.FindRepeats</c>, which passes no allowed phrases: chats have no
 /// tagline limiter, so a speaker repeating their own tagline across recent chats is flagged, as today (Dean 2026-11-23).</item>
 /// <item>On a DJ line a repeated run that holds the DJ's whole name or the station's name is a sign-in, not a repeat, and a DJ line is judged on its
 /// first attempt only, so a repeat alone never sends a re-asked line to template copy (F220.35, gh-#1146). A chat is judged as before.</item>
-/// <item>The spent-quirk and over-quota halves of the legacy check belong to <c>catchphrase-limits</c>, not here.</item>
-/// <item>A preview render is never judged: legacy runs the repeat check on air only.</item>
+/// <item>The spent-quirk and over-quota halves of the quirk checks belong to <c>catchphrase-limits</c>, not here.</item>
+/// <item>A preview render is never judged: the repeat check runs on air only.</item>
 /// </list>
 /// <see cref="RepetitionCheck"/> merges a tic glued to a sign-in into one run ("Sunrise Sal here, ladies and gents we've just started"); that whole run
 /// holds the name and is exempt, by F220.35's wording.
 /// The shaping half (T796) offers a DJ line's writer the speaker's newest <see cref="LlmPromptBuilder.RecentLinesInPrompt"/> lines, templates
-/// included, as <see cref="LlmPromptBuilder.BuildRecentLinesBlock"/> builds them for the legacy prompt too. A preview gets the block as well
+/// included, as <see cref="LlmPromptBuilder.BuildRecentLinesBlock"/> builds them for the prompt too. A preview gets the block as well
 /// (F218.37). A chat prompt has no such block today, so a chat gets no note. The "Said lately" skip list is not here: it comes from the
 /// tagline ledger and the quirks picked, so it belongs to <c>catchphrase-limits</c>, and this rule never reads that rule's memo.
 /// The block leaves out lines whose opener is in <see cref="TalkSnapshot.HiddenOpeners"/> (F220.31, 12-07); the judge half still sees every line.
@@ -112,7 +111,7 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
     static bool IsSignIn(string phrase, string speakerName, string stationName) =>
         WordTokens.ContainsPhrase(phrase, stationName) || WordTokens.ContainsPhrase(phrase, speakerName);
 
-    /// <summary>A DJ line has one speaker. A chat line maps its role label to a side's persona; a side with no persona id is not judged, as legacy skips it.</summary>
+    /// <summary>A DJ line has one speaker. A chat line maps its role label to a side's persona; a side with no persona id is not judged.</summary>
     static TalkSpeaker? SpeakerOf(TalkSnapshot after, TalkLine line)
     {
         if (after.Kind == TalkKinds.DjLine)

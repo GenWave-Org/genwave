@@ -6,7 +6,7 @@ namespace GenWave.Tts;
 /// <summary>
 /// What <see cref="LlmCopyWriter"/> already holds when it decides on one DJ-line attempt, handed to
 /// <see cref="DjLineSnapshotSource"/> unchanged. The source does no reads of its own: the lists are the ones the
-/// writer read inside its single-flight section, so the snapshot sees exactly what the legacy checks saw.
+/// writer read inside its single-flight section, so the snapshot sees exactly what the writer saw.
 /// </summary>
 /// <param name="Request">The segment request: kind, station name, track, crossing track.</param>
 /// <param name="Attempt">1 for the first write, 2 for the retry.</param>
@@ -20,8 +20,7 @@ namespace GenWave.Tts;
 /// <param name="NewestRows">The newest rows the writer read (<c>RecentAsync(personaId, 10)</c>), fallbacks included.</param>
 /// <param name="TaglineWindowRows">The tagline-window rows (<c>ReadTaglineEntriesAsync</c>), fallbacks included.</param>
 /// <param name="LastHourRows">The rows from the last hour, fallbacks included.</param>
-/// <param name="Legacy">The legacy quirk + tagline result while it still runs (shadow); null otherwise.</param>
-/// <param name="Preview">True for a preview render: the writer's on-air flag (<c>spendQuirks</c>) is false, so legacy never ran its repeat check.</param>
+/// <param name="Preview">True for a preview render: the writer's on-air flag (<c>spendQuirks</c>) is false, so nothing is spent and the catchphrase rule judges nothing.</param>
 /// <param name="Openers">The opener inputs the writer read (F220.33); null when it read none (no history, or the read failed).</param>
 public sealed record DjLineSnapshotInput(
     SegmentRequest Request,
@@ -36,6 +35,5 @@ public sealed record DjLineSnapshotInput(
     IReadOnlyList<UtteranceEntry> NewestRows,
     IReadOnlyList<UtteranceEntry> TaglineWindowRows,
     IReadOnlyList<UtteranceEntry> LastHourRows,
-    LegacyCatchphraseResult? Legacy = null,
     bool Preview = false,
     TalkOpeners? Openers = null);

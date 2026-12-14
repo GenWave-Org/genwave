@@ -53,7 +53,7 @@ public abstract record CrosstalkWriteResult
     {
         /// <summary>
         /// T789 (F220.19): the script the parser had fully built when it rejected the reply (truth, clock, duration,
-        /// per-line budget, alternation, missing speaker), so the shadow week can judge what legacy measured. Null for a
+        /// per-line budget, alternation, missing speaker), so the rules can judge what the parser measured. Null for a
         /// shape failure with no whole script: wrong line count, bad tag, empty line, a length-truncated reply, or an
         /// over-length line followed by a later bad tag or empty line.
         /// Not part of the discard's meaning: the writer never forwards it.

@@ -8,9 +8,8 @@ namespace GenWave.TalkRules;
 /// check does. With a sponsor phone on file (and the sponsor not pack-owned) only that number is allowed; with none on file, a run needs a
 /// 555 in it.
 /// <para>
-/// Difference from today: legacy hygiene rewrites a wrong number into the sponsor's number (or drops its clause) before the checks run, so
-/// a wrong number never reached them. The snapshot holds the text as the model wrote it, so this rule flags what legacy silently fixed
-/// (PLAN T786, F220.17). The shadow report must expect flags here with no legacy refusal.
+/// A wrong number is never rewritten (F220.17). The snapshot holds the text as the model wrote it, so this rule is the one place a wrong
+/// number is caught (PLAN T786).
 /// </para>
 /// </summary>
 public sealed class PhoneNumberRule : IJudgingTalkRule

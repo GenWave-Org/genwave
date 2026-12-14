@@ -2,9 +2,9 @@
 //
 // The real admin endpoint (POST /api/personas/preview) through WebApplicationFactory<Program>: real
 // controller, real LlmCopyWriter, real QuirkSelector; only the LLM HTTP handler and the spend ledger
-// (a recording fake instead of Postgres) are swapped. A spy decorates the selector so the fact is
-// not vacuous: it proves the preview reached the selector with spend off. The preview structurally
-// loads no card (WritePreviewAsync passes card: null), so no rule can fire here; the on-air
+// (a recording fake instead of Postgres) are swapped. A second fact proves the preview ran (200,
+// model asked); no spend row is written because the preview loads no card (WritePreviewAsync passes
+// card: null), so no rule can spend here. SPEC F218.7 "preview never spends" holds. The on-air
 // counterpart (rule card, shift key, spend row written) lives in the Tts Writer spec.
 //
 // Spans four files; see tests/GenWave.Core.Tests/Specs/Story533_AOnceAShiftQuirkFiresOnceAShift_Card.cs for the map.
@@ -26,28 +26,22 @@ using Microsoft.Extensions.Hosting;
 
 namespace GenWave.Host.Tests.Specs;
 
-/// <summary>Delegates to the real selector and remembers the spend flag of every call.</summary>
-file sealed class SpyQuirkSelector(IQuirkSelector inner) : IQuirkSelector
-{
-    public List<bool> SpendFlags { get; } = [];
-
-    public Task<QuirkSelection> SelectAsync(
-        long? personaId, PersonaCard? card, ShiftKey? shiftKey, bool spend, CancellationToken ct)
-    {
-        SpendFlags.Add(spend);
-        return inner.SelectAsync(personaId, card, shiftKey, spend, ct);
-    }
-}
-
 file sealed class StubLlmHandler : HttpMessageHandler
 {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    int calls;
+
+    public int Calls => Volatile.Read(ref calls);
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref calls);
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(
                 """{"choices":[{"message":{"content":"Here is a short preview line for the listeners."}}]}""",
                 Encoding.UTF8, "application/json"),
         });
+    }
 }
 
 file sealed class QuirkPreviewWebFactory : WebApplicationFactory<Program>
@@ -55,14 +49,13 @@ file sealed class QuirkPreviewWebFactory : WebApplicationFactory<Program>
     internal const string AdminPassword = "test-password-x7z";
 
     internal RecordingQuirkLedger Ledger { get; } = new();
-    internal SpyQuirkSelector? Spy { get; private set; }
+    internal StubLlmHandler Llm { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", AdminPassword);
-        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
         builder.UseSetting("Llm:Endpoint", "http://llm.test");
         builder.UseSetting("Llm:Model", "stub");
 
@@ -70,12 +63,9 @@ file sealed class QuirkPreviewWebFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<IHostedService>();
             services.AddHttpClient(LlmCopyWriter.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new StubLlmHandler());
+                .ConfigurePrimaryHttpMessageHandler(() => Llm);
             services.RemoveAll<IQuirkSpendLedger>();
             services.AddSingleton<IQuirkSpendLedger>(Ledger);
-            services.RemoveAll<IQuirkSelector>();
-            services.AddSingleton<IQuirkSelector>(sp =>
-                Spy = new SpyQuirkSelector(new QuirkSelector(sp.GetRequiredService<IQuirkSpendLedger>())));
         });
     }
 }
@@ -104,15 +94,17 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftPreview
         }
 
         [Fact]
-        public async Task ThePreviewReachedTheSelectorWithSpendOff()
+        public async Task ThePreviewRanAndAskedTheModel()
         {
             await using var factory = new QuirkPreviewWebFactory();
-            await PreviewAsync(factory.CreateClient());
+            var client = factory.CreateClient();
+            var response = await PreviewAsync(client);
 
-            Assert.Equal([false], factory.Spy?.SpendFlags);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(factory.Llm.Calls >= 1);
         }
 
-        static async Task PreviewAsync(HttpClient client)
+        static async Task<HttpResponseMessage> PreviewAsync(HttpClient client)
         {
             var login = await client.PostAsJsonAsync("/api/auth/login", new { password = QuirkPreviewWebFactory.AdminPassword });
             if (login.StatusCode != HttpStatusCode.NoContent)
@@ -123,6 +115,7 @@ public static class FeatureAOnceAShiftQuirkFiresOnceAShiftPreview
                 new { kind = "LeadIn", name = "DJ Nova", backstory = "A night owl." });
             if (response.StatusCode != HttpStatusCode.OK)
                 throw new InvalidOperationException($"Preview failed: {response.StatusCode}");
+            return response;
         }
     }
 }

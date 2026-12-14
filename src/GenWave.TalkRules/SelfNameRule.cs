@@ -8,10 +8,10 @@ namespace GenWave.TalkRules;
 /// <summary>
 /// Says their own name sometimes. Shaping only: one roll per break, made here (<see cref="ISelfNameRoll"/>: <see cref="Random.Shared"/> at
 /// <see cref="LlmPromptBuilder.SelfNameMentionProbability"/>, as <c>LlmCopyWriter</c> rolls today). On a hit, a DJ with a persona section is asked
-/// to work their on-air name in: the note is <see cref="LlmPromptBuilder.BuildSelfNameMentionLine"/>, the line the legacy persona section carries too.
+/// to work their on-air name in: the note is <see cref="LlmPromptBuilder.BuildSelfNameMentionLine"/>, the line the persona section carries too.
 /// The persona gate is <see cref="LlmPromptBuilder.HasPersonaSection(GenWave.Core.Domain.Persona?, GenWave.Core.Domain.PersonaCard?, GenWave.Core.Domain.QuirkSelection?)"/>
-/// on the persona and card alone (the quirk pick is <c>catchphrase-limits</c>'s). The speaker is checked first, then the roll is taken for every DJ break with one, as legacy
-/// takes it; a switched-off rule never reaches it. It marks nothing and keeps no state. A fault in a store is not swallowed here: the rule book reports it as "Could not shape" (F220.9).
+/// on the persona and card alone (the quirk pick is <c>catchphrase-limits</c>'s). The speaker is checked first, then the roll is taken for every DJ break with one;
+/// a switched-off rule never reaches it. It marks nothing and keeps no state. A fault in a store is not swallowed here: the rule book reports it as "Could not shape" (F220.9).
 /// </summary>
 public sealed class SelfNameRule(ISelfNameRoll roll, IPersonaStore personas, IPersonaCardByIdSource cards) : IShapingTalkRule
 {

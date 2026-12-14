@@ -236,8 +236,8 @@ public static class FeatureInstallAndTuneDeepCuts
             // And the show-flavor line (SPEC F116.3, LlmPromptBuilder.BuildUserContent's own
             // extra-line slot) DID fire — proves this is a real regression pin, not two prompts that
             // happen to agree because neither carried a show line at all.
-            Assert.Contains("Deep Cuts", deepCutsUser);
-            Assert.Contains("Dusting off the shelves", deepCutsUser);
+            Assert.Contains("Deep Cuts", deepCutsSystem); // in rules form the shaper note rides the system prompt, under "For this break"
+            Assert.Contains("Dusting off the shelves", deepCutsSystem);
         }
 
         /// <summary>Creates a fresh "Deep Cuts" show (rotation set or not, per <paramref name="withRotation"/>)
@@ -477,7 +477,6 @@ file sealed class RotationApiWebFactory(
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("Admin:Password", Password);
-        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
 
         builder.ConfigureTestServices(services =>
         {
@@ -579,7 +578,6 @@ file sealed class DeepCutsWebFactory(
         builder.UseSetting("ConnectionStrings:Library", "Host=nowhere;Database=test");
         builder.UseSetting("ConnectionStrings:Station", db.StationConnectionString);
         builder.UseSetting("Admin:Password", Password);
-        builder.UseSetting("TalkRules:Mode", "legacy"); // these facts pin the legacy path, which stays until T809
         builder.UseSetting("Station:Shows:PatterCadenceMinutes", patterCadenceMinutes.ToString());
 
         // The exact four Station:* keys compose.yaml itself overrides in production — mirrors

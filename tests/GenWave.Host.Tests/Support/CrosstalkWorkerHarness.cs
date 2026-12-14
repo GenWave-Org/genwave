@@ -247,7 +247,7 @@ internal static class CrosstalkWorkerHarness
             recorder,
             degradationModeReader,
             NullLogger<CrosstalkScriptWriter>.Instance,
-            timeProvider,
+            timeProvider, EmptyBookTalkFlows.Chat(),
             quirkSelector,
             utteranceStore: utteranceStore);
 
