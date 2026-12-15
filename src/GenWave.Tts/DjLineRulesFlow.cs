@@ -159,7 +159,15 @@ public sealed class DjLineRulesFlow(
     private void Write(
         SegmentRequest request, string raw, string? cleaned, TalkSnapshot snapshot, TalkList<RuleVerdict> verdicts,
         TalkOutcome outcome) =>
-        support.Write(request.PersonaId, raw, cleaned, snapshot, verdicts, outcome);
+        support.Write(request.PersonaId, raw, cleaned, snapshot, verdicts, outcome, PreviewedPersonaId(snapshot));
+
+    /// <summary>
+    /// A preview's request carries no persona id (it must not publish, record or plan a callback), but a saved DJ's preview still has
+    /// its id on the snapshot's speaker, so its <c>talk_check</c> row names the DJ (gh-#1173). An unsaved draft (id 0) stays null.
+    /// A DJ-line snapshot has one speaker today; the count check keeps a future multi-speaker preview from naming the wrong DJ.
+    /// </summary>
+    private static long? PreviewedPersonaId(TalkSnapshot snapshot) =>
+        snapshot.Preview && snapshot.Speakers.Count == 1 && snapshot.Speakers[0].PersonaId > 0 ? snapshot.Speakers[0].PersonaId : null;
 
     private void PublishFlags(DjLineRulesRender render, IReadOnlyList<FlaggedRule> flags, RuleFlagOutcome outcome)
     {

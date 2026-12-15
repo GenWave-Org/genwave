@@ -46,12 +46,17 @@ internal sealed class RulesFlowSupport(ITalkRuleBook ruleBook, ITalkCheckLog che
         return new TalkList<RuleVerdict>(marked.OrderBy(v => v.RuleId, StringComparer.Ordinal));
     }
 
-    /// <summary>Writes one attempt's rules-mode <c>talk_check</c> row (F220.29). The row is queued, never awaited.</summary>
+    /// <summary>
+    /// Writes one attempt's rules-mode <c>talk_check</c> row (F220.29). The row is queued, never awaited. <paramref name="rowPersonaId"/>
+    /// names the DJ on the row alone when <paramref name="personaId"/> is null (a saved DJ's preview, gh-#1173): it publishes nothing.
+    /// </summary>
     public void Write(
-        long? personaId, string raw, string? cleaned, TalkSnapshot snapshot, TalkList<RuleVerdict> verdicts, TalkOutcome outcome)
+        long? personaId, string raw, string? cleaned, TalkSnapshot snapshot, TalkList<RuleVerdict> verdicts, TalkOutcome outcome,
+        long? rowPersonaId = null)
     {
         PublishBroken(personaId, snapshot, verdicts);
-        checkLog.TryRecord(new TalkCheckRecord(personaId, TalkCheckMode.Rules, raw, cleaned, snapshot, verdicts, null, outcome));
+        checkLog.TryRecord(new TalkCheckRecord(
+            personaId ?? rowPersonaId, TalkCheckMode.Rules, raw, cleaned, snapshot, verdicts, null, outcome));
     }
 
     /// <summary>
