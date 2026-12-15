@@ -28,7 +28,7 @@ public sealed class DjLineSnapshotSource(
             input.OwnerMessageCore,
             request.LocalNow,
             input.Timezone,
-            TrackOf(request),
+            TrackOf(request, input.OriginalYear),
             new TalkStation(request.StationName, audiencePosture.Current.ToString()),
             TalkRecentLines.Of(input.NewestRows.Concat(input.TaglineWindowRows).Concat(input.LastHourRows)),
             null,
@@ -50,14 +50,14 @@ public sealed class DjLineSnapshotSource(
             factBlock.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
-    /// <summary>The crossing track survives without a current track (title null), as the rules judge it regardless.</summary>
-    static TalkTrack? TrackOf(SegmentRequest request)
+    /// <summary>The original year belongs to the current track only. The crossing track survives without a current track (title null), as the rules judge it regardless.</summary>
+    static TalkTrack? TrackOf(SegmentRequest request, int? originalYear)
     {
         var crossing = request.CrossingTrackTitle is { } crossingTitle
             ? new TalkTrack(crossingTitle, request.CrossingTrackArtist ?? string.Empty, null, null, null)
             : null;
         return request.Track is { } track
-            ? new TalkTrack(track.Title, track.Artist ?? string.Empty, track.Album, track.Year, crossing)
+            ? new TalkTrack(track.Title, track.Artist ?? string.Empty, track.Album, track.Year, crossing, originalYear)
             : crossing is null ? null : new TalkTrack(null, string.Empty, null, null, crossing);
     }
 

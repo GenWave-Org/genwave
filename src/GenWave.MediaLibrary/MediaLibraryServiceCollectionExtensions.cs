@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using GenWave.Core.Abstractions;
+using GenWave.Core.TalkRules;
 using GenWave.Loudness;
 using GenWave.MediaLibrary.Catalog;
 using GenWave.MediaLibrary.Enrich;
@@ -89,6 +90,11 @@ public static class MediaLibraryServiceCollectionExtensions
         services.AddSingleton<IMediaPurge>(sp => sp.GetRequiredService<MediaRepository>());
         // Retired ad audio sweep, library half (gh-#3): its own seam for the same zero-blast-radius reason.
         services.AddSingleton<IAuthoredMediaSweep>(sp => sp.GetRequiredService<MediaRepository>());
+
+        // Original release year read seam (gh-#1172): reads library.media, so it rides the library_svc
+        // data source above — station_svc has no grant on the library schema.
+        services.AddSingleton<IOriginalYearReader>(sp =>
+            new OriginalYearRepository(sp.GetRequiredService<NpgsqlDataSource>()));
 
         // Rating: the operator taste signal on any catalog row (SPEC F33), standalone from
         // curation (F33.7) — no LibraryScope gating anywhere in this seam (F33.5). Same

@@ -111,6 +111,13 @@ psql -v ON_ERROR_STOP=1 -v pw="$LIBRARY_DB_PASSWORD" \
 	  -- future enrichment slice (e.g. mood tagging) can copy verbatim: "<domain>_lookup_missed_at".
 	  year_lookup_missed_at timestamptz,
 
+	  -- original_year: the year of the first release, looked up from MusicBrainz (gh-#1172). `year` is often a
+	  -- reissue year; the talk rules accept the original year too. original_year_lookup_at is stamped on every
+	  -- completed lookup (null original_year = a miss); a failed call stamps nothing, so the row is retried.
+	  -- Both reset to null when the artist or title changes.
+	  original_year           integer,
+	  original_year_lookup_at timestamptz,
+
 	  discovered_at   timestamptz not null default now(),
 	  enriched_at     timestamptz
 	);

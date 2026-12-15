@@ -27,12 +27,11 @@ public static class FeatureYearsBelong
         public void TheLineIsFlagged() => Assert.NotNull(flag);
 
         [Fact]
-        public void TheAskNamesBothYears()
+        public void TheEvidenceNamesTheWrongYearAndTheAskNamesNoYear()
         {
             Assert.NotNull(flag);
-            Assert.Contains("1972", flag.Ask, StringComparison.Ordinal);
-            Assert.Contains("1994", flag.Ask, StringComparison.Ordinal);
-            Assert.Contains("leave the year out", flag.Ask, StringComparison.Ordinal);
+            Assert.Contains("1972", flag.Evidence, StringComparison.Ordinal);
+            Assert.Equal("Leave the year out.", flag.Ask);
         }
 
         [Fact]
@@ -43,8 +42,8 @@ public static class FeatureYearsBelong
         {
             var both = Judge("From 1972, or maybe 1980.", Track(1994));
             Assert.NotNull(both);
-            Assert.Contains("1972", both.Ask, StringComparison.Ordinal);
-            Assert.Contains("1980", both.Ask, StringComparison.Ordinal);
+            Assert.Contains("1972", both.Evidence, StringComparison.Ordinal);
+            Assert.Contains("1980", both.Evidence, StringComparison.Ordinal);
         }
     }
 

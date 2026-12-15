@@ -44,7 +44,7 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **185 seams across 10 projects.**
+> **186 seams across 10 projects.**
 
 ## GenWave.Ads (4 seams)
 
@@ -125,7 +125,7 @@
 | `GenWave.Core.Abstractions.IEnergyAnalyzer` | `GenWave.Loudness.FfmpegEnergyAnalyzer` | Singleton | — |
 | `GenWave.Core.Abstractions.ILoudnessAnalyzer` | `GenWave.Loudness.FfmpegLoudnessAnalyzer` | Singleton | — |
 
-## GenWave.MediaLibrary (79 seams)
+## GenWave.MediaLibrary (80 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -204,6 +204,7 @@
 | `GenWave.Core.Abstractions.IVoicePackStore` | `GenWave.MediaLibrary.Station.VoicePackRepository` | Singleton | — |
 | `GenWave.Core.Abstractions.IYearLookup` | `GenWave.MediaLibrary.YearLookup.MusicBrainzYearLookup` | Singleton | — |
 | `GenWave.Core.TalkRules.IOpenerHistory` | `GenWave.MediaLibrary.Station.OpenerHistoryRepository` | Singleton | — |
+| `GenWave.Core.TalkRules.IOriginalYearReader` | `GenWave.MediaLibrary.Catalog.OriginalYearRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkCheckLog` | `GenWave.MediaLibrary.Station.TalkCheckLog` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkCheckStore` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkFlagReader` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
