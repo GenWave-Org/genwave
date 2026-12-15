@@ -12,6 +12,6 @@ namespace GenWave.Core;
 /// </summary>
 public static class SchemaVersion
 {
-    /// <summary>The highest <c>NN</c> among <c>db/NN-*-migration.sh</c> this build was compiled against — currently <c>db/55-repeat-catches-rules-migration.sh</c>.</summary>
-    public const int Expected = 55;
+    /// <summary>The highest <c>NN</c> among <c>db/NN-*-migration.sh</c> this build was compiled against — currently <c>db/56-retired-talk-mode-migration.sh</c>.</summary>
+    public const int Expected = 56;
 }

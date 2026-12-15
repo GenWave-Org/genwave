@@ -3,7 +3,7 @@ namespace GenWave.Core.TalkRules;
 /// <summary>
 /// The rules API's read side over <c>station.talk_check</c> (SPEC F220.24, F220.25): what each rule flagged. A flag is a verdict
 /// recorded with the rule switched on and a real objection; a rule that could not run ("Could not check") and a shaper or recorder
-/// that broke are not flags. Shadow and rules mode rows both count: a shadow flag is what the rule would have caught.
+/// that broke are not flags. Shadow and rules mode rows both count: a shadow flag (history from before T809) is what the rule would have caught.
 /// </summary>
 public interface ITalkFlagReader
 {
