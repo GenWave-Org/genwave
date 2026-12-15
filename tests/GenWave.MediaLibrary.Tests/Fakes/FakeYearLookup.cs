@@ -18,8 +18,8 @@ namespace GenWave.MediaLibrary.Tests.Fakes;
 sealed class FakeYearLookup : IYearLookup, IYearLookupDiagnostics
 {
     readonly object gate = new();
-    readonly Queue<(int? Year, bool Failed)> queue = new();
-    (int? Year, bool Failed) fallback = (null, false);
+    readonly Queue<(int? Year, bool Failed, bool Throttled)> queue = new();
+    (int? Year, bool Failed, bool Throttled) fallback = (null, false, false);
     int inFlight;
 
     public int Calls { get; private set; }
@@ -28,12 +28,13 @@ sealed class FakeYearLookup : IYearLookup, IYearLookupDiagnostics
     public List<(string Artist, string Title, string? Album)> CallArgs { get; } = [];
 
     public bool LastCallFailed { get; private set; }
+    public bool LastCallThrottled { get; private set; }
 
     /// <summary>Queues one result for the next call; calls beyond the queue fall back to <see cref="SetFallback"/>.</summary>
-    public void Enqueue(int? year, bool failed = false) => queue.Enqueue((year, failed));
+    public void Enqueue(int? year, bool failed = false, bool throttled = false) => queue.Enqueue((year, failed || throttled, throttled));
 
     /// <summary>The result every call uses once the queue is drained (default: null, not failed).</summary>
-    public void SetFallback(int? year, bool failed = false) => fallback = (year, failed);
+    public void SetFallback(int? year, bool failed = false, bool throttled = false) => fallback = (year, failed || throttled, throttled);
 
     public async Task<int?> TryLookupAsync(string artist, string title, string? album, CancellationToken ct)
     {
@@ -57,11 +58,12 @@ sealed class FakeYearLookup : IYearLookup, IYearLookupDiagnostics
             // faster than two overlapping calls could ever be told apart.
             await Task.Delay(10, ct);
 
-            (int? Year, bool Failed) result;
+            (int? Year, bool Failed, bool Throttled) result;
             lock (gate)
                 result = queue.Count > 0 ? queue.Dequeue() : fallback;
 
             LastCallFailed = result.Failed;
+            LastCallThrottled = result.Throttled;
             return result.Year;
         }
         finally

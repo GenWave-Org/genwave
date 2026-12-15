@@ -23,4 +23,11 @@ public interface IYearLookupDiagnostics
     /// whether it produced a confident match.
     /// </summary>
     bool LastCallFailed { get; }
+
+    /// <summary>
+    /// <see langword="true"/> when the most recent call failed because the endpoint throttled us
+    /// (HTTP 503) — a subset of <see cref="LastCallFailed"/>: the endpoint is reachable, it asked us
+    /// to slow down, and the row is retried next tick.
+    /// </summary>
+    bool LastCallThrottled { get; }
 }

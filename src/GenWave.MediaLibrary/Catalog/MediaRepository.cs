@@ -1387,6 +1387,14 @@ sealed class MediaRepository(
         if (patch.Album is not null)     setClauses.Add("album = @album");
         if (patch.Genre is not null)     setClauses.Add("genre = @genre");
         if (patch.Year.HasValue)         setClauses.Add("year = @year");
+        // A changed artist or title is a different search for MusicBrainz: forget the stored original year so it is looked up again.
+        if (patch.Title is not null || patch.Artist is not null)
+        {
+            const string changed =
+                "((@title is not null and title is distinct from @title) or (@artist is not null and artist is distinct from @artist))";
+            setClauses.Add($"original_year = case when {changed} then null else original_year end");
+            setClauses.Add($"original_year_lookup_at = case when {changed} then null else original_year_lookup_at end");
+        }
         if (patch.Eligible.HasValue)     setClauses.Add("eligible = @eligible");
         if (patch.LibraryId.HasValue)    setClauses.Add("library_id = @libraryId");
         // tag sentinel: stamp tags_edited_at only for tag-column changes, not for library moves.
@@ -1870,16 +1878,9 @@ sealed class MediaRepository(
     /// round trip with no confident match) is excluded permanently (SPEC F76.2's "second pass over a
     /// miss-stamped library issues zero calls"). Limited to <paramref name="limit"/> rows per tick.
     /// </summary>
-    public async Task<IReadOnlyList<YearLookupClaimRow>> ListYearLookupClaimsAsync(int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<MusicBrainzClaimRow>> ListYearLookupClaimsAsync(int limit, CancellationToken ct)
     {
-        await using var conn = await dataSource.OpenConnectionAsync(ct);
-        var rows = await conn.QueryAsync<YearLookupClaimRow>(new CommandDefinition(
-            "select id, artist, title, album from library.media " +
-            "where state = 'ready' and year is null and year_lookup_missed_at is null " +
-            "and coalesce(trim(artist), '') <> '' and coalesce(trim(title), '') <> '' " +
-            "limit @limit",
-            new { limit }, cancellationToken: ct));
-        return rows.AsList();
+        return await ListMusicBrainzClaimsAsync("year is null and year_lookup_missed_at is null", limit, ct);
     }
 
     /// <summary>
@@ -1912,6 +1913,44 @@ sealed class MediaRepository(
             "where id = @id",
             new { id, year, callFailed },
             cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// Rows eligible for an original-year lookup (gh-#1172): <c>state='ready'</c>, tagged with a <c>year</c>, never looked up
+    /// (<c>original_year_lookup_at IS NULL</c>), with a non-blank artist and title. Limited to <paramref name="limit"/> rows per tick.
+    /// </summary>
+    public async Task<IReadOnlyList<MusicBrainzClaimRow>> ListOriginalYearClaimsAsync(int limit, CancellationToken ct)
+    {
+        return await ListMusicBrainzClaimsAsync("year is not null and original_year_lookup_at is null", limit, ct);
+    }
+
+    // Shared claim query for the MusicBrainz backfill passes: ready rows with a non-blank artist and
+    // title, narrowed by a pass-specific predicate (a constant fragment, never caller input).
+    async Task<IReadOnlyList<MusicBrainzClaimRow>> ListMusicBrainzClaimsAsync(string passPredicate, int limit, CancellationToken ct)
+    {
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
+        var rows = await conn.QueryAsync<MusicBrainzClaimRow>(new CommandDefinition(
+            "select id, artist, title, album from library.media " +
+            "where state = 'ready' and " + passPredicate + " " +
+            "and coalesce(trim(artist), '') <> '' and coalesce(trim(title), '') <> '' " +
+            "limit @limit",
+            new { limit }, cancellationToken: ct));
+        return rows.AsList();
+    }
+
+    /// <summary>
+    /// Writes the outcome of one original-year lookup (gh-#1172). A failed call writes nothing, so the row is retried next tick.
+    /// A completed round trip stores <paramref name="year"/> (null on a miss) and stamps <c>original_year_lookup_at</c>.
+    /// </summary>
+    public async Task WriteOriginalYearResultAsync(long id, int? year, bool callFailed, CancellationToken ct)
+    {
+        if (callFailed)
+            return;
+
+        await using var conn = await dataSource.OpenConnectionAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(
+            "update library.media set original_year = @year, original_year_lookup_at = now() where id = @id",
+            new { id, year }, cancellationToken: ct));
     }
 
     /// <summary>
@@ -1967,6 +2006,11 @@ sealed class MediaRepository(
               genre        = case when tags_edited_at is null then @Genre        else genre        end,
               track_no     = case when tags_edited_at is null then @TrackNo      else track_no     end,
               year         = case when tags_edited_at is null then @Year         else year         end,
+              -- A changed artist or title is a different search for MusicBrainz: forget the stored original year so it is looked up again.
+              original_year = case when tags_edited_at is null and (title is distinct from @Title or artist is distinct from @Artist)
+                                   then null else original_year end,
+              original_year_lookup_at = case when tags_edited_at is null and (title is distinct from @Title or artist is distinct from @Artist)
+                                             then null else original_year_lookup_at end,
               -- Advisory/explicit flag (SPEC F95.3): a miss (@Explicit is null) or an operator-owned
               -- row leaves BOTH columns untouched; otherwise the tag's value wins and stamps 'tag'.
               explicit = case

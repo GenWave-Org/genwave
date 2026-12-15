@@ -1,6 +1,7 @@
 namespace GenWave.MediaLibrary.YearLookup;
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
@@ -79,8 +80,12 @@ public sealed class MusicBrainzYearLookup(
     /// </summary>
     public bool LastCallFailed { get; private set; }
 
+    /// <inheritdoc />
+    public bool LastCallThrottled { get; private set; }
+
     public async Task<int?> TryLookupAsync(string artist, string title, string? album, CancellationToken ct)
     {
+        LastCallThrottled = false;
         try
         {
             // Etiquette gate FIRST (SPEC F76.1), against the caller's own token — a call parked
@@ -97,7 +102,18 @@ public sealed class MusicBrainzYearLookup(
             // against a captured HttpRequestMessage rather than a client-wide default header.
             request.Headers.UserAgent.ParseAdd(userAgent);
 
-            var response = await http.SendAsync(request, timeoutCts.Token);
+            using var response = await http.SendAsync(request, timeoutCts.Token);
+            if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
+            {
+                // MusicBrainz's throttle answer: hold the shared gate back (Retry-After or the default)
+                // so the NEXT request does not walk straight back into it, then fail this one — the
+                // row is retried next tick, never stamped as a miss.
+                rateLimiter.HoldOff(response.Headers.RetryAfter);
+                LastCallThrottled = true;
+                LastCallFailed = true;
+                return null;
+            }
+
             response.EnsureSuccessStatusCode();   // throws HttpRequestException on non-2xx
 
             var payload = await response.Content.ReadFromJsonAsync<MusicBrainzRecordingSearchResponse>(timeoutCts.Token);

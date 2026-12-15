@@ -339,6 +339,7 @@ sealed class EnrichmentService(
                 await BackfillEnergyAsync(ct);
                 await BackfillBpmAsync(ct);
                 await BackfillYearLookupAsync(ct);
+                await BackfillOriginalYearAsync(ct);
                 await BackfillMoodTagAsync(ct);
                 await BackfillExplicitClassificationAsync(ct);
                 await RecomputeEnergyPercentileAsync(ct);
@@ -453,27 +454,48 @@ sealed class EnrichmentService(
     }
 
     // internal for integration testing — drive the year-lookup backfill pass directly.
-    internal async Task BackfillYearLookupAsync(CancellationToken ct)
+    internal Task BackfillYearLookupAsync(CancellationToken ct) =>
+        RunMusicBrainzPassAsync(
+            repo.ListYearLookupClaimsAsync, repo.WriteYearLookupResultAsync,
+            new MusicBrainzPassLabels("release year", "year"), ct);
+
+    // internal for integration testing — drive the original-year backfill pass directly (gh-#1172).
+    // Same MusicBrainz lookup as BackfillYearLookupAsync (it returns the oldest qualifying release year), same kill switch.
+    internal Task BackfillOriginalYearAsync(CancellationToken ct) =>
+        RunMusicBrainzPassAsync(
+            repo.ListOriginalYearClaimsAsync, repo.WriteOriginalYearResultAsync,
+            new MusicBrainzPassLabels("original year", "original year"), ct);
+
+    /// <summary>Log wording for one MusicBrainz backfill pass: the batch line and the per-lookup lines.</summary>
+    sealed record MusicBrainzPassLabels(string Batch, string Lookup);
+
+    async Task RunMusicBrainzPassAsync(
+        Func<int, CancellationToken, Task<IReadOnlyList<MusicBrainzClaimRow>>> listClaims,
+        Func<long, int?, bool, CancellationToken, Task> writeResult,
+        MusicBrainzPassLabels labels,
+        CancellationToken ct)
     {
         // Kill switch (SPEC F48.5): false stops claiming before the very next tick — no claim query
         // is even issued, read fresh per tick (never a boot-frozen snapshot).
         if (!yearLookupOptions.CurrentValue.Enabled)
             return;
 
-        var batch = await repo.ListYearLookupClaimsAsync(cueOptions.Value.BackfillBatchSize, ct);
+        var batch = await listClaims(cueOptions.Value.BackfillBatchSize, ct);
         if (batch.Count == 0) return;
-        log.LogInformation("Backfilling release year for {Count} ready rows", batch.Count);
+        log.LogInformation("Backfilling {Label} for {Count} ready rows", labels.Batch, batch.Count);
 
         // Aggregated across the whole batch so an unreachable endpoint WARNs once per tick, not
         // once per row (SPEC F48.5) — IYearLookupDiagnostics is the out-of-band signal; an
         // implementation that doesn't carry it (e.g. a test double proving only "no match") is
         // simply never treated as failing.
-        var anyCallFailed = false;
+        var throttledCount = 0;
+        var failedCount = 0;
 
         foreach (var row in batch)
         {
             int? year = null;
             var rowCallFailed = false;
+            var rowThrottled = false;
             try
             {
                 year = await yearLookup.TryLookupAsync(row.Artist ?? string.Empty, row.Title ?? string.Empty, row.Album, ct);
@@ -487,25 +509,36 @@ sealed class EnrichmentService(
                 // The Core contract promises IYearLookup never throws past its boundary (F48.1); this
                 // guard is defense-in-depth only, mirroring BackfillBpmAsync/BackfillEnergyAsync — a
                 // misbehaving implementation must not take the whole backfill loop down.
-                log.LogWarning(ex, "Backfill year lookup failed for {Artist} - {Title}", row.Artist, row.Title);
+                log.LogWarning(ex, "Backfill {Label} lookup failed for {Artist} - {Title}", labels.Lookup, row.Artist, row.Title);
                 rowCallFailed = true;
             }
 
-            if (yearLookup is IYearLookupDiagnostics diagnostics && diagnostics.LastCallFailed)
+            if (!rowCallFailed && yearLookup is IYearLookupDiagnostics diagnostics && diagnostics.LastCallFailed)
+            {
                 rowCallFailed = true;
+                rowThrottled = diagnostics.LastCallThrottled;
+            }
 
             if (rowCallFailed)
-                anyCallFailed = true;
+            {
+                if (rowThrottled)
+                    throttledCount++;
+                else
+                    failedCount++;
+            }
 
-            // year_lookup_at is stamped unconditionally (attempted-at telemetry); the
-            // year_lookup_missed_at re-claim gate is stamped ONLY for a genuine miss — never for a
-            // failed round trip, which stays eligible and is retried next tick (SPEC F76.2).
-            await repo.WriteYearLookupResultAsync(row.Id, year, rowCallFailed, ct);
+            // The write stamps attempted-at telemetry and the genuine-miss re-claim gate; a failed
+            // round trip is never stamped as a miss and is retried next tick (SPEC F76.2).
+            await writeResult(row.Id, year, rowCallFailed, ct);
         }
 
-        if (anyCallFailed)
+        // Throttling alone is not an outage: the endpoint answered, it just asked us to slow down.
+        if (failedCount > 0)
             log.LogWarning(
-                "MusicBrainz year lookup appears unreachable this tick; {Count} row(s) attempted", batch.Count);
+                "MusicBrainz {Label} lookup appears unreachable this tick; {Count} row(s) attempted", labels.Lookup, batch.Count);
+        else if (throttledCount > 0)
+            log.LogInformation(
+                "MusicBrainz {Label} lookup asked us to slow down; {Count} row(s) will be retried", labels.Lookup, throttledCount);
     }
 
     /// <summary>

@@ -313,6 +313,69 @@ public static class FeatureYearLookupPipeline
         }
 
         [Fact]
+        public async Task AThrottledOnlyTickLogsASlowDownLineNotTheUnreachableWarning()
+        {
+            await db.ResetAsync();
+            var repo = Harness.Repo(db);
+            await SeedRowAsync(repo, artist: "Artist One", title: "Song One");
+            await SeedRowAsync(repo, artist: "Artist Two", title: "Song Two");
+
+            var fake = new FakeYearLookup();
+            fake.SetFallback(null, throttled: true);   // every attempt this tick is a 503
+            var capturingLogger = new CapturingLogger<EnrichmentService>();
+            var svc = new EnrichmentService(
+                repo,
+                new Enricher(new FakeLoudnessAnalyzer()),
+                System.Threading.Channels.Channel.CreateUnbounded<long>(),
+                new FakeOptionsMonitor<LibraryOptions>(new LibraryOptions()),
+                capturingLogger,
+                new FakeCueAnalyzer(),
+                Microsoft.Extensions.Options.Options.Create(new GenWave.Loudness.CueDetectionOptions()),
+                new FakeEnergyAnalyzer(),
+                new FakeBpmAnalyzer(),
+                fake,
+                new FakeOptionsMonitor<YearLookupOptions>(new YearLookupOptions()));
+
+            await svc.BackfillYearLookupAsync(CancellationToken.None);
+
+            Assert.Empty(capturingLogger.Warnings);
+            Assert.Single(capturingLogger.Informational, m => m.Contains("asked us to slow down") && m.Contains("2 row(s)"));
+            Assert.Equal(2, fake.Calls);
+        }
+
+        [Fact]
+        public async Task AMixedTickLogsOnlyTheUnreachableWarning()
+        {
+            await db.ResetAsync();
+            var repo = Harness.Repo(db);
+            await SeedRowAsync(repo, artist: "Artist One", title: "Song One");
+            await SeedRowAsync(repo, artist: "Artist Two", title: "Song Two");
+
+            var fake = new FakeYearLookup();
+            fake.Enqueue(null, throttled: true);
+            fake.Enqueue(null, failed: true);
+            var capturingLogger = new CapturingLogger<EnrichmentService>();
+            var svc = new EnrichmentService(
+                repo,
+                new Enricher(new FakeLoudnessAnalyzer()),
+                System.Threading.Channels.Channel.CreateUnbounded<long>(),
+                new FakeOptionsMonitor<LibraryOptions>(new LibraryOptions()),
+                capturingLogger,
+                new FakeCueAnalyzer(),
+                Microsoft.Extensions.Options.Options.Create(new GenWave.Loudness.CueDetectionOptions()),
+                new FakeEnergyAnalyzer(),
+                new FakeBpmAnalyzer(),
+                fake,
+                new FakeOptionsMonitor<YearLookupOptions>(new YearLookupOptions()));
+
+            await svc.BackfillYearLookupAsync(CancellationToken.None);
+
+            Assert.Equal(2, fake.Calls);
+            Assert.Single(capturingLogger.Warnings, m => m.Contains("appears unreachable"));
+            Assert.DoesNotContain(capturingLogger.Informational, m => m.Contains("slow down"));
+        }
+
+        [Fact]
         public async Task ARowWithAYearIsNeverClaimed()
         {
             await db.ResetAsync();

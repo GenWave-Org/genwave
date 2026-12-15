@@ -21,6 +21,7 @@ namespace GenWave.Tts;
 /// <param name="TaglineWindowRows">The tagline-window rows (<c>ReadTaglineEntriesAsync</c>), fallbacks included.</param>
 /// <param name="LastHourRows">The rows from the last hour, fallbacks included.</param>
 /// <param name="Preview">True for a preview render: the writer's on-air flag (<c>spendQuirks</c>) is false, so nothing is spent and the catchphrase rule judges nothing.</param>
+/// <param name="OriginalYear">The current track's original release year the writer read (gh-#1172); null when none is known, no reader is wired, or the read failed.</param>
 /// <param name="Openers">The opener inputs the writer read (F220.33); null when it read none (no history, or the read failed).</param>
 public sealed record DjLineSnapshotInput(
     SegmentRequest Request,
@@ -36,4 +37,5 @@ public sealed record DjLineSnapshotInput(
     IReadOnlyList<UtteranceEntry> TaglineWindowRows,
     IReadOnlyList<UtteranceEntry> LastHourRows,
     bool Preview = false,
-    TalkOpeners? Openers = null);
+    TalkOpeners? Openers = null,
+    int? OriginalYear = null);

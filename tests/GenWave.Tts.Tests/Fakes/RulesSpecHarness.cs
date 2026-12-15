@@ -82,7 +82,7 @@ public sealed class RulesSpecHarness
         string[] replies, IReadOnlyList<ITalkRule> rules, PersonaCard? card = null, SegmentKind kind = SegmentKind.LeadIn,
         ITalkRuleSwitches? switches = null, SegmentRequest? request = null,
         TimeProvider? time = null, IOpenerHistory? openerHistory = null,
-        RecordingUtteranceStore? utterances = null)
+        RecordingUtteranceStore? utterances = null, IOriginalYearReader? originalYearReader = null)
     {
         Rules = rules;
         Utterances = utterances ?? new RecordingUtteranceStore();
@@ -101,7 +101,7 @@ public sealed class RulesSpecHarness
             new TestOptionsMonitor<LlmOptions>(new LlmOptions { Endpoint = "http://fake-llm.local", Model = "m", TimeoutSeconds = 5, MaxCopyChars = 450 }),
             new LlmCopyStatusHolder(), new FakeActivePersonaAccessor { Card = card ?? QuirkSpecHarness.Card([], null) },
             NullLogger<LlmCopyWriter>.Instance, time ?? TimeProvider.System, Recorder, new FakeDegradationModeReader(),
-            flow, utteranceStore: Utterances, openerHistory: openerHistory);
+            flow, utteranceStore: Utterances, openerHistory: openerHistory, originalYearReader: originalYearReader);
     }
 
     public IReadOnlyList<ITalkRule> Rules { get; }

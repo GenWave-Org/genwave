@@ -132,7 +132,8 @@ public sealed class LlmCopyWriter(
     ITaglineLedger? taglineLedger = null, // T713: absent means no taglines on the stored snapshot
     ILifeExtractor? lifeExtractor = null, // T704: absent means no life extraction, exactly the pre-extractor behaviour
     ISoundTagOfferProvider? soundTagOffers = null, // T760: absent means no sound tags in the prompt, exactly the pre-tag behaviour
-    IOpenerHistory? openerHistory = null) // T812: absent means no opener inputs on the stored snapshot
+    IOpenerHistory? openerHistory = null, // T812: absent means no opener inputs on the stored snapshot
+    IOriginalYearReader? originalYearReader = null) // gh-#1172: absent means no original year on the stored snapshot
     : ISegmentCopyWriter, IPersonaPreviewWriter, IAnnouncementCopyWriter
 {
     readonly DjLineOpenerReader? openerReader = openerHistory is null ? null : new DjLineOpenerReader(openerHistory, logger);
@@ -874,6 +875,30 @@ public sealed class LlmCopyWriter(
             : openerReader.ReadAsync(personaId, request.ShiftKeyText, request.LocalNow, ct);
 
     /// <summary>
+    /// gh-#1172: the current track's original release year for the snapshot. Null when no reader is wired, there is no track,
+    /// or the read failed (a Warning, never a failed line).
+    /// </summary>
+    async Task<int?> ReadOriginalYearAsync(SegmentRequest request, CancellationToken ct)
+    {
+        if (originalYearReader is null || request.Track is not { } track)
+            return null;
+
+        try
+        {
+            return await originalYearReader.ReadOriginalYearAsync(track.MediaId, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Original year read failed for media {MediaId}; this line is judged without it", track.MediaId);
+            return null;
+        }
+    }
+
+    /// <summary>
     /// T800: the writer-side inputs of one rules-mode render (SPEC F220.7, F220.21): the rows the judges read, the taste notes the
     /// vary-taste rule compares, and whether the break's one extra line is spoken for. Recent lines are shown to the shapers only
     /// for a persona with a soul or quirks (Dean 11-25). Runs inside the single-flight section.
@@ -890,7 +915,8 @@ public sealed class LlmCopyWriter(
             card, factBlock, ownerMessageCore, (stationClock?.Zone ?? timeProvider.LocalTimeZone).Id,
             recentEntries, taglineEntries, [], // the tagline window already holds the last hour's rows
             Preview: !spendQuirks,
-            Openers: await ReadOpenersAsync(request, personaId, ct));
+            Openers: await ReadOpenersAsync(request, personaId, ct),
+            OriginalYear: await ReadOriginalYearAsync(request, ct));
 
         // The taste line's own conditions (LlmPromptBuilder.BuildTasteLine): a pick that is not an exploration, with notes to say.
         var notes = request.Track?.PersonaPick is { IsExploration: false } pick
