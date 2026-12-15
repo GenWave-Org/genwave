@@ -312,7 +312,8 @@ public sealed class LlmCopyWriter(
 
     /// <summary>
     /// SPEC F218.1 (STORY-532, PLAN T684) — stores <paramref name="copy"/> in the utterance log BEFORE
-    /// render, raw text as handed to the renderer, and returns it stamped with the new row id. A request
+    /// render (an accepted on-air line: inside the single-flight gate, see <see cref="RenderHandoff.RecordAccepted"/>),
+    /// raw text as handed to the renderer, and returns it stamped with the new row id. A request
     /// the planner left unstamped (no persona, no shift key) is not recorded. A store fault is logged
     /// and costs only the record, never the segment (SPEC F12.4).
     /// </summary>
@@ -393,6 +394,14 @@ public sealed class LlmCopyWriter(
             // reads (LlmPromptBuilder.IsPatterFactKind) — a break airing crosstalk never even ASKS
             // the seam for this render, so a lost slot costs the lane no cadence window.
             var patterFact = TakeDuePatterFactForOnAirRender(request.Kind, request.CrosstalkAiredThisBreak);
+            // Only genuinely LLM-authored copy is fresh-per-airing (F34.6) — every fallback path
+            // in this method returns the template writer's own SegmentCopy (FreshPerAiring: false) unchanged.
+            // SPEC F218.15: the patter fact the accepted copy actually used rides out with the copy, so the render event can
+            // name it for the memory consumer. A fact the copy never claimed is not "read".
+            Task<SegmentCopy> RecordAccepted(string text, CancellationToken token) => RecordUtteranceAsync(
+                request, new SegmentCopy(text, FreshPerAiring: true) { FactRead = FactReadBy(text, request, patterFact) },
+                fallbackCopy: false, token);
+            handoff.RecordAccepted = RecordAccepted;
             // updateTasteMemory: true — this is an on-air call, so previousBreakTasteNotes is both
             // read and (on success) overwritten INSIDE RequestCleanedCompletionAsync's own single-flight
             // critical section (SPEC F83.1, T65 review finding); see that method's own remarks for
@@ -437,17 +446,12 @@ public sealed class LlmCopyWriter(
             // holder feeds GET /api/status and the F72 degradation walk-down, neither of which should
             // ever treat "aired, slightly shorter" as a failure.
             statusHolder.Record(LlmAttemptOutcome.Ok, attemptedAt);
-            // Only genuinely LLM-authored copy is fresh-per-airing (F34.6) — every fallback path
-            // above returns the template writer's own SegmentCopy (FreshPerAiring: false) unchanged.
-            // SPEC F218.15: the patter fact the accepted copy actually used rides out with the copy, so the
-            // render event can name it for the memory consumer. A fact the copy never claimed is not "read".
-            var factRead = FactReadBy(cleaned, request, patterFact);
             // SPEC F218.17: hand the accepted copy to the background life extractor. A bounded queue write, never
             // awaited, so the render is not held for it; a fallback copy returned above never reaches here.
             if (persona is not null)
                 lifeExtractor?.Enqueue(new AcceptedCopy(persona.Id, persona.Name, cleaned));
-            var recorded = await RecordUtteranceAsync(
-                request, new SegmentCopy(cleaned, FreshPerAiring: true) { FactRead = factRead }, fallbackCopy: false, ct);
+            var recorded = handoff.Recorded
+                ?? throw new UnreachableException("An accepted line is recorded inside the single-flight gate (RenderHandoff.RecordAccepted).");
             // T800 (F220.13): rules mode tells the recording rules about accepted talk, once the utterance has its id.
             if (handoff.AcceptedTalk is { } acceptedTalk)
                 await rulesFlow.AcceptedAsync(acceptedTalk, recorded.UtteranceId, ct);
@@ -1017,7 +1021,12 @@ public sealed class LlmCopyWriter(
                 new DjLineRulesCalls(AskAsync, RecordCall),
                 timeoutCts.Token);
             if (handoff is not null)
+            {
                 handoff.AcceptedTalk = rulesResult.Accepted;
+                // Recorded before the gate is released: the next queued render reads recent openers from this row.
+                if (rulesResult.Accepted is { } accepted && handoff.RecordAccepted is { } record)
+                    handoff.Recorded = await record(accepted.Cleaned, ct);
+            }
             else if (rulesResult.Accepted is { } unaired)
                 rulesFlow.RecordUnaired(unaired); // a preview never airs: its row is written, no recorder settles anything
             return rulesResult.Cleanup;
