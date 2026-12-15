@@ -16,10 +16,15 @@ public sealed class RecordingUtteranceStore : IUtteranceStore
     /// <summary>What <see cref="RecentAsync"/> answers, newest first.</summary>
     public List<UtteranceEntry> Seeded { get; } = [];
 
-    public Task<long> RecordAsync(NewUtterance utterance, CancellationToken ct)
+    /// <summary>Awaited before a row is stored, to model a store that takes time. Null: the row is stored at once.</summary>
+    public Func<Task>? BeforeSave { get; set; }
+
+    public async Task<long> RecordAsync(NewUtterance utterance, CancellationToken ct)
     {
+        if (BeforeSave is { } wait)
+            await wait();
         recorded.Add(utterance);
-        return Task.FromResult((long)recorded.Count);
+        return recorded.Count;
     }
 
     public Task MarkAiredAsync(long id, CancellationToken ct) => Task.CompletedTask;
