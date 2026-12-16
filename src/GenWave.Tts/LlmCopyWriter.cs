@@ -1038,6 +1038,7 @@ public sealed class LlmCopyWriter(
                         SoundTags = soundTagOffers?.Current,
                         AnnouncementMessage = requiredCore,
                         PatterFact = patterFact?.Fact,
+                        OriginalYear = render.Input.OriginalYear,
                         Shaping = shaping,
                     });
                     systemPrompt = rulesPrompt.System;
