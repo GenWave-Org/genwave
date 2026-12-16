@@ -90,7 +90,8 @@ updates:
     # requirements.txt is a full freeze installed with --no-deps. Version-update PRs are off (limit 0);
     # security PRs still come and honour the ignores below. chatterbox-tts pins torch/torchaudio,
     # transformers and diffusers exactly: lone bumps broke the image build (11-29) or the model.
-    # Move those only with a chatterbox-tts upgrade and a re-lock (recipe in requirements.txt).
+    # Since gh-#1162 we override those pins on purpose (--no-deps, named one by one in the Dockerfile's
+    # pip check allow-list). Move them only together, with a re-lock (recipe in requirements.txt) and a render check.
     open-pull-requests-limit: 0
     ignore:
       - dependency-name: torch
