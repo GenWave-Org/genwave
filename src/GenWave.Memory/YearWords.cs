@@ -6,7 +6,7 @@ namespace GenWave.Memory;
 /// The tokens a spoken year can come out as (SPEC F218.11): the digits, plus the number words for 1900-2099
 /// ("nineteen fifty nine", "two thousand ten", "twenty twenty", "nineteen fifties"). Outside that range, digits only. Pure.
 /// This is only the vocabulary: a number word counts as a year fact when <see cref="ExcludedWords.YearFacts"/> sees it
-/// beside another year token, since "one" and "ten" are also ordinary words.
+/// beside another token of the same year, since "one" and "ten" are also ordinary words.
 /// </summary>
 static class YearWords
 {
