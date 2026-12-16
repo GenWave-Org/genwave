@@ -457,22 +457,39 @@ sealed class EnrichmentService(
     internal Task BackfillYearLookupAsync(CancellationToken ct) =>
         RunMusicBrainzPassAsync(
             repo.ListYearLookupClaimsAsync, repo.WriteYearLookupResultAsync,
-            new MusicBrainzPassLabels("release year", "year"), ct);
+            new MusicBrainzPassLabels("release year", "year"), yearPassThrottles, ct);
 
     // internal for integration testing — drive the original-year backfill pass directly (gh-#1172).
     // Same MusicBrainz lookup as BackfillYearLookupAsync (it returns the oldest qualifying release year), same kill switch.
     internal Task BackfillOriginalYearAsync(CancellationToken ct) =>
         RunMusicBrainzPassAsync(
             repo.ListOriginalYearClaimsAsync, repo.WriteOriginalYearResultAsync,
-            new MusicBrainzPassLabels("original year", "original year"), ct);
+            new MusicBrainzPassLabels("original year", "original year"), originalYearPassThrottles, ct);
 
     /// <summary>Log wording for one MusicBrainz backfill pass: the batch line and the per-lookup lines.</summary>
     sealed record MusicBrainzPassLabels(string Batch, string Lookup);
+
+    /// <summary>
+    /// Rounds in a row where every lookup of one MusicBrainz pass was throttled and none answered (gh-#1176).
+    /// Plain mutable state: the enrichment tick loop is sequential, one pass at a time.
+    /// </summary>
+    sealed class ThrottleStreak
+    {
+        public int Rounds { get; set; }
+    }
+
+    /// <summary>Throttle-only rounds in a row before the pass logs a Warning instead of the slow-down line (gh-#1176).</summary>
+    internal const int ThrottleOnlyRoundsBeforeWarning = 10;
+
+    // One streak per pass: the year and original-year passes are separate and must not mask each other.
+    readonly ThrottleStreak yearPassThrottles = new();
+    readonly ThrottleStreak originalYearPassThrottles = new();
 
     async Task RunMusicBrainzPassAsync(
         Func<int, CancellationToken, Task<IReadOnlyList<MusicBrainzClaimRow>>> listClaims,
         Func<long, int?, bool, CancellationToken, Task> writeResult,
         MusicBrainzPassLabels labels,
+        ThrottleStreak throttleStreak,
         CancellationToken ct)
     {
         // Kill switch (SPEC F48.5): false stops claiming before the very next tick — no claim query
@@ -533,9 +550,17 @@ sealed class EnrichmentService(
         }
 
         // Throttling alone is not an outage: the endpoint answered, it just asked us to slow down.
+        // But a pass that is ONLY ever throttled and never looked anything up may be blocked (gh-#1176).
+        var throttleOnlyRound = failedCount == 0 && throttledCount == batch.Count;
+        throttleStreak.Rounds = throttleOnlyRound ? throttleStreak.Rounds + 1 : 0;
+
         if (failedCount > 0)
             log.LogWarning(
                 "MusicBrainz {Label} lookup appears unreachable this tick; {Count} row(s) attempted", labels.Lookup, batch.Count);
+        else if (throttleStreak.Rounds >= ThrottleOnlyRoundsBeforeWarning)
+            log.LogWarning(
+                "MusicBrainz {Label} lookup has been throttled for {Rounds} rounds in a row with nothing looked up; it may be blocking this station",
+                labels.Lookup, throttleStreak.Rounds);
         else if (throttledCount > 0)
             log.LogInformation(
                 "MusicBrainz {Label} lookup asked us to slow down; {Count} row(s) will be retried", labels.Lookup, throttledCount);
