@@ -175,7 +175,16 @@ public sealed class RepetitionCheck : IRepetitionCheck
             NameWords(
                 context.TrackTitle, context.Artist, context.Album,
                 context.CrossingTrackTitle, context.CrossingTrackArtist),
-            YearWords.For(context.Year));
+            YearSets(context));
+    }
+
+    // One set per distinct year: the tag year and, when it differs, the original year (gh-#1179).
+    static IReadOnlyList<IReadOnlySet<string>> YearSets(RepetitionContext context)
+    {
+        var sets = new List<IReadOnlySet<string>> { YearWords.For(context.Year) };
+        if (context.OriginalYear is > 0 && context.OriginalYear != context.Year)
+            sets.Add(YearWords.For(context.OriginalYear));
+        return sets;
     }
 
     // Stop words are dropped first so they never grow "s"/"ed" forms ("it" must not exclude "its").

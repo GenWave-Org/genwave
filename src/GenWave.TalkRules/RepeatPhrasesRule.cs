@@ -98,7 +98,8 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
             recent, [], speaker.Name, after.Station.Name,
             track?.Title, track?.Artist, track?.Album, track?.Year,
             track?.Crossing?.Title, track?.Crossing?.Artist,
-            AllowedPhrases: after.Kind == TalkKinds.Chat ? [] : [.. speaker.CardPhrases]);
+            AllowedPhrases: after.Kind == TalkKinds.Chat ? [] : [.. speaker.CardPhrases],
+            OriginalYear: track?.OriginalYear);
         var phrases = sharedRun.Check(SoundTags.Strip(line.Text), context).Hits.Select(hit => hit.Phrase);
         return after.Kind == TalkKinds.DjLine ? phrases.Where(phrase => !IsSignIn(phrase, speaker.Name, after.Station.Name)) : phrases;
     }
