@@ -28,7 +28,7 @@ internal static class BreakPromptComposer
             ? LlmPromptBuilder.BuildAnnouncementUserContent(inputs.Request, clockLine, message)
             : LlmPromptBuilder.BuildUserContent(
                 inputs.Request, clockLine, shaped ? [] : inputs.PreviouslyVoicedTasteNotes, inputs.PatterFact,
-                shaped ? null : inputs.ShowFlavor, shaped ? null : inputs.Callback);
+                shaped ? null : inputs.ShowFlavor, shaped ? null : inputs.Callback, inputs.OriginalYear);
 
         return new BreakPrompt(system, user);
     }

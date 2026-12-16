@@ -919,10 +919,13 @@ static class LlmPromptBuilder
     /// line" below (<c>?? BuildShowFlavorPatterLine(...)</c>) rather than relying solely on that
     /// caller-side discipline — belt-and-suspenders, mirroring this file's own established
     /// defense-in-depth idiom.
+    /// <paramref name="originalYear"/> is the current track's first-release year (gh-#1172), printed on the
+    /// <c>Year:</c> line in place of the tag year when non-null; null keeps every other caller byte-identical.
     /// </summary>
     public static string BuildUserContent(
         SegmentRequest request, string stationClockLine, IReadOnlyList<string> previouslyVoicedTasteNotes,
-        string? duePatterFact = null, ShowFlavorFact? dueShowFlavorFact = null, CallbackAsk? callbackAsk = null)
+        string? duePatterFact = null, ShowFlavorFact? dueShowFlavorFact = null, CallbackAsk? callbackAsk = null,
+        int? originalYear = null)
     {
         var hasContextFacts = !string.IsNullOrWhiteSpace(request.ContextFacts);
         var lines = new List<string>
@@ -975,7 +978,8 @@ static class LlmPromptBuilder
             if (!string.IsNullOrEmpty(track.Artist)) lines.Add($"Artist: {track.Artist}");
             if (!string.IsNullOrEmpty(track.Album)) lines.Add($"Album: {track.Album}");
             if (!string.IsNullOrEmpty(track.Genre)) lines.Add($"Genre: {track.Genre}");
-            if (track.Year is { } year) lines.Add($"Year: {year}");
+            // gh-#1172: the tag year is often a reissue year, so the first release year wins when the catalog knows it.
+            if ((originalYear ?? track.Year) is { } year) lines.Add($"Year: {year}");
 
             // SPEC F87.7: only a fulfilled track's OWN lead-in carries request color — never its
             // back-announce (a fulfilled track that already aired still carries RequestFulfilled on

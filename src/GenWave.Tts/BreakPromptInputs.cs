@@ -22,6 +22,9 @@ internal sealed record BreakPromptInputs(
     /// <summary>The owner's announcement text; non-null only for an announcement render (F144.3).</summary>
     public string? AnnouncementMessage { get; init; }
 
+    /// <summary>The current track's first-release year (gh-#1172); shown in place of the tag year when set.</summary>
+    public int? OriginalYear { get; init; }
+
     /// <summary>The due context fact, when the break carries one (F107.5).</summary>
     public string? PatterFact { get; init; }
 
