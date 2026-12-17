@@ -72,7 +72,7 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
             return null;
 
         var repeated = after.Lines
-            .SelectMany(line => SpeakerOf(after, line) is { } speaker ? RepeatedRuns(after, line, speaker) : [])
+            .SelectMany(line => TalkLineSpeaker.Of(after, line) is { } speaker ? RepeatedRuns(after, line, speaker) : [])
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
@@ -111,19 +111,4 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
     /// </summary>
     static bool IsSignIn(string phrase, string speakerName, string stationName) =>
         WordTokens.ContainsPhrase(phrase, stationName) || WordTokens.ContainsPhrase(phrase, speakerName);
-
-    /// <summary>A DJ line has one speaker. A chat line maps its role label to a side's persona; a side with no persona id is not judged.</summary>
-    static TalkSpeaker? SpeakerOf(TalkSnapshot after, TalkLine line)
-    {
-        if (after.Kind == TalkKinds.DjLine)
-            return after.Speakers.FirstOrDefault();
-
-        var personaId = line.Speaker switch
-        {
-            "HOST" => after.Chat?.HostPersonaId,
-            "NEIGHBOR" => after.Chat?.NeighborPersonaId,
-            _ => null,
-        };
-        return after.Speakers.FirstOrDefault(speaker => speaker.PersonaId == personaId);
-    }
 }

@@ -20,6 +20,23 @@ internal sealed class RulesFlowSupport(ITalkRuleBook ruleBook, ITalkCheckLog che
         .Select(v => new FlaggedRule(v, v.Flag ?? throw new InvalidOperationException("Flagged verdict without a flag.")))
         .ToList();
 
+    /// <summary>
+    /// The overused-words list, read once per talk (F221.13). A read that fails is a Warning and no list: the talk is still written,
+    /// so only the caller's own cancellation escapes.
+    /// </summary>
+    public async Task<TalkList<string>?> ReadWordListAsync(ITalkWordList wordList, CancellationToken ct)
+    {
+        try
+        {
+            return await wordList.ReadAsync(ct);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "Could not read the overused words list; the talk is written without it");
+            return null;
+        }
+    }
+
     /// <summary>The reason a failed or dropped re-ask gives when it was flagged again, naming every flagged rule (F220.14).</summary>
     public static string FlaggedAgainReason(IEnumerable<string> ruleNames) =>
         $"the re-ask was flagged again ({string.Join(", ", ruleNames)})";

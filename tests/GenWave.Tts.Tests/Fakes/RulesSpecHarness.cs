@@ -82,7 +82,8 @@ public sealed class RulesSpecHarness
         string[] replies, IReadOnlyList<ITalkRule> rules, PersonaCard? card = null, SegmentKind kind = SegmentKind.LeadIn,
         ITalkRuleSwitches? switches = null, SegmentRequest? request = null,
         TimeProvider? time = null, IOpenerHistory? openerHistory = null,
-        RecordingUtteranceStore? utterances = null, IOriginalYearReader? originalYearReader = null)
+        RecordingUtteranceStore? utterances = null, IOriginalYearReader? originalYearReader = null,
+        ITalkWordList? wordList = null)
     {
         Rules = rules;
         Utterances = utterances ?? new RecordingUtteranceStore();
@@ -91,7 +92,7 @@ public sealed class RulesSpecHarness
         var flow = new DjLineRulesFlow(
             new DjLineSnapshotSource(new AlwaysEveryone(), new TaglineLedger()),
             new TalkRuleBook(rules, switches ?? new InMemoryTalkRuleSwitches(), ruleBookLogger),
-            CheckLog, Events, FlowLog);
+            wordList ?? new EmptyTalkWordList(), CheckLog, Events, FlowLog);
         Request = request
             ?? QuirkSpecHarness.Request(ShiftKey.Unscheduled(QuirkSpecHarness.PersonaId, new DateOnly(2026, 11, 16)).ToString())
                 with { Kind = kind };

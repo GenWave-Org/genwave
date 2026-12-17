@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
 using GenWave.Core.TalkRules;
@@ -20,7 +21,8 @@ namespace GenWave.Host.Tests.Support;
 /// </summary>
 public sealed class ShadowWeekRig(
     bool recordRowsInMemory = true, bool ruleBookThrows = false, string? reply = null,
-    bool hostSaidTheEarlierLine = false, string[]? replies = null)
+    bool hostSaidTheEarlierLine = false, string[]? replies = null, ITalkWordList? wordList = null,
+    PersonaCard? neighborCard = null)
 {
     /// <summary>A line the rules flag as a repeat that today's code never sees: the row sits only in the hour-window read.</summary>
     public const string RepeatedLine = "Settle in for a golden hour groove from the vault, folks.";
@@ -84,16 +86,34 @@ public sealed class ShadowWeekRig(
     FakeHttpMessageHandler? llmHandler;
 
     /// <summary>The LLM HTTP edge: answers the Nth completion with <c>replies</c>[N] (the last repeats), else the one <c>reply</c>.</summary>
-    FakeHttpMessageHandler llm => llmHandler ??= new((_, _) =>
+    FakeHttpMessageHandler llm => llmHandler ??= new(async (request, _) =>
     {
+        await CapturePromptsAsync(request);
         var content = replies is { Length: > 0 }
             ? replies[Math.Min(llmHandler?.Requests.Count ?? 1, replies.Length) - 1]
             : reply ?? RepeatedLine;
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } }),
-        });
+        };
     });
+
+    /// <summary>The user prompt of every completion the LLM edge served, in order.</summary>
+    public List<string> UserPrompts { get; } = [];
+
+    /// <summary>The system prompt of every completion the LLM edge served, in order.</summary>
+    public List<string> SystemPrompts { get; } = [];
+
+    async Task CapturePromptsAsync(HttpRequestMessage request)
+    {
+        if (request.Content is not { } body)
+            return;
+
+        using var document = JsonDocument.Parse(await body.ReadAsStringAsync());
+        var messages = document.RootElement.GetProperty("messages");
+        SystemPrompts.Add(messages[0].GetProperty("content").GetString() ?? string.Empty);
+        UserPrompts.Add(messages[1].GetProperty("content").GetString() ?? string.Empty);
+    }
 
     internal CapturingLoggerProvider Logs { get; } = new();
 
@@ -144,6 +164,12 @@ public sealed class ShadowWeekRig(
             services.AddSingleton<ITalkCheckStore>(CheckStore);
         }
 
+        if (wordList is not null)
+        {
+            services.RemoveAll<ITalkWordList>();
+            services.AddSingleton(wordList);
+        }
+
         services.RemoveAll<IStationClockProvider>();
         services.AddSingleton<IStationClockProvider>(new FakeStationClockProvider(WrittenAt, StationZone));
 
@@ -173,7 +199,7 @@ public sealed class ShadowWeekRig(
     public async Task<string> WriteChatAsync(IServiceProvider services)
     {
         var request = new CrosstalkExchangeRequest(
-            Card("Flip"), Card("Tony"), "GenWave", ShowName: null, Daypart: null, WrittenAt,
+            Card("Flip"), neighborCard ?? Card("Tony"), "GenWave", ShowName: null, Daypart: null, WrittenAt,
             HostPersonaId: PersonaId, NeighborPersonaId: PersonaId + 1);
 
         var result = await services.GetRequiredService<CrosstalkScriptWriter>().WriteExchangeAsync(request, CancellationToken.None);
@@ -195,7 +221,7 @@ public sealed class ShadowWeekRig(
         return result is AdScriptWriteResult.Success success ? success.Script : string.Empty;
     }
 
-    static PersonaCard Card(string name) =>
+    internal static PersonaCard Card(string name) =>
         new(PersonaCard.CurrentSchemaVersion, name, "", "Soul line.", [], new VoiceSpec("kokoro", "af_heart", 1.0, "en"), 0.0, [], []);
 
     /// <summary>Writes one on-air lead-in through the host's real copy writer and returns what airs.</summary>

@@ -8,7 +8,8 @@ namespace GenWave.TalkRules;
 /// judge that covers the kind, switched-off ones included (their verdicts are recorded, not used). A rule that
 /// throws never stops the others: a judge becomes a flag "Could not check" (F220.9); a shaper or recorder that
 /// throws is reported by id ("Could not shape" / "Could not record") and never changes the outcome. Each is
-/// logged at Warning with the rule id. Only the caller's own cancellation escapes.
+/// logged at Warning with the rule id. A second-try note that throws is logged and left out, and is not reported
+/// by id. Only the caller's own cancellation escapes.
 /// </summary>
 public sealed class TalkRuleBook(
     IEnumerable<ITalkRule> rules,
@@ -88,6 +89,12 @@ public sealed class TalkRuleBook(
         return new TalkList<string>(failed.OfType<string>());
     }
 
+    public async ValueTask<TalkList<string>> ReaskNotesAsync(TalkSnapshot first, CancellationToken ct)
+    {
+        var noters = await SwitchedOnAsync<IReaskNoteTalkRule>(first.Kind, ct);
+        return new TalkList<string>(noters.Select(rule => ReaskNoteSafely(rule, first)).OfType<string>());
+    }
+
     /// <summary>
     /// The stored switches for the kind. A failed read (the store is down) is not a failure of the talk: every
     /// rule falls back to its own default (an empty map), logged at Warning. Only the caller's cancellation escapes.
@@ -129,6 +136,22 @@ public sealed class TalkRuleBook(
             // Judge is synchronous and takes no token, so even an OperationCanceledException here is a broken rule.
             logger.LogWarning(ex, "Talk rule {RuleId} threw while judging; counted as a flag", rule.Id);
             return new RuleFlag(CouldNotCheck, CouldNotCheckAsk, string.Empty);
+        }
+    }
+
+    /// <summary>The rule's note, or null when it has none, it is blank, or the rule threw.</summary>
+    private string? ReaskNoteSafely(IReaskNoteTalkRule rule, TalkSnapshot first)
+    {
+        try
+        {
+            var note = rule.ReaskNote(first);
+            return string.IsNullOrWhiteSpace(note) ? null : note;
+        }
+        catch (Exception ex)
+        {
+            // ReaskNote is synchronous and takes no token, so even an OperationCanceledException here is a broken rule.
+            logger.LogWarning(ex, "Talk rule {RuleId} threw while writing its second-try note; left out", rule.Id);
+            return null;
         }
     }
 

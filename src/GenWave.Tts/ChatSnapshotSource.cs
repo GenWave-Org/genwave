@@ -48,7 +48,8 @@ public sealed class ChatSnapshotSource(
             new TalkChatFields(
                 input.DurationTargetSeconds, input.MaxLineChars, CrosstalkScriptParser.CharsPerSecond,
                 request.HostPersonaId, request.NeighborPersonaId,
-                new TalkList<int>(input.Script.Lines.Select(l => l.Text.Length)))));
+                new TalkList<int>(input.Script.Lines.Select(l => l.Text.Length))),
+            ListedWords: input.ListedWords));
     }
 
     static TalkLine LineOf(CrosstalkAiredLine line) =>

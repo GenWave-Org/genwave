@@ -386,10 +386,11 @@ static class LlmPromptBuilder
 
     /// <summary>
     /// The rules-mode re-ask (SPEC F220.12): the original user prompt, then <see cref="RuleReAskHeading"/>, then each flagged
-    /// rule's ask, one per line, in the order given (the caller sorts them by rule id).
+    /// rule's ask, one per line, in the order given (the caller sorts them by rule id). The rules' second-try
+    /// <paramref name="notes"/> (F221.8) follow the asks, one per line; none gives the prompt without them.
     /// </summary>
-    public static string BuildRuleReAsk(string originalUserPrompt, IEnumerable<string> asks) =>
-        $"{originalUserPrompt}\n\n{RuleReAskHeading}\n{string.Join('\n', asks)}";
+    public static string BuildRuleReAsk(string originalUserPrompt, IEnumerable<string> asks, IEnumerable<string>? notes = null) =>
+        $"{originalUserPrompt}\n\n{RuleReAskHeading}\n{string.Join('\n', asks.Concat(notes ?? []))}";
 
     /// <summary>
     /// The quirks block of the persona section, owned here so a spec asserts the exact lines the
@@ -542,12 +543,13 @@ static class LlmPromptBuilder
     /// nothing to attribute it to. Reworded for gh-#270: the old negative framing ("not my usual
     /// pick, but...") was parroted verbatim on air by llama3.2:3b (23% of aired disclaimers) — the
     /// note now frames the pick as the DJ's OWN adventurous choice, never a complaint, and still
-    /// never a fired rule.
+    /// never a fired rule. F221.18 drops the gh-#270 example ("Time for something a little different"):
+    /// 11 of 12 DJs repeated it on air, so the note asks for the DJ's own words and offers no example.
     /// </summary>
     const string ExplorationLampshadeLine =
         "Taste note: this pick is a change of pace for this persona (an exploration pick) - if " +
-        "mentioned at all, frame it as your own adventurous choice (e.g. \"Time for something a " +
-        "little different\"), never as a track you wouldn't have picked or a complaint about the " +
+        "mentioned at all, frame it as your own adventurous choice, in " +
+        "your own words, never as a track you wouldn't have picked or a complaint about the " +
         "playlist; never credit it to a taste rule.";
 
     /// <summary>

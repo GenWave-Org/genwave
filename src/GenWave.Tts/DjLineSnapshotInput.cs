@@ -23,6 +23,7 @@ namespace GenWave.Tts;
 /// <param name="Preview">True for a preview render: the writer's on-air flag (<c>spendQuirks</c>) is false, so nothing is spent and the catchphrase rule judges nothing.</param>
 /// <param name="OriginalYear">The current track's original release year the writer read (gh-#1172); null when none is known, no reader is wired, or the read failed.</param>
 /// <param name="Openers">The opener inputs the writer read (F220.33); null when it read none (no history, or the read failed).</param>
+/// <param name="ListedWords">The overused-words list the flow read for this talk (F221.13); null when it read none.</param>
 public sealed record DjLineSnapshotInput(
     SegmentRequest Request,
     int Attempt,
@@ -38,4 +39,5 @@ public sealed record DjLineSnapshotInput(
     IReadOnlyList<UtteranceEntry> LastHourRows,
     bool Preview = false,
     TalkOpeners? Openers = null,
-    int? OriginalYear = null);
+    int? OriginalYear = null,
+    TalkList<string>? ListedWords = null);
