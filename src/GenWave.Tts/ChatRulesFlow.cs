@@ -10,9 +10,9 @@ namespace GenWave.Tts;
 /// The flow for one two-DJ chat (SPEC F220.10-F220.16, F220.29): the chat twin of <see cref="DjLineRulesFlow"/>. The
 /// shapers add their notes to the prompt, the model is asked, the reply is parsed (the fixed clean-up), every judge runs over the
 /// same snapshot, and a flag from a switched-on rule earns exactly one re-ask that lists every flagged rule's ask (sorted by rule
-/// id). A second flag drops the chat; a chat never falls back to a template. A clean-up failure (a malformed reply) is dropped with
-/// no re-ask. Nothing is trimmed. Every attempt writes a <c>talk_check</c> row; a flag that changes the outcome writes a
-/// <c>rule-flagged</c> booth row naming the host.
+/// id), then the switched-on rules' second-try notes (F221.8). A second flag drops the chat; a chat never falls back to a
+/// template. A clean-up failure (a malformed reply) is dropped with no re-ask. Nothing is trimmed. Every attempt writes a
+/// <c>talk_check</c> row; a flag that changes the outcome writes a <c>rule-flagged</c> booth row naming the host.
 /// </summary>
 /// <remarks>
 /// <see cref="CrosstalkScriptWriter"/> hands every chat to this and keeps what it already owns: the HTTP call and the parse
@@ -23,6 +23,7 @@ namespace GenWave.Tts;
 public sealed class ChatRulesFlow(
     ITalkSnapshotSource<ChatSnapshotInput> snapshots,
     ITalkRuleBook ruleBook,
+    ITalkWordList wordList,
     ITalkCheckLog checkLog,
     IStationEventSink events,
     ILogger<ChatRulesFlow> logger)
@@ -37,6 +38,8 @@ public sealed class ChatRulesFlow(
     internal async Task<ChatRulesResult> RunAsync(
         ChatSnapshotInput input, Func<TalkShaping, BreakPrompt> compose, ChatRulesCalls calls, CancellationToken ct)
     {
+        // Read once, so both tries carry the same list (F221.13); it never reaches a first prompt.
+        input = input with { ListedWords = await support.ReadWordListAsync(wordList, ct) };
         var before = await snapshots.BuildAsync(input, ct);
         var shaping = await ruleBook.ShapeAsync(before with { Memos = TalkMemos.Empty }, ct);
         var prompt = compose(shaping);
@@ -48,7 +51,8 @@ public sealed class ChatRulesFlow(
         // Flagged: one re-ask naming every flagged rule's ask, sorted by rule id (F220.13). The caught call keeps its own ring entry.
         calls.RecordCaught(first.Raw);
         PublishFlags(input, first.Flags, RuleFlagOutcome.ReAsked);
-        var reAsk = LlmPromptBuilder.BuildRuleReAsk(prompt.User, first.Flags.Select(f => f.Flag.Ask));
+        var notes = await ruleBook.ReaskNotesAsync(first.Snapshot, ct);
+        var reAsk = LlmPromptBuilder.BuildRuleReAsk(prompt.User, first.Flags.Select(f => f.Flag.Ask), notes);
         var second = await AttemptAsync(input, shaping, 2, calls.Ask, prompt with { User = reAsk }, ct);
         if (second.Result is { } decided2)
             return decided2;
@@ -87,7 +91,7 @@ public sealed class ChatRulesFlow(
             var discarded = reply.Result as CrosstalkWriteResult.Discarded;
             var snapshot = await SnapshotAsync(input, shaping, attempt, discarded?.Parsed ?? new CrosstalkAiredScript([]), ct);
             support.Write(request.HostPersonaId, reply.Raw, null, snapshot, TalkList<RuleVerdict>.Empty, TalkOutcome.Dropped);
-            return new Attempt(new ChatRulesResult(reply.Raw, reply.Result, null), [], reply.Raw);
+            return new Attempt(new ChatRulesResult(reply.Raw, reply.Result, null), [], reply.Raw, snapshot);
         }
 
         var cleaned = string.Join('\n', accepted.Script.Lines.Select(CrosstalkScriptParser.DescribeLine));
@@ -98,12 +102,12 @@ public sealed class ChatRulesFlow(
         {
             // The row waits for AcceptedAsync, so the recorders' breakage can be on it.
             return new Attempt(
-                new ChatRulesResult(reply.Raw, accepted, new ChatAcceptedTalk(request, reply.Raw, cleaned, judged, verdicts)), [], reply.Raw);
+                new ChatRulesResult(reply.Raw, accepted, new ChatAcceptedTalk(request, reply.Raw, cleaned, judged, verdicts)), [], reply.Raw, judged);
         }
 
         support.Write(
             request.HostPersonaId, reply.Raw, cleaned, judged, verdicts, attempt == 1 ? TalkOutcome.ReAsked : TalkOutcome.Dropped);
-        return new Attempt(null, flags, reply.Raw);
+        return new Attempt(null, flags, reply.Raw, judged);
     }
 
     private async ValueTask<TalkSnapshot> SnapshotAsync(
@@ -120,5 +124,5 @@ public sealed class ChatRulesFlow(
         support.PublishFlags(input.Request.HostPersonaId, input.Request.HostCard.Name, RuleFlagTalk.Chat, flags, outcome);
     }
 
-    private sealed record Attempt(ChatRulesResult? Result, IReadOnlyList<FlaggedRule> Flags, string Raw);
+    private sealed record Attempt(ChatRulesResult? Result, IReadOnlyList<FlaggedRule> Flags, string Raw, TalkSnapshot Snapshot);
 }

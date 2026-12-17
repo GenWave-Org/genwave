@@ -39,7 +39,7 @@ public sealed class ChatRulesSpecHarness
         var flow = new ChatRulesFlow(
             snapshots ?? new ChatSnapshotSource(new AlwaysEveryone()),
             new TalkRuleBook(rules, new InMemoryTalkRuleSwitches(), ruleBookLogger),
-            CheckLog, Events, NullLogger<ChatRulesFlow>.Instance);
+            new EmptyTalkWordList(), CheckLog, Events, NullLogger<ChatRulesFlow>.Instance);
         Writer = new CrosstalkScriptWriter(
             QuirkSpecHarness.ScriptedHttp(UserPrompts, replies, SystemPrompts),
             new TestOptionsMonitor<LlmOptions>(new LlmOptions { Endpoint = "http://fake-llm.local", Model = "m", TimeoutSeconds = 5, MaxCopyChars = 450 }),

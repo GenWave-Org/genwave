@@ -35,6 +35,7 @@ public sealed class DjLineSnapshotSource(
             TalkMemos.Empty,
             Preview: input.Preview,
             Openers: input.Openers,
+            ListedWords: input.ListedWords,
             ShiftKey: request.ShiftKeyText));
     }
 

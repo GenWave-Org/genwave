@@ -80,13 +80,13 @@ static class QuirkSpecHarness
         IStationEventSink? events = null, ITaglineLedger? taglineLedger = null, IReadOnlyList<ITalkRule>? rules = null) =>
         new(new DjLineSnapshotSource(new EveryoneAudience(), taglineLedger ?? new TaglineLedger()),
             new TalkRuleBook(rules ?? [], new InMemoryTalkRuleSwitches(), new CapturingLogger<TalkRuleBook>()),
-            new RecordingTalkCheckLog(), events ?? new RecordingStationEventSink(), NullLogger<DjLineRulesFlow>.Instance);
+            new EmptyTalkWordList(), new RecordingTalkCheckLog(), events ?? new RecordingStationEventSink(), NullLogger<DjLineRulesFlow>.Instance);
 
     /// <summary>A chat flow over an empty rule book.</summary>
     public static ChatRulesFlow ChatFlow(IStationEventSink? events = null, IReadOnlyList<ITalkRule>? rules = null) =>
         new(new ChatSnapshotSource(new EveryoneAudience()),
             new TalkRuleBook(rules ?? [], new InMemoryTalkRuleSwitches(), new CapturingLogger<TalkRuleBook>()),
-            new RecordingTalkCheckLog(), events ?? new RecordingStationEventSink(), NullLogger<ChatRulesFlow>.Instance);
+            new EmptyTalkWordList(), new RecordingTalkCheckLog(), events ?? new RecordingStationEventSink(), NullLogger<ChatRulesFlow>.Instance);
 
     sealed class EveryoneAudience : IAudiencePostureProvider
     {

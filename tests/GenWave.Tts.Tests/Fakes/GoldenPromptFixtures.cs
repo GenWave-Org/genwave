@@ -158,6 +158,7 @@ static class GoldenPromptFixtures
     static ChatRulesFlow ChatRulesFlowOverTheRealShapers() =>
         new(new ChatSnapshotSource(new Everyone()),
             new TalkRuleBook([new DayAndTimeRule()], new InMemoryTalkRuleSwitches(), NullLogger<TalkRuleBook>.Instance),
+            new EmptyTalkWordList(),
             new RecordingTalkCheckLog(), new RecordingStationEventSink(), NullLogger<ChatRulesFlow>.Instance);
 
     sealed class Everyone : IAudiencePostureProvider
@@ -310,7 +311,7 @@ static class GoldenPromptFixtures
         return new DjLineRulesFlow(
             new DjLineSnapshotSource(new EveryonePosture(), new TaglineLedger()),
             new TalkRuleBook(rules, new InMemoryTalkRuleSwitches(), NullLogger<TalkRuleBook>.Instance),
-            new RecordingTalkCheckLog(), new RecordingStationEventSink(), NullLogger<DjLineRulesFlow>.Instance);
+            new EmptyTalkWordList(), new RecordingTalkCheckLog(), new RecordingStationEventSink(), NullLogger<DjLineRulesFlow>.Instance);
     }
 
     sealed class EveryonePosture : IAudiencePostureProvider

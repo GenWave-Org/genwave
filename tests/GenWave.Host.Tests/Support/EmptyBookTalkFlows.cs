@@ -2,6 +2,7 @@ namespace GenWave.Host.Tests.Support;
 
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
+using GenWave.Core.TalkRules;
 using GenWave.Host.Tests.Fakes;
 using GenWave.Memory;
 using GenWave.TalkRules;
@@ -15,12 +16,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 internal static class EmptyBookTalkFlows
 {
     public static DjLineRulesFlow Dj() =>
-        new(new DjLineSnapshotSource(new EveryoneAudience(), new TaglineLedger()), EmptyBook(),
+        new(new DjLineSnapshotSource(new EveryoneAudience(), new TaglineLedger()), EmptyBook(), NoWords(),
             new RecordingTalkCheckLog(), new CapturingEventSink(), NullLogger<DjLineRulesFlow>.Instance);
 
     public static ChatRulesFlow Chat() =>
-        new(new ChatSnapshotSource(new EveryoneAudience()), EmptyBook(),
+        new(new ChatSnapshotSource(new EveryoneAudience()), EmptyBook(), NoWords(),
             new RecordingTalkCheckLog(), new CapturingEventSink(), NullLogger<ChatRulesFlow>.Instance);
+
+    static FakeTalkWordList NoWords() => new(_ => TalkList<string>.Empty);
 
     static TalkRuleBook EmptyBook() =>
         new([], new InMemoryTalkRuleSwitches(), NullLogger<TalkRuleBook>.Instance);

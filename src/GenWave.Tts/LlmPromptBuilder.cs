@@ -386,10 +386,11 @@ static class LlmPromptBuilder
 
     /// <summary>
     /// The rules-mode re-ask (SPEC F220.12): the original user prompt, then <see cref="RuleReAskHeading"/>, then each flagged
-    /// rule's ask, one per line, in the order given (the caller sorts them by rule id).
+    /// rule's ask, one per line, in the order given (the caller sorts them by rule id). The rules' second-try
+    /// <paramref name="notes"/> (F221.8) follow the asks, one per line; none gives the prompt without them.
     /// </summary>
-    public static string BuildRuleReAsk(string originalUserPrompt, IEnumerable<string> asks) =>
-        $"{originalUserPrompt}\n\n{RuleReAskHeading}\n{string.Join('\n', asks)}";
+    public static string BuildRuleReAsk(string originalUserPrompt, IEnumerable<string> asks, IEnumerable<string>? notes = null) =>
+        $"{originalUserPrompt}\n\n{RuleReAskHeading}\n{string.Join('\n', asks.Concat(notes ?? []))}";
 
     /// <summary>
     /// The quirks block of the persona section, owned here so a spec asserts the exact lines the

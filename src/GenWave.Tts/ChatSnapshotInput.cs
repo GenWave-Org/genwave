@@ -1,4 +1,5 @@
 using GenWave.Core.Domain;
+using GenWave.Core.TalkRules;
 
 namespace GenWave.Tts;
 
@@ -16,6 +17,7 @@ namespace GenWave.Tts;
 /// <param name="MaxLineChars">The per-line budget (<c>Llm:MaxCopyChars</c>) the parser enforced.</param>
 /// <param name="HostRows">The host's newest rows (<c>RecentAsync(hostId, 10)</c>), fallbacks included.</param>
 /// <param name="NeighborRows">The neighbor's newest rows (<c>RecentAsync(neighborId, 10)</c>), fallbacks included.</param>
+/// <param name="ListedWords">The overused-words list the flow read for this talk (F221.13); null when it read none.</param>
 public sealed record ChatSnapshotInput(
     CrosstalkExchangeRequest Request,
     int Attempt,
@@ -24,4 +26,5 @@ public sealed record ChatSnapshotInput(
     int DurationTargetSeconds,
     int MaxLineChars,
     IReadOnlyList<UtteranceEntry> HostRows,
-    IReadOnlyList<UtteranceEntry> NeighborRows);
+    IReadOnlyList<UtteranceEntry> NeighborRows,
+    TalkList<string>? ListedWords = null);

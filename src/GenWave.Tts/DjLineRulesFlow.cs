@@ -9,9 +9,9 @@ namespace GenWave.Tts;
 /// <summary>
 /// The flow for one DJ line (SPEC F220.10-F220.16, F220.29): the shapers add their notes to the prompt, the model is
 /// asked, the reply is cleaned, every judge runs over the same snapshot, and a flag from a switched-on rule earns exactly one
-/// re-ask that lists every flagged rule's ask (sorted by rule id). A second flag ends it: template copy, or a dropped line
-/// where template copy never airs. Nothing is trimmed. Every attempt writes a <c>talk_check</c> row; a flag that changes the
-/// outcome writes a <c>rule-flagged</c> booth row.
+/// re-ask that lists every flagged rule's ask (sorted by rule id), then the switched-on rules' second-try notes (F221.8). A
+/// second flag ends it: template copy, or a dropped line where template copy never airs. Nothing is trimmed. Every attempt
+/// writes a <c>talk_check</c> row; a flag that changes the outcome writes a <c>rule-flagged</c> booth row.
 /// </summary>
 /// <remarks>
 /// <see cref="LlmCopyWriter"/> hands every talk to this and keeps the pieces it already owns: the HTTP call, the
@@ -24,6 +24,7 @@ namespace GenWave.Tts;
 public sealed class DjLineRulesFlow(
     ITalkSnapshotSource<DjLineSnapshotInput> snapshots,
     ITalkRuleBook ruleBook,
+    ITalkWordList wordList,
     ITalkCheckLog checkLog,
     IStationEventSink events,
     ILogger<DjLineRulesFlow> logger)
@@ -34,6 +35,8 @@ public sealed class DjLineRulesFlow(
     internal async Task<DjLineRulesResult> RunAsync(
         DjLineRulesRender render, Func<TalkShaping, BreakPrompt> compose, DjLineRulesCalls calls, CancellationToken ct)
     {
+        // Read once, so both tries carry the same list (F221.13); it never reaches a first prompt.
+        render = render with { Input = render.Input with { ListedWords = await support.ReadWordListAsync(wordList, ct) } };
         var shaping = await ShapeAsync(render, ct);
         var prompt = compose(shaping);
 
@@ -43,7 +46,8 @@ public sealed class DjLineRulesFlow(
 
         // Flagged: one re-ask naming every flagged rule's ask, sorted by rule id (F220.12).
         PublishFlags(render, first.Flags, RuleFlagOutcome.ReAsked);
-        var reAsk = LlmPromptBuilder.BuildRuleReAsk(prompt.User, first.Flags.Select(f => f.Flag.Ask));
+        var notes = await ruleBook.ReaskNotesAsync(first.Snapshot, ct);
+        var reAsk = LlmPromptBuilder.BuildRuleReAsk(prompt.User, first.Flags.Select(f => f.Flag.Ask), notes);
         var second = await AttemptAsync(render, shaping, 2, calls.Ask, reAsk, calls.Record, ct);
         if (second.Result is { } decided2)
             return decided2;
@@ -135,7 +139,7 @@ public sealed class DjLineRulesFlow(
             record(reply, false);
             var outcome = TalkOutcomeSupport.OutcomeOf(TalkOutcomeSupport.NoTextOutcome(request, render.Input.Preview));
             Write(request, reply.Raw, null, snapshot, TalkList<RuleVerdict>.Empty, outcome);
-            return new Attempt(new DjLineRulesResult(reply.Cleanup, null), []);
+            return new Attempt(new DjLineRulesResult(reply.Cleanup, null), [], snapshot);
         }
 
         var verdicts = RulesFlowSupport.Mark(await ruleBook.JudgeAsync(snapshot, ct), shaping.CouldNotShape, TalkRuleReasons.CouldNotShape);
@@ -145,7 +149,7 @@ public sealed class DjLineRulesFlow(
             // The row waits for AcceptedAsync, so the recorders' breakage can be on it.
             record(reply, false);
             return new Attempt(
-                new DjLineRulesResult(reply.Cleanup, new DjLineAcceptedTalk(request, reply.Raw, cleaned, snapshot, verdicts)), []);
+                new DjLineRulesResult(reply.Cleanup, new DjLineAcceptedTalk(request, reply.Raw, cleaned, snapshot, verdicts)), [], snapshot);
         }
 
         record(reply, true);
@@ -153,7 +157,7 @@ public sealed class DjLineRulesFlow(
             ? TalkOutcome.ReAsked
             : TalkOutcomeSupport.OutcomeOf(TalkOutcomeSupport.NoTextOutcome(request, render.Input.Preview));
         Write(request, reply.Raw, cleaned, snapshot, verdicts, flaggedOutcome);
-        return new Attempt(null, flags);
+        return new Attempt(null, flags, snapshot);
     }
 
     private void Write(
@@ -187,5 +191,5 @@ public sealed class DjLineRulesFlow(
             ExtraLineTaken = render.ExtraLineTaken,
         };
 
-    private sealed record Attempt(DjLineRulesResult? Result, IReadOnlyList<FlaggedRule> Flags);
+    private sealed record Attempt(DjLineRulesResult? Result, IReadOnlyList<FlaggedRule> Flags, TalkSnapshot Snapshot);
 }
