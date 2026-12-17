@@ -2,6 +2,11 @@
 //
 // BDD specification — xUnit. Pending: each fact is activated by the task its Skip names.
 
+using System.Text.Json.Nodes;
+using GenWave.Core;
+using GenWave.Core.TalkRules;
+using GenWave.TalkRules.Tests.Fixtures;
+
 namespace GenWave.TalkRules.Tests.Specs;
 
 public static class FeatureOverusedWords
@@ -63,21 +68,44 @@ public static class FeatureOverusedWords
     // F221.11 — the shipped list
     public sealed class ScenarioTheShippedList
     {
-        [Fact(Skip = "pending: T817")]
-        public void ItHoldsTheEighteenEntries() { }
+        [Fact]
+        public void ItHoldsTheEighteenEntries() => Assert.Equal(
+            [
+                "timeless", "legendary", "iconic", "embrace", "embracing", "unleash", "unleashed", "unforgettable",
+                "captivating", "enchanting", "vibrant", "symphony", "tapestry", "bustling", "journey",
+                "in for a treat", "get ready to", "get ready for",
+            ],
+            ShippedTalkWords.Entries);
 
-        [Fact(Skip = "pending: T817")]
-        public void EveryEntryIsAlreadyTidied() { }
+        [Fact]
+        public void EveryEntryIsAlreadyTidied() =>
+            Assert.All(ShippedTalkWords.Entries, entry => Assert.Equal(string.Join(' ', WordTokens.Of(entry)), entry));
     }
 
     // AC8 — a stored row is judged again
     public sealed class ScenarioAStoredRow
     {
-        [Fact(Skip = "pending: T817")]
-        public void TheListSurvivesTheRoundTrip() { }
+        [Fact]
+        public void TheListSurvivesTheRoundTrip()
+        {
+            var original = TalkSnapshots.DjLine("A timeless song.") with { ListedWords = ShippedTalkWords.Entries };
 
-        [Fact(Skip = "pending: T817")]
-        public void ARowStoredWithoutTheListStillReads() { }
+            var back = TalkSnapshotJson.Deserialize(TalkSnapshotJson.Serialize(original));
+
+            Assert.Equal(ShippedTalkWords.Entries, back.ListedWords);
+        }
+
+        [Fact]
+        public void ARowStoredWithoutTheListStillReads()
+        {
+            var json = JsonNode.Parse(TalkSnapshotJson.Serialize(TalkSnapshots.DjLine("A timeless song.")))?.AsObject();
+            Assert.NotNull(json);
+            json.Remove("listedWords"); // a row stored before the field existed
+
+            var back = TalkSnapshotJson.Deserialize(json.ToJsonString());
+
+            Assert.Null(back.ListedWords);
+        }
 
         [Fact(Skip = "pending: T819")]
         public void JudgingItAgainGivesTheSameVerdict() { }

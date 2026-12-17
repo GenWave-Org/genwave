@@ -24,6 +24,7 @@ public static class TalkRuleServiceCollectionExtensions
         services.TryAddSingleton<IRepetitionCheck, RepetitionCheck>(); // the pure shared-run check the repeat-phrases judge takes
         services.TryAddSingleton<IMemoryBreakGate, MemoryBreakGate>(); // the memory test the callbacks and never-mention rules share
         services.TryAddSingleton<ISelfNameRoll, SelfNameRoll>(); // the one name roll the self-name rule takes: Random.Shared at today's odds
+        services.TryAddSingleton<ITalkWordList, ShippedTalkWordList>(); // the overused-words list, read once per talk and carried on the snapshot
         services.TryAddSingleton<ITalkRuleSwitches, InMemoryTalkRuleSwitches>();
         services.TryAddSingleton<ITalkRuleSwitchboard, TalkRuleSwitchboard>(); // the one door a switch change goes through: refuses an unknown rule or a kind it cannot cover
         services.TryAddSingleton<TalkRuleBook>();
