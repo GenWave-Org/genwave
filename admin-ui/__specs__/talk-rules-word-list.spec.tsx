@@ -133,6 +133,19 @@ function deferred(): { promise: Promise<Response>; resolve: (value: Response) =>
   return { promise, resolve };
 }
 
+const alertTexts = (): (string | null)[] => screen.queryAllByRole("alert").map((alert) => alert.textContent);
+
+/** Lets the quiet reads that follow a save land. */
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+}
+
+function listReads(): number {
+  return fetchMock.mock.calls.filter(([url, init]) => String(url) === "/api/talk-words" && (init?.method ?? "GET") === "GET").length;
+}
+
 beforeEach(() => {
   served = LIST;
   fetchMock = jest.fn<FetchFn>();
@@ -174,7 +187,7 @@ describe("Feature: The word list on the Talk rules page", () => {
       fetchMock.mockResolvedValue(json({}, 503));
       render(<TalkRulesClient initialRules={RULES} />);
 
-      expect(await screen.findByText("Could not load the list.")).toBeInTheDocument();
+      expect(await screen.findByText("Could not load the list. Reload the page to try again.")).toBeInTheDocument();
     });
   });
 
@@ -412,8 +425,8 @@ describe("Feature: The word list on the Talk rules page", () => {
       expect(entryNames()).toEqual(["journey", "tapestry", "my own word"]);
     });
 
-    it("says the change was not saved", async () => {
-      expect(await screen.findByRole("alert")).toHaveTextContent("The change was not saved.");
+    it("says the entry was not removed and to try again", async () => {
+      expect(await screen.findByRole("alert")).toHaveTextContent("“journey” was not removed. Try again.");
     });
   });
 
@@ -488,7 +501,7 @@ describe("Feature: The word list on the Talk rules page", () => {
         return fallthrough();
       });
       render(<TalkRulesClient initialRules={RULES} />);
-      await screen.findByText("Could not load the list.");
+      await screen.findByText("Could not load the list. Reload the page to try again.");
       served = { entries: [{ entry: "wander", shipped: false }], removed: [] };
       await typeWord("wander");
       await click(screen.getByRole("button", { name: "Add" }));
@@ -1058,7 +1071,7 @@ describe("Feature: The word list on the Talk rules page", () => {
         return fallthrough();
       });
       render(<TalkRulesClient initialRules={RULES} />);
-      await screen.findByText("Could not load the list.");
+      await screen.findByText("Could not load the list. Reload the page to try again.");
       await typeWord("journey");
       await click(screen.getByRole("button", { name: "Add" }));
 
@@ -1085,14 +1098,6 @@ describe("Feature: The word list on the Talk rules page", () => {
   });
 
   describe("Scenario: an error stays only while it is true", () => {
-    const alertTexts = (): (string | null)[] => screen.queryAllByRole("alert").map((alert) => alert.textContent);
-
-    async function settle(): Promise<void> {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30));
-      });
-    }
-
     it("drops a not-removed error once a read shows the entry gone", async () => {
       serve((url, method) => {
         if (method !== "DELETE") return fallthrough();
@@ -1158,7 +1163,7 @@ describe("Feature: The word list on the Talk rules page", () => {
       await click(screen.getByRole("button", { name: "Remove tapestry" }));
       await settle();
 
-      expect(alertTexts()).toEqual(["“journey” was not put back. The change was not saved."]);
+      expect(alertTexts()).toEqual(["“journey” was not put back. Try again."]);
     });
 
     it("drops a not-put-back error once a read shows the entry on the list", async () => {
@@ -1209,7 +1214,7 @@ describe("Feature: The word list on the Talk rules page", () => {
       await click(screen.getByRole("button", { name: "Remove tapestry" }));
       await settle();
 
-      expect(alertTexts()).toEqual(["“wander” was not added. The change was not saved."]);
+      expect(alertTexts()).toEqual(["“wander” was not added. Try again."]);
     });
 
     it("drops a not-removed error when the server says the entry is already gone, even if the list cannot be read", async () => {
@@ -1226,7 +1231,7 @@ describe("Feature: The word list on the Talk rules page", () => {
       await click(screen.getByRole("button", { name: "Remove journey" }));
       await settle();
 
-      expect(alertTexts()).toEqual(["Could not load the list."]);
+      expect(alertTexts()).toEqual(["Could not load the list. Reload the page to try again."]);
     });
 
     it("shows one error when the same entry fails twice", async () => {
@@ -1237,7 +1242,7 @@ describe("Feature: The word list on the Talk rules page", () => {
       await click(screen.getByRole("button", { name: "Remove journey" }));
       await settle();
 
-      expect(alertTexts()).toEqual(["“journey” was not removed. The change was not saved."]);
+      expect(alertTexts()).toEqual(["“journey” was not removed. Try again."]);
     });
 
     it("shows one load error when two entries cannot be read again", async () => {
@@ -1253,7 +1258,7 @@ describe("Feature: The word list on the Talk rules page", () => {
       await click(screen.getByRole("button", { name: "Remove tapestry" }));
       await settle();
 
-      expect(alertTexts()).toEqual(["Could not load the list."]);
+      expect(alertTexts()).toEqual(["Could not load the list. Reload the page to try again."]);
     });
   });
 
@@ -1302,6 +1307,553 @@ describe("Feature: The word list on the Talk rules page", () => {
       await click(screen.getByRole("button", { name: "Add" }));
 
       await waitFor(() => expect(entryNames()).toEqual(["tapestry", "my own word"]));
+    });
+  });
+
+  describe("Scenario: a failed add stays until it is no longer true", () => {
+    const failPost = (): void => serve((url, method) => (url === "/api/talk-words" && method === "POST" ? json({}, 502) : fallthrough()));
+
+    async function tryAdd(word: string): Promise<void> {
+      await typeWord(word);
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+    }
+
+    it("says the word was not added and to try again", async () => {
+      failPost();
+      await renderPage();
+      await tryAdd("velvet");
+
+      expect(alertTexts()).toEqual(["“velvet” was not added. Try again."]);
+    });
+
+    it("stays while the owner types on", async () => {
+      failPost();
+      await renderPage();
+      await tryAdd("velvet");
+      await typeWord("meander");
+
+      expect(alertTexts()).toEqual(["“velvet” was not added. Try again."]);
+    });
+
+    it("shows even when the owner has already started the next word", async () => {
+      const slow = deferred();
+      serve((url, method) => (url === "/api/talk-words" && method === "POST" ? slow.promise : fallthrough()));
+      await renderPage();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await typeWord("meander");
+      await act(async () => {
+        slow.resolve(json({}, 502));
+      });
+
+      expect(alertTexts()).toEqual(["“velvet” was not added. Try again."]);
+    });
+
+    it("shows both when two adds fail", async () => {
+      failPost();
+      await renderPage();
+      await tryAdd("velvet");
+      await tryAdd("meander");
+
+      expect(alertTexts()).toEqual(["“velvet” was not added. Try again.", "“meander” was not added. Try again."]);
+    });
+
+    it("shows one error when the same word fails twice", async () => {
+      failPost();
+      await renderPage();
+      await tryAdd("velvet");
+      await tryAdd("Velvet");
+
+      expect(alertTexts()).toEqual(["“Velvet” was not added. Try again."]);
+    });
+
+    it("goes when that word is added", async () => {
+      let posts = 0;
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        return ++posts === 1 ? json({}, 502) : json({ entry: "velvet", result: "added" });
+      });
+      await renderPage();
+      await tryAdd("velvet");
+      await tryAdd("velvet");
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("goes when a read shows the word as the server tidied it", async () => {
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        served = { entries: [...LIST.entries, { entry: "wander", shipped: false }], removed: [] };
+        return json({}, 502);
+      });
+      await renderPage();
+      await tryAdd("Wander!");
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("stays when a read shows only a different word", async () => {
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        served = { entries: [...LIST.entries, { entry: "wanderer", shipped: false }], removed: [] };
+        return json({}, 502);
+      });
+      await renderPage();
+      await tryAdd("wander");
+
+      expect(alertTexts()).toEqual(["“wander” was not added. Try again."]);
+    });
+
+    it("keeps a refusal as the box's own error, cleared by typing", async () => {
+      serve((url, method) => (url === "/api/talk-words" && method === "POST" ? problem("That entry is too long.") : fallthrough()));
+      await renderPage();
+      await tryAdd("x");
+      await typeWord("y");
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("does not read the list again after a refusal", async () => {
+      serve((url, method) => (url === "/api/talk-words" && method === "POST" ? problem("That entry is too long.") : fallthrough()));
+      await renderPage();
+      await tryAdd("x");
+
+      expect(listReads()).toBe(1);
+    });
+  });
+
+  describe("Scenario: a failed save reads the list again", () => {
+    it("reads the list once more, and only once", async () => {
+      serve((_url, method) => (method === "DELETE" ? json({}, 500) : fallthrough()));
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+
+      expect(listReads()).toBe(2);
+    });
+
+    it("says nothing more when that read fails", async () => {
+      let reads = 0;
+      serve((url, method) => {
+        if (method === "DELETE") return json({}, 500);
+        if (url === "/api/talk-words" && ++reads > 1) return json({}, 503);
+        return fallthrough();
+      });
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+
+      expect(alertTexts()).toEqual(["“journey” was not removed. Try again."]);
+    });
+
+    it("clears a not-put-back error whose answer was lost", async () => {
+      served = { entries: [{ entry: "tapestry", shipped: true }], removed: ["journey"] };
+      serve((url, method) => {
+        if (method !== "POST") return fallthrough();
+        served = { entries: [{ entry: "journey", shipped: true }, ...served.entries], removed: [] };
+        return json({}, 502);
+      });
+      render(<TalkRulesClient initialRules={RULES} />);
+      await click(await screen.findByRole("button", { name: "Put back journey" }));
+      await settle();
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("leaves the typed text alone", async () => {
+      serve((_url, method) => (method === "DELETE" ? json({}, 500) : fallthrough()));
+      await renderPage();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+
+      expect(screen.getByLabelText("Word or phrase")).toHaveValue("velvet");
+    });
+
+    it("does not read the list again after a refusal to remove", async () => {
+      serve((_url, method) => (method === "DELETE" ? problem("That entry cannot be removed.") : fallthrough()));
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+
+      expect(listReads()).toBe(1);
+    });
+  });
+
+  describe("Scenario: errors are only cleared by what disproves them", () => {
+    it("clears a failure when a save for the same entry succeeds, with no read to do it", async () => {
+      let tries = 0;
+      serve((url, method) => (method === "DELETE" ? (++tries === 1 ? json({}, 500) : deleteFrom(url)) : fallthrough()));
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove my own word" }));
+      await settle();
+      await click(screen.getByRole("button", { name: "Remove my own word" }));
+      await settle();
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("lets a read that was replaced leave errors alone", async () => {
+      const slow = deferred();
+      let reads = 0;
+      serve((url, method) => {
+        if (method === "DELETE") return json({}, 500);
+        if (url === "/api/talk-words" && ++reads === 2) return slow.promise;
+        return fallthrough();
+      });
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await click(screen.getByRole("button", { name: "Remove tapestry" }));
+      await settle();
+      await act(async () => {
+        slow.resolve(json({ entries: [{ entry: "my own word", shipped: false }], removed: [] }));
+      });
+      await settle();
+
+      expect(alertTexts()).toHaveLength(2);
+    });
+
+    it("clears only its own entry's error when the server says an entry is already gone", async () => {
+      let journeyTries = 0;
+      serve((url, method) => {
+        if (method !== "DELETE") return fallthrough();
+        if (!url.endsWith("/journey")) return json({}, 500);
+        return ++journeyTries === 1 ? json({}, 500) : json({}, 404);
+      });
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove tapestry" }));
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+
+      expect(alertTexts()).toEqual(["“tapestry” was not removed. Try again."]);
+    });
+  });
+
+  describe("Scenario: a checked word that is already listed", () => {
+    async function check(word: string, usage: unknown): Promise<void> {
+      serve((url) => (url.startsWith("/api/talk-words/usage") ? json(usage) : fallthrough()));
+      await renderPage();
+      await typeWord(word);
+      await click(screen.getByRole("button", { name: "Check" }));
+      await screen.findByText(/Aired in|Did not air/);
+    }
+
+    it("says so after the count", async () => {
+      await check("journey", USAGE);
+
+      expect(screen.getByText("Already on the list.")).toBeInTheDocument();
+    });
+
+    it("compares the entry the server tidied", async () => {
+      await check("My Own Word!", { ...USAGE, entry: "my own word" });
+
+      expect(screen.getByText("Already on the list.")).toBeInTheDocument();
+    });
+
+    it("says nothing for a word that is not listed", async () => {
+      await check("zorp", { ...USAGE, entry: "zorp" });
+
+      expect(screen.queryByText("Already on the list.")).toBeNull();
+    });
+
+    it("goes when the word is removed", async () => {
+      await check("journey", USAGE);
+      serve((url, method) => (method === "DELETE" ? deleteFrom(url) : url.startsWith("/api/talk-words/usage") ? json(USAGE) : fallthrough()));
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await screen.findByText("Removed journey.");
+
+      expect(screen.queryByText("Already on the list.")).toBeNull();
+    });
+  });
+
+  describe("Scenario: an already-there answer", () => {
+    const alreadyThereAfterFailure = (entry: string): void => {
+      let posts = 0;
+      serve((url, method) => {
+        if (method === "DELETE") return json({}, 500);
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        return ++posts === 1 ? json({}, 502) : json({ entry, result: "already-there" });
+      });
+    };
+
+    it("clears that word's not-added error", async () => {
+      alreadyThereAfterFailure("velvet");
+      await renderPage();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("clears that word's not-put-back error", async () => {
+      served = { entries: [{ entry: "tapestry", shipped: true }], removed: ["journey"] };
+      alreadyThereAfterFailure("journey");
+      render(<TalkRulesClient initialRules={RULES} />);
+      await click(await screen.findByRole("button", { name: "Put back journey" }));
+      await settle();
+      await typeWord("journey");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("keeps that word's not-removed error", async () => {
+      serve((url, method) => {
+        if (method === "DELETE") return json({}, 500);
+        return url === "/api/talk-words" && method === "POST" ? json({ entry: "journey", result: "already-there" }) : fallthrough();
+      });
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+      await typeWord("journey");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual(["“journey” was not removed. Try again."]);
+    });
+  });
+
+  describe("Scenario: a refused retry of a failed add", () => {
+    it("shows only the refusal for that word", async () => {
+      let posts = 0;
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        return ++posts === 1 ? json({}, 502) : problem("That entry is too long.");
+      });
+      await renderPage();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual(["“velvet” was not added. That entry is too long."]);
+    });
+
+    it("drops the old error even when the owner has typed on", async () => {
+      const slow = deferred();
+      let posts = 0;
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        return ++posts === 1 ? json({}, 502) : slow.promise;
+      });
+      await renderPage();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+      await click(screen.getByRole("button", { name: "Add" }));
+      await typeWord("meander");
+      await act(async () => {
+        slow.resolve(problem("That entry is too long."));
+      });
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("drops the old error when the retry differs only in case", async () => {
+      let posts = 0;
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        return ++posts === 1 ? json({}, 502) : problem("That entry is too long.");
+      });
+      await renderPage();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+      await typeWord("Velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual(["“Velvet” was not added. That entry is too long."]);
+    });
+
+    it("keeps a not-removed error for the same word", async () => {
+      serve((url, method) => {
+        if (method === "DELETE") return json({}, 500);
+        return url === "/api/talk-words" && method === "POST" ? problem("That entry is too long.") : fallthrough();
+      });
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+      await typeWord("journey");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toContain("“journey” was not removed. Try again.");
+    });
+  });
+
+  describe("Scenario: focus after a save whose answer was lost", () => {
+    it("lands on the next Remove button when the row went away", async () => {
+      serve((url, method) => (method === "DELETE" ? (deleteFrom(url), json({}, 500)) : fallthrough()));
+      await renderPage();
+      const button = screen.getByRole("button", { name: "Remove journey" });
+      button.focus();
+      await click(button);
+      await settle();
+
+      expect(screen.getByRole("button", { name: "Remove tapestry" })).toHaveFocus();
+    });
+
+    it("lands on the next Put back button when the row went away", async () => {
+      served = { entries: [{ entry: "my own word", shipped: false }], removed: ["journey", "tapestry"] };
+      serve((_url, method) => {
+        if (method !== "POST") return fallthrough();
+        served = { entries: [{ entry: "journey", shipped: true }, ...served.entries], removed: ["tapestry"] };
+        return json({}, 502);
+      });
+      render(<TalkRulesClient initialRules={RULES} />);
+      const button = await screen.findByRole("button", { name: "Put back journey" });
+      button.focus();
+      await click(button);
+      await settle();
+
+      expect(screen.getByRole("button", { name: "Put back tapestry" })).toHaveFocus();
+    });
+
+    it("stays on the button when its row is still there", async () => {
+      serve((_url, method) => {
+        if (method !== "DELETE") return fallthrough();
+        served = { entries: [LIST.entries[1] ?? LIST.entries[0], LIST.entries[0], LIST.entries[2]].filter((item) => item !== undefined), removed: [] };
+        return json({}, 500);
+      });
+      await renderPage();
+      const button = screen.getByRole("button", { name: "Remove journey" });
+      button.focus();
+      await click(button);
+      await settle();
+
+      expect(screen.getByRole("button", { name: "Remove journey" })).toHaveFocus();
+    });
+
+    it("stays in the box when the owner has moved on", async () => {
+      const slow = deferred();
+      serve((_url, method) => (method === "DELETE" ? slow.promise : fallthrough()));
+      await renderPage();
+      const button = screen.getByRole("button", { name: "Remove journey" });
+      button.focus();
+      await click(button);
+      screen.getByLabelText("Word or phrase").focus();
+      await act(async () => {
+        deleteFrom("/api/talk-words/journey");
+        slow.resolve(json({}, 500));
+      });
+      await settle();
+
+      expect(screen.getByLabelText("Word or phrase")).toHaveFocus();
+    });
+  });
+
+  describe("Scenario: a read that replaces a pending one", () => {
+    /** Remove journey answers 404 (it is gone) and its read is slow; every later read answers `later`. */
+    function slowReadAfterJourneyGone(slow: { promise: Promise<Response> }, later: () => Response | undefined): void {
+      let reads = 0;
+      serve((url, method) => {
+        if (method === "DELETE") {
+          if (!url.endsWith("/journey")) return json({}, 500);
+          served = { entries: LIST.entries.filter((item) => item.entry !== "journey"), removed: [] };
+          return json({}, 404);
+        }
+        if (url === "/api/talk-words" && method === "POST") return json({}, 502);
+        if (url === "/api/talk-words" && method === "GET" && ++reads === 2) return slow.promise;
+        return reads > 2 ? (later() ?? fallthrough()) : fallthrough();
+      });
+    }
+
+    it("keeps the request to announce a failed read", async () => {
+      slowReadAfterJourneyGone(deferred(), () => json({}, 503));
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await click(screen.getByRole("button", { name: "Remove tapestry" }));
+      await settle();
+
+      expect(alertTexts()).toContain("Could not load the list. Reload the page to try again.");
+    });
+
+    it("keeps the pending focus request when the new one has none", async () => {
+      slowReadAfterJourneyGone(deferred(), () => undefined);
+      await renderPage();
+      const button = screen.getByRole("button", { name: "Remove journey" });
+      button.focus();
+      await click(button);
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(screen.getByRole("button", { name: "Remove tapestry" })).toHaveFocus();
+    });
+
+    it("does not carry an announce request into a later read", async () => {
+      let reads = 0;
+      serve((url, method) => {
+        if (method === "DELETE") return url.endsWith("/journey") ? json({}, 404) : json({}, 500);
+        if (url === "/api/talk-words" && method === "GET" && ++reads > 1) return reads === 2 ? json(served) : json({}, 503);
+        return fallthrough();
+      });
+      await renderPage();
+      await click(screen.getByRole("button", { name: "Remove journey" }));
+      await settle();
+      await click(screen.getByRole("button", { name: "Remove tapestry" }));
+      await settle();
+
+      expect(alertTexts()).toEqual(["“tapestry” was not removed. Try again."]);
+    });
+
+    it("does not carry a failed read's focus request into a later read", async () => {
+      let reads = 0;
+      serve((url, method) => {
+        if (method === "DELETE") return json({}, 404);
+        if (url === "/api/talk-words" && method === "POST") return json({}, 502);
+        if (url === "/api/talk-words" && method === "GET" && ++reads === 2) return json({}, 503);
+        if (reads > 2) return json({ entries: LIST.entries.slice(1), removed: [] });
+        return fallthrough();
+      });
+      await renderPage();
+      const button = screen.getByRole("button", { name: "Remove journey" });
+      button.focus();
+      await click(button);
+      await settle();
+      await typeWord("velvet");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(document.body).toHaveFocus();
+    });
+  });
+
+  describe("Scenario: typed text and stored entries", () => {
+    const storedAfterFailedAdd = (entry: string): void =>
+      serve((url, method) => {
+        if (url !== "/api/talk-words" || method !== "POST") return fallthrough();
+        served = { entries: [...LIST.entries, { entry, shipped: false }], removed: [] };
+        return json({}, 502);
+      });
+
+    it("clears a not-added error when the stored entry drops a possessive and a curly apostrophe", async () => {
+      storedAfterFailedAdd("abba");
+      await renderPage();
+      await typeWord("ABBA’s");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual([]);
+    });
+
+    it("treats a superscript digit as a break, as the server does", async () => {
+      storedAfterFailedAdd("abc");
+      await renderPage();
+      await typeWord("abc²");
+      await click(screen.getByRole("button", { name: "Add" }));
+      await settle();
+
+      expect(alertTexts()).toEqual([]);
     });
   });
 });

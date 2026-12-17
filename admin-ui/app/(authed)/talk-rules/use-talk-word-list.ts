@@ -24,18 +24,12 @@ export interface FocusRequest {
   index: number;
   entry: string;
 }
-export type FailureKind = "not-removed" | "not-put-back" | "not-read";
-/** A failed Remove, Put back or list read. A read has no entry of its own: its `entry` is "". */
+export type FailureKind = "not-added" | "not-removed" | "not-put-back" | "not-read";
+/** A failed Add, Remove, Put back or list read. A read has no entry of its own: its `entry` is "". A failed Add's `entry` is the text the owner typed. */
 export interface Failure {
   kind: FailureKind;
   entry: string;
   text: string;
-}
-
-/** The Add or Check error; `addedWord` is set when it says an add was not saved. */
-interface InputProblem {
-  text: string;
-  addedWord: string | null;
 }
 
 interface ReloadRequest {
@@ -44,8 +38,8 @@ interface ReloadRequest {
   focus: FocusRequest | null;
 }
 
-export const LOAD_ERROR = "Could not load the list.";
-export const NOT_SAVED = "The change was not saved.";
+export const LOAD_ERROR = "Could not load the list. Reload the page to try again.";
+const TRY_AGAIN = "Try again.";
 export const CHECK_ERROR = "Could not check that word.";
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const NOT_FOUND = 404;
@@ -66,15 +60,41 @@ export function usageSummary(usage: TalkWordUsageDto): string {
   return `Aired in ${count(usage.linesWithEntry)} of ${plural(usage.linesChecked, "line", "lines")} last week, by ${plural(usage.djs, "DJ", "DJs")}.`;
 }
 
+/** True for the server's refusal of the text itself, which is not worth reading the list again for. */
+function isRefusal(err: unknown): err is Response {
+  return isApiFetchResponseError(err) && err.status === BAD_REQUEST;
+}
+
 /** The server's own reason for a 400; any other failure gets the fallback. */
 async function failureText(err: unknown, fallback: string): Promise<string> {
-  if (isApiFetchResponseError(err) && err.status === BAD_REQUEST) return (await readProblemDetails(err)).detail;
+  if (isRefusal(err)) return (await readProblemDetails(err)).detail;
   return fallback;
 }
 
 /** Names the entry, so a failure stays clear beside other changes. */
 async function notSavedText(err: unknown, entry: string, verb: "added" | "removed" | "put back"): Promise<string> {
-  return `“${entry}” was not ${verb}. ${await failureText(err, NOT_SAVED)}`;
+  return `“${entry}” was not ${verb}. ${await failureText(err, TRY_AGAIN)}`;
+}
+
+// A copy of the server's GenWave.Core/WordTokens.cs, so typed text and a stored entry compare alike. Nothing ties
+// the two together: change them together. Lower-case; a possessive 's is dropped except in the fixed contractions;
+// apostrophes are dropped; anything else that is not a letter or digit breaks the word.
+const POSSESSIVE = /(?<![\p{L}\p{N}])(?!(?:it|that|he|she|what|here|there|let|who|where)['’]s(?![\p{L}\p{N}]))(\p{L}+)['’]s(?![\p{L}\p{N}])/gu;
+
+/** The entry the server would store for this text (TalkWordEntries.Tidy). */
+function tidy(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(POSSESSIVE, "$1")
+    .replace(/['’]/g, "")
+    .split(/[^\p{L}\p{Nd}]+/u)
+    .filter((word) => word !== "")
+    .join(" ");
+}
+
+/** The stored entry a failure is about: a failed Add holds the owner's own text. */
+function failureEntry(failure: Failure): string {
+  return failure.kind === "not-added" ? tidy(failure.entry) : failure.entry;
 }
 
 /** The owner's own entries come after the shipped ones, in code-unit order (the server's `Ordinal`). */
@@ -104,13 +124,24 @@ function withoutEntry(words: TalkWordsDto, entry: string, shipped: boolean): Tal
 
 /** One failure per kind and entry: a new one replaces the old one. */
 function withFailure(failures: readonly Failure[], failure: Failure): readonly Failure[] {
-  return [...failures.filter((item) => item.kind !== failure.kind || item.entry !== failure.entry), failure];
+  return [...failures.filter((item) => item.kind !== failure.kind || failureEntry(item) !== failureEntry(failure)), failure];
+}
+
+/** Drops every failure about this stored entry. */
+function withoutFailuresFor(failures: readonly Failure[], entry: string): readonly Failure[] {
+  return failures.filter((item) => item.kind === "not-read" || failureEntry(item) !== entry);
+}
+
+/** Drops the failures an "already on the list" answer disproves: not added, not put back. A "not removed" stays true. */
+function withoutFailuresListingDisproves(failures: readonly Failure[], entry: string): readonly Failure[] {
+  return failures.filter((item) => item.kind === "not-removed" || failureEntry(item) !== entry);
 }
 
 /** True when a list the server sent shows this failure is no longer true. */
 function disprovedBy(failure: Failure, words: TalkWordsDto): boolean {
-  const listed = words.entries.some((item) => item.entry === failure.entry);
   if (failure.kind === "not-read") return true;
+  const entry = failureEntry(failure);
+  const listed = words.entries.some((item) => item.entry === entry);
   return failure.kind === "not-removed" ? !listed : listed;
 }
 
@@ -122,6 +153,8 @@ export interface TalkWordListModel {
   working: ReadonlySet<string>;
   status: string;
   inputError: string | null;
+  /** True when the checked word is already on the loaded list. */
+  alreadyListed: boolean;
   failures: readonly Failure[];
   change: (text: string) => void;
   runCheck: () => Promise<void>;
@@ -131,14 +164,11 @@ export interface TalkWordListModel {
   takeFocusRequest: () => FocusRequest | null;
 }
 
-/** State and saving for the overused-words list (SPEC F221.17). Changes are saved first and shown after,
- * so a failed save leaves the list as it was and two quick changes never undo each other. A list read
- * never replaces a change that landed while it was out.
- * Messages: an error stays until it is no longer true, and the list the server sends is the truth. When a
- * read lands it drops every read failure, every "not removed" for an entry no longer listed, every "not put
- * back" for an entry now listed, and an add error whose word is now listed; the rest stay. A success for the
- * same entry also drops that entry's failures, and a 404 drops its "not removed". Typing clears the status
- * line and the Add and Check error, and pressing Add or Check clears that error too. */
+/** State and saving for the overused-words list (SPEC F221.17). Changes are saved first and shown after, so a
+ * failed save leaves the list as it was. A list read never replaces a change that landed while it was out.
+ * An error stays until it is no longer true: a save, an answer or a landed list read clears only what it disproves.
+ * A failed save that is not a refusal reads the list again, quietly, so a save whose answer was lost clears its own
+ * error. Typing, Add and Check clear a refusal, which is about the text in the box. */
 export function useTalkWordList(): TalkWordListModel {
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
@@ -147,7 +177,7 @@ export function useTalkWordList(): TalkWordListModel {
   const [adding, setAdding] = useState(false);
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
   const [status, setStatus] = useState("");
-  const [inputProblem, setInputProblem] = useState<InputProblem | null>(null);
+  const [inputProblem, setInputProblem] = useState<string | null>(null);
   const [failures, setFailures] = useState<readonly Failure[]>([]);
   const typedRef = useRef("");
   const checkToken = useRef(0);
@@ -159,7 +189,6 @@ export function useTalkWordList(): TalkWordListModel {
   useEffect(() => {
     let cancelled = false;
     const request = reloadRequest.current;
-    reloadRequest.current = QUIET_RELOAD;
 
     async function load(): Promise<void> {
       try {
@@ -172,14 +201,15 @@ export function useTalkWordList(): TalkWordListModel {
           // A change landed while this read was out: it may be older than that change, so read again.
           if (seen !== changes.current) continue;
           loadedOnce.current = true;
+          reloadRequest.current = QUIET_RELOAD;
           focusRequest.current = request.focus;
           setList({ kind: "loaded", words });
           setFailures((prev) => prev.filter((failure) => !disprovedBy(failure, words)));
-          setInputProblem((prev) => (prev?.addedWord != null && words.entries.some((item) => item.entry === prev.addedWord) ? null : prev));
           return;
         }
       } catch {
         if (cancelled) return;
+        reloadRequest.current = QUIET_RELOAD;
         if (!loadedOnce.current) setList({ kind: "failed" });
         else if (request.announceFailure) setFailures((prev) => withFailure(prev, { kind: "not-read", entry: "", text: LOAD_ERROR }));
       }
@@ -191,8 +221,10 @@ export function useTalkWordList(): TalkWordListModel {
     };
   }, [reloadTick]);
 
+  /** A read that replaces one still out keeps that one's announce flag and focus request. */
   function reload(request: ReloadRequest): void {
-    reloadRequest.current = request;
+    const pending = reloadRequest.current;
+    reloadRequest.current = { announceFailure: request.announceFailure || pending.announceFailure, focus: request.focus ?? pending.focus };
     setList((prev) => (prev.kind === "failed" ? { kind: "loading" } : prev));
     setReloadTick((tick) => tick + 1);
   }
@@ -250,7 +282,7 @@ export function useTalkWordList(): TalkWordListModel {
       const text = await failureText(err, CHECK_ERROR);
       if (token !== checkToken.current) return;
       setCheck({ kind: "idle" });
-      setInputProblem({ text, addedWord: null });
+      setInputProblem(text);
     }
   }
 
@@ -271,9 +303,16 @@ export function useTalkWordList(): TalkWordListModel {
   function showChange(entry: string, update: (words: TalkWordsDto) => TalkWordsDto, focus: FocusRequest | null, reread: boolean): void {
     changes.current += 1;
     focusRequest.current = focus;
-    setFailures((prev) => prev.filter((item) => item.entry !== entry));
+    setFailures((prev) => withoutFailuresFor(prev, entry));
     setList((prev) => (prev.kind === "loaded" ? { kind: "loaded", words: update(prev.words) } : prev));
     if (reread || !loadedOnce.current) reload(QUIET_RELOAD);
+  }
+
+  /** Records a failed save and reads the list again, in case the save landed but its answer was lost.
+   * `focus` is for a row that went away with it. */
+  function failSave(failure: Failure, focus: FocusRequest | null): void {
+    setFailures((prev) => withFailure(prev, failure));
+    reload({ announceFailure: false, focus });
   }
 
   async function add(): Promise<void> {
@@ -288,6 +327,7 @@ export function useTalkWordList(): TalkWordListModel {
       const added = await postEntry(word);
       if (added.result === "already-there") {
         // The list on screen may be missing this entry (a lost answer, a list that never loaded).
+        setFailures((prev) => withoutFailuresListingDisproves(prev, added.entry));
         reload(QUIET_RELOAD);
         say(word, () => setStatus(`“${added.entry}” is already on the list.`));
         return;
@@ -301,8 +341,11 @@ export function useTalkWordList(): TalkWordListModel {
       }
     } catch (err) {
       const text = await notSavedText(err, word, "added");
-      const refused = isApiFetchResponseError(err) && err.status === BAD_REQUEST;
-      say(word, () => setInputProblem({ text, addedWord: refused ? null : word }));
+      if (isRefusal(err)) {
+        // The refusal replaces an earlier "not added" for the same word, typed on or not.
+        setFailures((prev) => prev.filter((item) => item.kind !== "not-added" || tidy(item.entry) !== tidy(word)));
+        say(word, () => setInputProblem(text));
+      } else failSave({ kind: "not-added", entry: word, text }, null);
     } finally {
       setAdding(false);
     }
@@ -324,7 +367,8 @@ export function useTalkWordList(): TalkWordListModel {
         reload({ announceFailure: true, focus });
       } else {
         const text = await notSavedText(err, entry, "removed");
-        setFailures((prev) => withFailure(prev, { kind: "not-removed", entry, text }));
+        if (isRefusal(err)) setFailures((prev) => withFailure(prev, { kind: "not-removed", entry, text }));
+        else failSave({ kind: "not-removed", entry, text }, focus);
       }
     } finally {
       markWorking(entry, false);
@@ -341,11 +385,15 @@ export function useTalkWordList(): TalkWordListModel {
       setStatus(`Put back ${added.entry}.`);
     } catch (err) {
       const text = await notSavedText(err, entry, "put back");
-      setFailures((prev) => withFailure(prev, { kind: "not-put-back", entry, text }));
+      if (isRefusal(err)) setFailures((prev) => withFailure(prev, { kind: "not-put-back", entry, text }));
+      else failSave({ kind: "not-put-back", entry, text }, { group: "put-back", index, entry });
     } finally {
       markWorking(entry, false);
     }
   }
 
-  return { list, typed, check, adding, working, status, inputError: inputProblem?.text ?? null, failures, change, runCheck, add, remove, putBack, takeFocusRequest };
+  const alreadyListed =
+    check.kind === "done" && list.kind === "loaded" && list.words.entries.some((item) => item.entry === tidy(check.usage.entry));
+
+  return { list, typed, check, adding, working, status, inputError: inputProblem, alreadyListed, failures, change, runCheck, add, remove, putBack, takeFocusRequest };
 }

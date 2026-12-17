@@ -20,7 +20,7 @@ export function TalkWordList(): ReactNode {
   const inputId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { list, typed, check, adding, working, status, inputError, failures, change, runCheck, add, remove, putBack, takeFocusRequest } =
+  const { list, typed, check, adding, working, status, inputError, alreadyListed, failures, change, runCheck, add, remove, putBack, takeFocusRequest } =
     useTalkWordList();
 
   // After a Remove or Put back button goes away, keep focus on the list rather than the page body.
@@ -30,6 +30,8 @@ export function TalkWordList(): ReactNode {
     if (target === null || root === null || !focusIsFree(target)) return;
     const group = (name: string): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(`[data-focus-group="${name}"]`));
     const same = group(target.group);
+    // A save that failed may leave the pressed row in place: then focus is already on its button.
+    if (same.some((button) => button.dataset.focusEntry === target.entry)) return;
     const other = group(target.group === "remove" ? "put-back" : "remove");
     const next = same[Math.min(target.index, same.length - 1)] ?? other[0] ?? inputRef.current;
     next?.focus();
@@ -83,6 +85,7 @@ export function TalkWordList(): ReactNode {
       {check.kind === "done" && (
         <div className="mt-2">
           <p className="text-ink">{usageSummary(check.usage)}</p>
+          {alreadyListed && <p className="mt-1 text-mute">Already on the list.</p>}
           {check.usage.examples.length > 0 && (
             <ul className="mt-2 flex flex-col gap-2">
               {check.usage.examples.map((example, index) => (
