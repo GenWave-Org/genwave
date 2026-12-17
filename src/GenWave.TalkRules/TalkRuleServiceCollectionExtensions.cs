@@ -28,6 +28,7 @@ public static class TalkRuleServiceCollectionExtensions
         services.TryAddSingleton<TalkWordList>();
         services.TryAddSingleton<ITalkWordList>(provider => provider.GetRequiredService<TalkWordList>()); // the overused-words list, read once per talk and carried on the snapshot
         services.TryAddSingleton<ITalkWordEditor>(provider => provider.GetRequiredService<TalkWordList>()); // the owner's door to the same list
+        services.TryAddSingleton<ITalkWordUsage, TalkWordUsageCounter>(); // last week's count of an entry, read through ITalkCheckStore (TimeProvider comes from the host)
         services.TryAddSingleton<ITalkRuleSwitches, InMemoryTalkRuleSwitches>();
         services.TryAddSingleton<ITalkRuleSwitchboard, TalkRuleSwitchboard>(); // the one door a switch change goes through: refuses an unknown rule or a kind it cannot cover
         services.TryAddSingleton<TalkRuleBook>();

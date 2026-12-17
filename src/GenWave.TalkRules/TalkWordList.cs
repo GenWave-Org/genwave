@@ -1,4 +1,3 @@
-using GenWave.Core;
 using GenWave.Core.TalkRules;
 using Microsoft.Extensions.Logging;
 
@@ -39,7 +38,7 @@ public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList>
 
     public async Task<TalkWordAddResult> AddAsync(string text, CancellationToken ct)
     {
-        var entry = Tidy(text);
+        var entry = TalkWordEntries.Tidy(text);
         if (Refusal(entry) is { } reason)
         {
             return TalkWordAddResult.Refused(entry, reason);
@@ -78,7 +77,7 @@ public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList>
 
     public async Task<TalkWordRemoveResult> RemoveAsync(string text, CancellationToken ct)
     {
-        var entry = Tidy(text);
+        var entry = TalkWordEntries.Tidy(text);
 
         await writeGate.WaitAsync(ct);
         try
@@ -106,9 +105,6 @@ public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList>
             writeGate.Release();
         }
     }
-
-    /// <summary>The words of the text, lower-case, joined by single spaces: nothing but letters, digits and spaces is left (F221.15).</summary>
-    private static string Tidy(string text) => string.Join(' ', WordTokens.Of(text));
 
     private static string? Refusal(string entry)
     {
