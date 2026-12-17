@@ -113,6 +113,9 @@ static class StationSettingsHostingExtensions
         // would register; Replace wins on either side of that call. Same lazy station_svc story.
         builder.Services.AddTalkRuleSwitchStore(stationConnStr);
 
+        // Overused-words change store (SPEC F221.10, PLAN T826) — the owner's additions and removals; same lazy station_svc story.
+        builder.Services.AddTalkWordChangesStore(stationConnStr);
+
         // Quirk selector (SPEC F218.7, STORY-533, PLAN T686) — LlmCopyWriter resolves it optionally;
         // the spend ledger comes from AddPersonaMemoryStore above.
         builder.Services.AddSingleton<IQuirkSelector, QuirkSelector>();

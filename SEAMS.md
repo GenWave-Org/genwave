@@ -44,7 +44,7 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **187 seams across 10 projects.**
+> **188 seams across 10 projects.**
 
 ## GenWave.Ads (4 seams)
 
@@ -125,7 +125,7 @@
 | `GenWave.Core.Abstractions.IEnergyAnalyzer` | `GenWave.Loudness.FfmpegEnergyAnalyzer` | Singleton | — |
 | `GenWave.Core.Abstractions.ILoudnessAnalyzer` | `GenWave.Loudness.FfmpegLoudnessAnalyzer` | Singleton | — |
 
-## GenWave.MediaLibrary (80 seams)
+## GenWave.MediaLibrary (81 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -209,6 +209,7 @@
 | `GenWave.Core.TalkRules.ITalkCheckStore` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkFlagReader` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleSwitches` | `GenWave.MediaLibrary.Station.TalkRuleSwitchRepository` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordChanges` | `GenWave.MediaLibrary.Station.TalkWordChangesRepository` | Singleton | — |
 
 ## GenWave.Memory (6 seams)
 
