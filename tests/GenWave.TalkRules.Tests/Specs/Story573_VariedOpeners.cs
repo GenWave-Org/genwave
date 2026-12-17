@@ -99,7 +99,7 @@ public static class FeatureVariedOpeners
         private static string[] UsualOf(List<List<string>> week, int currentShift = Shifts - 1)
         {
             var all = week.Take(currentShift).SelectMany(shift => shift).ToList();
-            return [.. all.GroupBy(opener => opener).Where(group => group.Count() * 100 >= all.Count * 5).Select(group => group.Key)];
+            return [.. all.GroupBy(opener => opener).Where(group => group.Count() * 100 >= all.Count * TalkOpeners.UsualMinimumPercent).Select(group => group.Key)];
         }
 
         private static (int Flagged, int Total) Replay(List<List<string>> week)
@@ -149,6 +149,14 @@ public static class FeatureVariedOpeners
             Assert.NotNull(Judge(Line("Ah, 2026, again.", ["ah 2026", "ah 2026"], usual)));
             Assert.NotNull(Judge(Line("Ah, 2026, again.", ["ah 2026", "ah 2026", "ah 2026"], usual)));
         }
+    }
+
+    // The admin page text and the usual-opener share are one number
+    public sealed class ScenarioTheAdminPageText
+    {
+        [Fact]
+        public void ItSaysAnOpenerIsUsualFromTenPercent() =>
+            Assert.Contains("start at least 10% of the week's lines with", new VariedOpenersRule().Describe().WhatItDoes);
     }
 
     // Sad path
