@@ -106,22 +106,8 @@ public static class FeatureTasteBecomesAudible
 
             var userContent = ExtractMessageContent(mock.Requests[0].Body, "user");
 
-            // gh-#270: positive your-own-adventurous-choice framing (F83.2)
+            // gh-#270: positive your-own-adventurous-choice framing (F83.2); the no-example rule is Story580 (F221.18)
             Assert.Contains("change of pace for this persona", userContent);
-        }
-
-        [Fact]
-        public async Task ThePromptCarriesTheExactExamplePhrase()
-        {
-            var writer = BuildWriter(mock.BaseUri.ToString());
-
-            await writer.WriteAsync(LeadInRequest(ExplorationPick()), CancellationToken.None);
-
-            var userContent = ExtractMessageContent(mock.Requests[0].Body, "user");
-
-            // gh-#270: Dean's chosen example phrase, pinned exactly — small local models parrot
-            // the example, so the example must be one we'd be happy to hear on air.
-            Assert.Contains("Time for something a little different", userContent);
         }
 
         [Fact]

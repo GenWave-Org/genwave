@@ -542,12 +542,13 @@ static class LlmPromptBuilder
     /// nothing to attribute it to. Reworded for gh-#270: the old negative framing ("not my usual
     /// pick, but...") was parroted verbatim on air by llama3.2:3b (23% of aired disclaimers) — the
     /// note now frames the pick as the DJ's OWN adventurous choice, never a complaint, and still
-    /// never a fired rule.
+    /// never a fired rule. F221.18 drops the gh-#270 example ("Time for something a little different"):
+    /// 11 of 12 DJs repeated it on air, so the note asks for the DJ's own words and offers no example.
     /// </summary>
     const string ExplorationLampshadeLine =
         "Taste note: this pick is a change of pace for this persona (an exploration pick) - if " +
-        "mentioned at all, frame it as your own adventurous choice (e.g. \"Time for something a " +
-        "little different\"), never as a track you wouldn't have picked or a complaint about the " +
+        "mentioned at all, frame it as your own adventurous choice, in " +
+        "your own words, never as a track you wouldn't have picked or a complaint about the " +
         "playlist; never credit it to a taste rule.";
 
     /// <summary>
