@@ -19,6 +19,11 @@ public sealed class TalkWordUsageCounter(ITalkCheckStore store, TimeProvider tim
 
     public async Task<TalkWordUsage> UsageAsync(string entry, CancellationToken ct)
     {
+        if (TalkWordEntries.TooLongToTidy(entry))
+        {
+            return TalkWordUsage.Refused(string.Empty, TalkWordEntries.TooLongReason);
+        }
+
         var tidy = TalkWordEntries.Tidy(entry);
         if (tidy.Length == 0)
         {

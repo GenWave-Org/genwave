@@ -111,6 +111,10 @@ public static class FeatureWordUsage
             Assert.Equal(0, UsageOf(Row(1, 1, Dj("A timeless song."), TalkOutcome.ReAsked)).LinesWithEntry);
 
         [Fact]
+        public void ATemplateLineIsLeftOut() =>
+            Assert.Equal(0, UsageOf(Row(1, 1, Dj("A timeless song."), TalkOutcome.Template)).LinesWithEntry);
+
+        [Fact]
         public void ALineThatDidNotAirIsNotChecked() =>
             Assert.Equal(1, UsageOf(Row(1, 1, Dj("A timeless song."), TalkOutcome.Dropped)).LinesChecked);
 

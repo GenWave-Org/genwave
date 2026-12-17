@@ -12,7 +12,6 @@ namespace GenWave.TalkRules;
 public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList> logger) : ITalkWordList, ITalkWordEditor
 {
     private const int MaxWords = 5;
-    private const int MaxCharacters = 60;
     private const int MaxEntries = 100;
 
     private readonly SemaphoreSlim writeGate = new(1, 1);
@@ -38,6 +37,11 @@ public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList>
 
     public async Task<TalkWordAddResult> AddAsync(string text, CancellationToken ct)
     {
+        if (TalkWordEntries.TooLongToTidy(text))
+        {
+            return TalkWordAddResult.Refused(string.Empty, TalkWordEntries.TooLongReason);
+        }
+
         var entry = TalkWordEntries.Tidy(text);
         if (Refusal(entry) is { } reason)
         {
@@ -77,6 +81,11 @@ public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList>
 
     public async Task<TalkWordRemoveResult> RemoveAsync(string text, CancellationToken ct)
     {
+        if (TalkWordEntries.TooLongToTidy(text))
+        {
+            return TalkWordRemoveResult.NotOnTheList;
+        }
+
         var entry = TalkWordEntries.Tidy(text);
 
         await writeGate.WaitAsync(ct);
@@ -118,7 +127,7 @@ public sealed class TalkWordList(ITalkWordChanges changes, ILogger<TalkWordList>
             return $"Use {MaxWords} words or fewer.";
         }
 
-        return entry.Length > MaxCharacters ? $"Keep it to {MaxCharacters} characters or fewer." : null;
+        return entry.Length > TalkWordEntries.MaxCharacters ? TalkWordEntries.TooLongReason : null;
     }
 
     /// <summary>Shipped entries minus the owner's removals, in shipped order, then the owner's additions in alphabetical order.</summary>
