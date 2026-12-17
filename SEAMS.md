@@ -44,7 +44,7 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **188 seams across 10 projects.**
+> **189 seams across 10 projects.**
 
 ## GenWave.Ads (4 seams)
 
@@ -237,7 +237,7 @@
 | `GenWave.Orchestration.IRandomSource` | `GenWave.Orchestration.SystemRandomSource` | Singleton | — |
 | `GenWave.Orchestration.IRequestFulfillmentSource` | `GenWave.Orchestration.RequestFulfillmentProvider` | Singleton | also registered: `GenWave.Orchestration.NoOpRequestFulfillmentSource` (GenWave.Orchestration) |
 
-## GenWave.TalkRules (7 seams)
+## GenWave.TalkRules (8 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -245,7 +245,8 @@
 | `GenWave.Core.TalkRules.ITalkRuleBook` | `GenWave.TalkRules.TalkRuleBook` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleReplay` | `GenWave.TalkRules.TalkRuleReplay` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleSwitchboard` | `GenWave.TalkRules.TalkRuleSwitchboard` | Singleton | — |
-| `GenWave.Core.TalkRules.ITalkWordList` | `GenWave.TalkRules.ShippedTalkWordList` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordEditor` | `GenWave.TalkRules.TalkWordList` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordList` | `GenWave.TalkRules.TalkWordList` | Singleton | — |
 | `GenWave.TalkRules.IMemoryBreakGate` | `GenWave.TalkRules.MemoryBreakGate` | Singleton | — |
 | `GenWave.TalkRules.ISelfNameRoll` | `GenWave.TalkRules.SelfNameRoll` | Singleton | — |
 
