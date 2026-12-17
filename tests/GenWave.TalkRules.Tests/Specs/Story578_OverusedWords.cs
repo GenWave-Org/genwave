@@ -231,6 +231,17 @@ public static class FeatureOverusedWords
         public void ARowWithNoListFlagsNothing() => Assert.Null(Judge(Dj("What a timeless song.") with { ListedWords = null }));
     }
 
+    // Happy path
+    // The description says what the owner can expect on air
+    public sealed class ScenarioTheDescription
+    {
+        [Fact]
+        public void SaysAListedWordCanStillAirOnTheSecondTry() =>
+            Assert.Contains(
+                "A line with a listed word is written again once, and the DJ is told which words to avoid. If the second try still uses one, it airs anyway.",
+                new OverusedWordsRule().Describe().WhatItDoes);
+    }
+
     // Decided behaviour with no pending fact
     public sealed class ScenarioChatEdges
     {
