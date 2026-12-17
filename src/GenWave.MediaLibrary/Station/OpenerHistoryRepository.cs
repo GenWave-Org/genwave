@@ -13,7 +13,6 @@ sealed class OpenerHistoryRepository(Lazy<NpgsqlDataSource> dataSource, ILogger<
     : IOpenerHistory
 {
     const int MinimumLines = 20;
-    const int UsualDivisor = 20; // 5%: an opener is usual when count * 20 >= lines.
     const int RecentLines = 4;
     static readonly TimeSpan UsualWindow = TimeSpan.FromDays(7);
     static readonly TimeSpan NoShiftWindow = TimeSpan.FromMinutes(60);
@@ -63,7 +62,7 @@ sealed class OpenerHistoryRepository(Lazy<NpgsqlDataSource> dataSource, ILogger<
             .Select(TalkOpener.Of)
             .OfType<string>()
             .GroupBy(opener => opener, StringComparer.Ordinal)
-            .Where(group => group.Count() * UsualDivisor >= usualTexts.Count)
+            .Where(group => group.Count() * 100 >= usualTexts.Count * TalkOpeners.UsualMinimumPercent)
             .Select(group => group.Key)
             .Order(StringComparer.Ordinal);
         return new UsualOpeners(new TalkList<string>(usual), false);

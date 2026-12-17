@@ -64,7 +64,7 @@ public static class FeatureOpenerHistoryReader
     public sealed class ScenarioUsualOpeners(DatabaseFixture db)
     {
         [Fact]
-        public async Task OnlyTheFivePercentOpenerIsUsual()
+        public async Task OnlyTheOpenerAtOrOverTheUsualShareIsUsual()
         {
             var before = TimeSpan.FromDays(2);
             var lines = Many(60, "Oh, gang", before, key: "old")
@@ -78,6 +78,49 @@ public static class FeatureOpenerHistoryReader
             Assert.NotNull(openers);
             Assert.False(openers.TooFewLines);
             Assert.Equal(["oh gang"], openers.Usual);
+        }
+    }
+
+    // AC1 (boundary) — an opener is usual from 10% of the week's lines; 5% let a 5.4% opener pass as a signature
+    [Collection(DatabaseCollection.Name)]
+    [Trait("Category", "Integration")]
+    public sealed class ScenarioUsualShareBoundary(DatabaseFixture db)
+    {
+        static IEnumerable<Line> Week(int ohGang, int total) =>
+            Many(ohGang, "Oh gang", TimeSpan.FromDays(2), key: "old")
+                .Concat(Enumerable.Range(0, total - ohGang).Select(i => new Line($"Unique{i} opener{i} here", TimeSpan.FromDays(2), Key: "old")));
+
+        [Fact]
+        public async Task AnOpenerAtExactlyTenPercentIsUsual()
+        {
+            var persona = await SeedAsync(db, Week(ohGang: 10, total: 100));
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.Equal(["oh gang"], openers.Usual);
+        }
+
+        [Fact]
+        public async Task AnOpenerJustUnderTenPercentIsNotUsual()
+        {
+            var persona = await SeedAsync(db, Week(ohGang: 9, total: 100));
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.Empty(openers.Usual);
+        }
+
+        [Fact]
+        public async Task AnOpenerAtFivePointFourPercentIsNotUsual()
+        {
+            var persona = await SeedAsync(db, Week(ohGang: 7, total: 130));
+
+            var openers = await ReadAsync(db, persona, ShiftKey);
+
+            Assert.NotNull(openers);
+            Assert.Empty(openers.Usual);
         }
     }
 
