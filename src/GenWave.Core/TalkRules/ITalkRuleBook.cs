@@ -20,4 +20,10 @@ public interface ITalkRuleBook
 
     /// <summary>Tells every switched-on recording rule about accepted talk; returns the ids of recorders that threw.</summary>
     ValueTask<TalkList<string>> AcceptedAsync(TalkSnapshot accepted, CancellationToken ct);
+
+    /// <summary>
+    /// The second-try notes of the switched-on rules that cover the kind, sorted by rule id (F221.8).
+    /// Blank notes are left out, and so is a rule whose note throws.
+    /// </summary>
+    ValueTask<TalkList<string>> ReaskNotesAsync(TalkSnapshot first, CancellationToken ct);
 }

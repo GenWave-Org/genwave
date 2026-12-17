@@ -26,4 +26,6 @@ sealed class ObservedRuleBook(ITalkRuleBook inner, bool throwOnJudge) : ITalkRul
     }
 
     public ValueTask<TalkList<string>> AcceptedAsync(TalkSnapshot accepted, CancellationToken ct) => inner.AcceptedAsync(accepted, ct);
+
+    public ValueTask<TalkList<string>> ReaskNotesAsync(TalkSnapshot first, CancellationToken ct) => inner.ReaskNotesAsync(first, ct);
 }
