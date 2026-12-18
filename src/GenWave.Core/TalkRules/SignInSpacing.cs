@@ -1,11 +1,14 @@
+using System.Text.RegularExpressions;
+
 namespace GenWave.Core.TalkRules;
 
 /// <summary>
 /// When a DJ may next sign in (F222). A sign-in is a line that holds the DJ's whole name or starts with one of their usual openers.
 /// After one, the next is due on the g-th line after it, g from <see cref="MinGap"/> to <see cref="MaxGap"/>, picked from that line by a fixed hash so
-/// it is unpredictable on air but the same on every read, restart and replay. The one definition the sign-in rule and the self-name rule share. Pure.
+/// it is unpredictable on air but the same on every read, restart and replay. The one definition the sign-in rule and the self-name rule share.
+/// <see cref="IsSignIn"/> (the rule, any length) and <see cref="WithoutSignIn"/> (the prompt strip, narrower: a long opener sentence is kept) define a sign-in differently on purpose. Pure.
 /// </summary>
-public static class SignInSpacing
+public static partial class SignInSpacing
 {
     /// <summary>The rule's id.</summary>
     public const string RuleId = "sign-in-spacing";
@@ -15,6 +18,9 @@ public static class SignInSpacing
 
     /// <summary>The longest gap.</summary>
     public const int MaxGap = 10;
+
+    /// <summary>The most words a first sentence may have and still be dropped as an opener greeting (F222.5).</summary>
+    public const int MaxOpenerSentenceWords = 6;
 
     /// <summary>
     /// True when <paramref name="text"/> holds <paramref name="speakerName"/> as a whole word sequence, or its opener (<see cref="TalkOpener.Of"/>) is one of
@@ -65,6 +71,69 @@ public static class SignInSpacing
 
         return true;
     }
+
+    /// <summary>
+    /// F222.5: <paramref name="text"/> with its sign-in left out, for the recent-lines block of the prompt. A sentence (split after . ! or ? and a space)
+    /// that holds <paramref name="speakerName"/> as a whole word sequence is dropped. The first sentence, when it opens with one of
+    /// <paramref name="usualOpeners"/>, is dropped if it has at most <see cref="MaxOpenerSentenceWords"/> words, and otherwise loses just its two opener words
+    /// and the punctuation after them. The rest keeps its order and punctuation, joined by single spaces, and starts with a capital. Null when nothing is left.
+    /// The station's name alone, or one word of the DJ's name, is kept. Pure.
+    /// </summary>
+    public static string? WithoutSignIn(string text, string speakerName, IReadOnlyCollection<string> usualOpeners)
+    {
+        var kept = new List<string>();
+        foreach (var (sentence, index) in SentenceEnd().Split(text.Trim()).Select((sentence, index) => (sentence, index)))
+        {
+            if (WordTokens.ContainsPhrase(sentence, speakerName))
+                continue;
+
+            if (index != 0 || !StartsWithUsualOpener(sentence, usualOpeners))
+            {
+                kept.Add(sentence);
+                continue;
+            }
+
+            if (NonSpace().Matches(sentence).Count(token => IsWord(token.Value)) > MaxOpenerSentenceWords)
+                kept.Add(AfterOpenerWords(sentence));
+        }
+
+        var shown = string.Join(' ', kept).Trim();
+        return shown.Length == 0 ? null : char.ToUpperInvariant(shown[0]) + shown[1..];
+    }
+
+    private static bool StartsWithUsualOpener(string sentence, IReadOnlyCollection<string> usualOpeners) =>
+        TalkOpener.Of(sentence) is { } opener && usualOpeners.Contains(opener, StringComparer.Ordinal);
+
+    /// <summary>
+    /// <paramref name="sentence"/> after its first two word tokens (the ones <see cref="TalkOpener.Of"/> reads: whitespace-separated, a token with no letter or
+    /// digit is not a word) and the punctuation and spaces right after them.
+    /// </summary>
+    private static string AfterOpenerWords(string sentence)
+    {
+        var words = 0;
+        foreach (Match token in NonSpace().Matches(sentence))
+        {
+            if (!IsWord(token.Value) || ++words < 2)
+                continue;
+
+            // A leading quote or symbol on the next word goes too (leaving e.g. `Hotel California" is next`); accepted, the text only feeds the prompt.
+            var rest = token.Index + token.Length;
+            while (rest < sentence.Length && !char.IsLetterOrDigit(sentence[rest]))
+                rest++;
+            return sentence[rest..];
+        }
+
+        return sentence;
+    }
+
+    /// <summary>A word holds a letter or digit; a spaced dash or ellipsis is not one (the rule <see cref="TalkOpener.Of"/> uses).</summary>
+    private static bool IsWord(string token) => token.Any(char.IsLetterOrDigit);
+
+    [GeneratedRegex(@"\S+")]
+    private static partial Regex NonSpace();
+
+    [GeneratedRegex(@"(?<=[.!?])\s+")]
+    private static partial Regex SentenceEnd();
 
     private static ulong Mix(ulong value)
     {
