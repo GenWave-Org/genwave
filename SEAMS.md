@@ -44,7 +44,7 @@
 > environment- or flag-gated `Add*` branch exists today), so nothing is known to be missing
 > from this map for that reason.
 >
-> **187 seams across 10 projects.**
+> **190 seams across 10 projects.**
 
 ## GenWave.Ads (4 seams)
 
@@ -125,7 +125,7 @@
 | `GenWave.Core.Abstractions.IEnergyAnalyzer` | `GenWave.Loudness.FfmpegEnergyAnalyzer` | Singleton | — |
 | `GenWave.Core.Abstractions.ILoudnessAnalyzer` | `GenWave.Loudness.FfmpegLoudnessAnalyzer` | Singleton | — |
 
-## GenWave.MediaLibrary (80 seams)
+## GenWave.MediaLibrary (81 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -209,6 +209,7 @@
 | `GenWave.Core.TalkRules.ITalkCheckStore` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkFlagReader` | `GenWave.MediaLibrary.Station.TalkCheckRepository` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleSwitches` | `GenWave.MediaLibrary.Station.TalkRuleSwitchRepository` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordChanges` | `GenWave.MediaLibrary.Station.TalkWordChangesRepository` | Singleton | — |
 
 ## GenWave.Memory (6 seams)
 
@@ -236,7 +237,7 @@
 | `GenWave.Orchestration.IRandomSource` | `GenWave.Orchestration.SystemRandomSource` | Singleton | — |
 | `GenWave.Orchestration.IRequestFulfillmentSource` | `GenWave.Orchestration.RequestFulfillmentProvider` | Singleton | also registered: `GenWave.Orchestration.NoOpRequestFulfillmentSource` (GenWave.Orchestration) |
 
-## GenWave.TalkRules (7 seams)
+## GenWave.TalkRules (9 seams)
 
 | Port | Adapter | Lifetime | Notes |
 |---|---|---|---|
@@ -244,7 +245,9 @@
 | `GenWave.Core.TalkRules.ITalkRuleBook` | `GenWave.TalkRules.TalkRuleBook` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleReplay` | `GenWave.TalkRules.TalkRuleReplay` | Singleton | — |
 | `GenWave.Core.TalkRules.ITalkRuleSwitchboard` | `GenWave.TalkRules.TalkRuleSwitchboard` | Singleton | — |
-| `GenWave.Core.TalkRules.ITalkWordList` | `GenWave.TalkRules.ShippedTalkWordList` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordEditor` | `GenWave.TalkRules.TalkWordList` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordList` | `GenWave.TalkRules.TalkWordList` | Singleton | — |
+| `GenWave.Core.TalkRules.ITalkWordUsage` | `GenWave.TalkRules.TalkWordUsageCounter` | Singleton | — |
 | `GenWave.TalkRules.IMemoryBreakGate` | `GenWave.TalkRules.MemoryBreakGate` | Singleton | — |
 | `GenWave.TalkRules.ISelfNameRoll` | `GenWave.TalkRules.SelfNameRoll` | Singleton | — |
 

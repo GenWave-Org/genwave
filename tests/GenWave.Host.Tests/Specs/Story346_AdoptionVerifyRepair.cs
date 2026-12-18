@@ -169,12 +169,15 @@ public static class FeatureAdoptionVerifyRepair
     /// Bumped again for PLAN T730/db/52 (SPEC F218.40-.51): db/52-memory-offer-migration.sh's own LAST
     /// `create table if not exists` (two in that file — station.memory_offer, station.one_time_fix, in
     /// that order) is `station.one_time_fix`, now this newest table-creating migration, moving this
-    /// default off db/50/station.utterance (db/51 only creates views).</summary>
+    /// default off db/50/station.utterance (db/51 only creates views).
+    /// Bumped again for PLAN T826/db/58 (SPEC F221.10): db/58-talk-word-migration.sh's only `create table if not
+    /// exists` is `station.talk_word`, now this newest table-creating migration, moving this default off
+    /// db/52/station.one_time_fix (it was never moved to db/54; db/55-db/57 create no tables).</summary>
     static string WriteDockerStub(
         string composeArgs = "-f compose.yaml",
         bool dbReachable = true,
         string migrationMarker = "t",
-        string migrationMarkerTable = "station.one_time_fix",
+        string migrationMarkerTable = "station.talk_word",
         string? stationNameJson = null,
         string[]? services = null,
         string composeConfigBody = "services:\n  db:\n    image: postgres\n  api:\n    image: genwave/api\n",
@@ -511,9 +514,9 @@ public static class FeatureAdoptionVerifyRepair
         [Fact]
         public void AnUnappliedMigrationIsReportedAgainstTheRepoDbMax()
         {
-            // db/54 (PLAN T778, station.talk_check) is this repo's own
+            // db/58 (PLAN T826, station.talk_word) is this repo's own
             // newest table-creating migration — the derived marker — and is also the repo's db/ max,
-            // so the derived marker is db/54 with no gap. The marker has moved before (db/46, then
+            // so the derived marker is db/58 with no gap. The marker has moved before (db/46, then
             // db/47-db/49 only ALTERed existing tables); this fact asserts only the marker number —
             // see ScenarioMigrationMarkerDerivation's own scratch gap facts below for the
             // two-number case spelled out explicitly.
@@ -523,7 +526,7 @@ public static class FeatureAdoptionVerifyRepair
 
             var (_, stdOut, _) = RunSetup(ScriptProcess.MakeBinDir(), envFile, "", new Dictionary<string, string> { ["GW_DOCKER_CMD"] = docker });
 
-            Assert.Contains("db/54", stdOut, StringComparison.Ordinal);
+            Assert.Contains("db/58", stdOut, StringComparison.Ordinal);
         }
 
         [Fact]
@@ -720,7 +723,9 @@ public static class FeatureAdoptionVerifyRepair
 
             using var logPathDir = new TempDir();
             var logPath = Path.Combine(logPathDir.Path, "argv.log");
-            var docker = WriteDockerStub(logPath: logPath);   // every knob at its healthy default
+            // Healthy defaults, but the marker table of the db/52 ceiling DeleteMigrationsAbove leaves (PLAN T826 moved
+            // the default on to db/58's station.talk_word).
+            var docker = WriteDockerStub(logPath: logPath, migrationMarkerTable: "station.one_time_fix");
 
             var (exitCode, stdOut, _) = RunSetupInCheckout(checkoutRoot, ScriptProcess.MakeBinDir(), envFile, "",
                 new Dictionary<string, string> { ["GW_DOCKER_CMD"] = docker });
@@ -742,15 +747,15 @@ public static class FeatureAdoptionVerifyRepair
             // gh-#486 (db/38) and PLAN T326 (db/39) opened a migration-marker gap (both
             // column/value-only, no new table) that PLAN T337's db/40 closed once, PLAN T354's
             // db/41 closed again, PLAN T389's db/42 closed again still, PLAN T410's db/45 closed
-            // it again still, and PLAN T431's db/46 closes it again still, and PLAN T730's db/52
-            // (station.one_time_fix) is once again this repo's newest CREATE TABLE migration AND its own db/ max, so the
+            // it again still, and PLAN T431's db/46 closes it again still, and PLAN T826's db/58
+            // (station.talk_word) is once again this repo's newest CREATE TABLE migration AND its own db/ max, so the
             // schema-migrations probe's ordinary verdict is back to a PASS, not the honest gap
             // report ScenarioMigrationMarkerDerivation's own scratch facts below still pin (those
             // perturb a scratch db/ back into the gap on purpose). MakeScratchCheckout() copies
             // the real db/ directory verbatim (this file's own remarks), so this scratch run sees
-            // the same db/38-db/52 the real repo does. Still proves the T321 plumbing fix: the
+            // the same db/38-db/58 the real repo does. Still proves the T321 plumbing fix: the
             // T321 bug's own symptom ("Could not reach the db service to check") is absent, and
-            // the PASS verdict names db/52 and its own marker table (setup.sh's own
+            // the PASS verdict names db/58 and its own marker table (setup.sh's own
             // verify_migrations wording) — it could only do that by actually reaching and
             // querying the stub through the env-file-carrying compose call this test exists to
             // pin. (any no-table migration above db/52 — see this method's own
@@ -1306,7 +1311,7 @@ public static class FeatureAdoptionVerifyRepair
             WriteEnvFile(envFile, HealthyEnvValues(Path.GetTempPath(), "compose.yaml"));
             // Explicit pin (not the default): db/37's own marker table, the one this scratch
             // checkout's own db/38 perturbation deliberately leaves as the highest CREATE TABLE —
-            // WriteDockerStub()'s bare default now tracks the REAL repo's db/52/station.one_time_fix
+            // WriteDockerStub()'s bare default now tracks the REAL repo's db/58/station.talk_word
             // (see its own doc comment), which is irrelevant here since the gap short-circuits
             // verify_migrations before any psql query is ever issued.
             var docker = WriteDockerStub(migrationMarkerTable: "station.station_image");

@@ -17,7 +17,7 @@ public sealed class OverusedWordsRule : IJudgingTalkRule, IReaskNoteTalkRule
 
     public TalkRuleDescription Describe() => new(
         "Overused words",
-        "Flags a line that holds a word or phrase from the station's list of overused words. Capitals and punctuation do not matter, but another form of a word does not count (\"unleashed\" is not \"unleash\"). A word that is part of a track's title, artist or album, a DJ's name or the station's name is not counted anywhere in that talk. A DJ's own catchphrases are not counted when that DJ says them. Only the first try is flagged. Any second try is told which listed words to avoid.",
+        "Flags a line that holds a word or phrase from the station's list of overused words. Capitals and punctuation do not matter, but another form of a word does not count (\"unleashed\" is not \"unleash\"). A word that is part of a track's title, artist or album, a DJ's name or the station's name is not counted anywhere in that talk. A DJ's own catchphrases are not counted when that DJ says them. A line with a listed word is written again once, and the DJ is told which words to avoid. If the second try still uses one, it airs anyway.",
         "Listeners hear words like these as a sign that a machine wrote the line, and they turn up far too often.",
         "The list holds \"timeless\", and the line calls a song a timeless classic.");
 

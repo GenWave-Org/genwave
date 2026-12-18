@@ -574,6 +574,18 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-'
 	FROM station.persona p;
 	-- end f220-repeat-catches
 
+	-- begin f221-talk-word
+	-- F221 (STORY-581; PLAN T826): the owner's changes to the overused-words list. Only changes are stored: a row says
+	-- the owner added an entry (listed) or removed a shipped one (not listed); the shipped list is never seeded here, so
+	-- an entry shipped in a later release appears and a removed one stays removed. Mirrored verbatim between db/06 and
+	-- db/58 (a spec pins the text equal).
+	CREATE TABLE IF NOT EXISTS station.talk_word (
+	  entry      text        PRIMARY KEY CHECK (entry = btrim(entry) AND char_length(entry) BETWEEN 1 AND 60),
+	  listed     boolean     NOT NULL,   -- true = the owner added it; false = the owner removed a shipped entry
+	  changed_at timestamptz NOT NULL DEFAULT now()
+	);  -- no row = the shipped list decides
+	-- end f221-talk-word
+
 	-- The weekly format-clock grid (SPEC F91.1, F91.2; STORY-240, STORY-242; PLAN T118) that replaces
 	-- the single owner-toggled Station:Persona:ActiveId. day_of_week is System.DayOfWeek's own 0-6
 	-- numbering (0 = Sunday) — no translation ever happens between this column and the C# side.

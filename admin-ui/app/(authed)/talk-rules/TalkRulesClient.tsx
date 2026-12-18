@@ -14,6 +14,8 @@ import {
   type TalkKind,
   type TalkRuleDto,
 } from "@/lib/talk-rules-api";
+import { OVERUSED_WORDS_RULE_ID } from "@/lib/talk-words-api";
+import { TalkWordList } from "./TalkWordList";
 
 export interface TalkRulesClientProps {
   initialRules: TalkRuleDto[];
@@ -185,6 +187,8 @@ export function TalkRulesClient({ initialRules }: TalkRulesClientProps): ReactNo
                   Checked against last week: {linesLabel(replayed)} flagged.
                 </p>
               )}
+
+              {rule.id === OVERUSED_WORDS_RULE_ID && <TalkWordList />}
 
               <Button
                 variant="secondary"

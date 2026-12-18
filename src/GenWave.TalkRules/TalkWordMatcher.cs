@@ -15,8 +15,11 @@ public static class TalkWordMatcher
     public static IReadOnlyList<string> Find(TalkSnapshot talk, IEnumerable<string> entries) =>
         [.. entries
             .Distinct(StringComparer.Ordinal)
-            .Where(entry => !IsPartOfAName(talk, entry))
-            .Where(entry => talk.Lines.Any(line => Counts(talk, line, entry)))];
+            .Where(entry => LinesHolding(talk, entry).Any())];
+
+    /// <summary>The lines that hold the entry and count: none when the entry is part of a name. The one test <see cref="Find"/> and the usage count share.</summary>
+    public static IEnumerable<TalkLine> LinesHolding(TalkSnapshot talk, string entry) =>
+        IsPartOfAName(talk, entry) ? [] : talk.Lines.Where(line => Counts(talk, line, entry));
 
     /// <summary>True when the entry sits inside the track's, the crossing track's, a speaker's or the station's name (F221.4).</summary>
     public static bool IsPartOfAName(TalkSnapshot talk, string entry) =>

@@ -11,22 +11,19 @@ namespace GenWave.MediaLibrary.Station;
 /// switchboard's job (GenWave.TalkRules knows the rules, this project does not).
 /// </summary>
 /// <remarks>
-/// Reads come from one immutable snapshot of every row, loaded on first read and swapped out whole. A write
-/// clears it only after the upsert has committed, so the next read sees the change with no restart. A load that
-/// raced a write is never cached: the generation moves on every clear and a loader only publishes if it has not.
-/// A failed write throws and leaves the cache alone (nothing changed); a failed load throws to the caller.
+/// Reads come from one immutable snapshot of every row (<see cref="SnapshotCache{T}"/>). A write clears it only
+/// after the upsert has committed, so the next read sees the change with no restart. A failed write throws
+/// and leaves the cache alone (nothing changed); a failed load throws to the caller.
 /// </remarks>
 sealed class TalkRuleSwitchRepository(Lazy<NpgsqlDataSource> dataSource) : ITalkRuleSwitches
 {
     static readonly IReadOnlyDictionary<string, bool> NoSwitches = FrozenDictionary<string, bool>.Empty;
 
-    readonly object gate = new();
-    Snapshot? cached;
-    long generation;
+    readonly SnapshotCache<Snapshot> cache = new(ct => LoadAsync(dataSource, ct));
 
     public async ValueTask<IReadOnlyDictionary<string, bool>> GetAllAsync(TalkKinds kind, CancellationToken ct)
     {
-        var snapshot = await CurrentAsync(ct);
+        var snapshot = await cache.GetAsync(ct);
         return snapshot.ByKind.TryGetValue(kind, out var forKind) ? forKind : NoSwitches;
     }
 
@@ -45,39 +42,10 @@ sealed class TalkRuleSwitchRepository(Lazy<NpgsqlDataSource> dataSource) : ITalk
                 cancellationToken: ct));
         }
 
-        lock (gate)
-        {
-            generation++;
-            cached = null;
-        }
+        cache.Clear();
     }
 
-    async ValueTask<Snapshot> CurrentAsync(CancellationToken ct)
-    {
-        long seen;
-        lock (gate)
-        {
-            if (cached is { } hit)
-            {
-                return hit;
-            }
-
-            seen = generation;
-        }
-
-        var loaded = await LoadAsync(ct);
-        lock (gate)
-        {
-            if (generation == seen)
-            {
-                cached = loaded;
-            }
-        }
-
-        return loaded;
-    }
-
-    async Task<Snapshot> LoadAsync(CancellationToken ct)
+    static async Task<Snapshot> LoadAsync(Lazy<NpgsqlDataSource> dataSource, CancellationToken ct)
     {
         await using var conn = await dataSource.Value.OpenConnectionAsync(ct);
         var rows = await conn.QueryAsync<SwitchRow>(new CommandDefinition(
