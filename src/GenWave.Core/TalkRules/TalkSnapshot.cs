@@ -20,6 +20,9 @@ namespace GenWave.Core.TalkRules;
 /// the DJ keeps reusing; null when the talk is not a DJ line, the DJ has no lines, or the snapshot predates the field.
 /// <paramref name="HiddenOpeners"/> are openers whose lines the DJ's recent-lines prompt block leaves out (F220.31, 12-07). Set only on the
 /// pre-prompt shaping snapshot by the flow, never read by a judge and never stored (not serialized), so stored JSON is unchanged.
+/// <paramref name="ShowsRecentLines"/> is false on the pre-prompt shaping snapshot of a DJ the prompt offers no recent lines (no personality text): the rows are still
+/// there for every shaper to read (F222.3: shaping and judging decide a sign-in from the same rows), but a shaper that would put them in the prompt or spend them on a
+/// ledger must not. Same lifetime as <paramref name="HiddenOpeners"/>: never serialized, so a stored or re-judged snapshot always reads true.
 /// <paramref name="ListedWords"/> is the overused-words list this attempt was judged with (F221.13); null means the snapshot predates the field,
 /// or no list was read.
 /// </summary>
@@ -47,7 +50,8 @@ public sealed record TalkSnapshot(
     TalkList<string>? PreviousTasteNotes = null,
     TalkOpeners? Openers = null,
     TalkList<string>? ListedWords = null,
-    [property: JsonIgnore] TalkList<string>? HiddenOpeners = null)
+    [property: JsonIgnore] TalkList<string>? HiddenOpeners = null,
+    [property: JsonIgnore] bool ShowsRecentLines = true)
 {
     /// <summary>The memo this rule left, or null. A rule reads only its own (F220.8).</summary>
     public JsonElement? MemoOf(ITalkRule rule) => Memos.Find(rule.Id);

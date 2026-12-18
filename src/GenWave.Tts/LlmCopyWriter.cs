@@ -809,17 +809,15 @@ public sealed class LlmCopyWriter(
 
     /// <summary>
     /// The persona's newest utterances, newest first, in ONE store read per render: enough for the
-    /// recent-lines block (<see cref="LlmPromptBuilder.RecentLinesInPrompt"/>, F218.10/F218.37: on whenever the persona has utterances, memory budget or not) and, when
-    /// <paramref name="needHistory"/>, for the repeat check's window (F218.11) even with memory
-    /// off. Empty when there is no store or persona, or the read faults (F12.4: costs
+    /// recent-lines block (<see cref="LlmPromptBuilder.RecentLinesInPrompt"/>, F218.10/F218.37: on whenever the persona has utterances, memory budget or not) and
+    /// for the repeat check's window (F218.11) even with memory off. Always at least <see cref="RepetitionWindow"/> rows, a preview too, so the
+    /// sign-in gap can always be measured (F222.6). Empty when there is no store or persona, or the read faults (F12.4: costs
     /// the block and the recents half of the check, not the segment).
     /// </summary>
     async Task<IReadOnlyList<UtteranceEntry>> ReadRecentEntriesAsync(
-        SegmentRequest request, bool needHistory, CancellationToken ct)
+        SegmentRequest request, CancellationToken ct)
     {
-        var take = needHistory
-            ? Math.Max(RepetitionWindow, LlmPromptBuilder.RecentLinesInPrompt)
-            : LlmPromptBuilder.RecentLinesInPrompt;
+        var take = Math.Max(RepetitionWindow, LlmPromptBuilder.RecentLinesInPrompt);
         if (utteranceStore is null || request.PersonaId is not { } personaId)
             return [];
 
@@ -907,7 +905,7 @@ public sealed class LlmCopyWriter(
         SegmentRequest request, Persona? persona, PersonaCard? card, string? personaName, string? factBlock,
         string? ownerMessageCore, ContextPatterFact? patterFact, bool updateTasteMemory, bool spendQuirks, CancellationToken ct)
     {
-        var recentEntries = await ReadRecentEntriesAsync(request, needHistory: spendQuirks, ct);
+        var recentEntries = await ReadRecentEntriesAsync(request, ct);
         var taglineEntries = await ReadTaglineEntriesAsync(request, recentEntries, spendQuirks && taglineLedger is not null, ct);
         var personaId = request.PersonaId ?? persona?.Id ?? 0;
         var input = new DjLineSnapshotInput(

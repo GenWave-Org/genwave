@@ -669,7 +669,13 @@ public static class FeatureOneFlowForFlaggedTalk
         public void ACardWithASoulIsOfferedThem() => Assert.NotEmpty(shaper.Shaped[0].RecentLines);
 
         [Fact]
-        public void ABareDjIsOfferedNone() => Assert.Empty(bareShaper.Shaped[0].RecentLines);
+        public void ABareDjIsToldToShowNone() => Assert.False(bareShaper.Shaped[0].ShowsRecentLines);
+
+        [Fact]
+        public void ACardWithASoulIsToldToShowThem() => Assert.True(shaper.Shaped[0].ShowsRecentLines);
+
+        [Fact]
+        public void ABareDjsRowsStillReachTheShapers() => Assert.NotEmpty(bareShaper.Shaped[0].RecentLines);
     }
 
     // T797 note — memory recall is gated by HasPersonaSection(persona, card)
