@@ -80,19 +80,20 @@ public sealed class DjLineRulesFlow(
         Write(accepted.Request, accepted.Raw, accepted.Cleaned, accepted.Snapshot, accepted.Verdicts, TalkOutcome.Accepted);
 
     /// <summary>
-    /// The shapers' pass, over a snapshot with no line yet. A bare persona is offered no recent lines.
+    /// The shapers' pass, over a snapshot with no line yet. A bare persona is offered no recent lines: the snapshot still carries the rows
+    /// (sign-in spacing must decide from the same rows when shaping and judging, F222.3) but <see cref="TalkSnapshot.ShowsRecentLines"/> is false,
+    /// so the rules that would print or spend them hold back.
     /// With varied-openers on and an opener repeating, the snapshot carries <see cref="TalkSnapshot.HiddenOpeners"/> so the recent-lines
     /// block leaves out lines opening with it (F220.31, 12-07). Every shaper still sees every row (F220.7), so no other rule's ledger
     /// moves; the judged and stored snapshots never carry the field.
     /// </summary>
     private async ValueTask<TalkShaping> ShapeAsync(DjLineRulesRender render, CancellationToken ct)
     {
-        var input = render.OffersRecentLines
-            ? render.Input
-            : render.Input with { NewestRows = [], TaglineWindowRows = [], LastHourRows = [] };
+        var input = render.Input;
         var before = Carry(await snapshots.BuildAsync(input, ct), render, TalkMemos.Empty) with
         {
             Lines = TalkList<TalkLine>.Empty,
+            ShowsRecentLines = render.OffersRecentLines,
             HiddenOpeners = render.OffersRecentLines ? await HiddenOpenersAsync(input, ct) : null,
         };
         return await ruleBook.ShapeAsync(before, ct);
