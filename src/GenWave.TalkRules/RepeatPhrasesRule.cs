@@ -27,6 +27,10 @@ namespace GenWave.TalkRules;
 /// included, as <see cref="LlmPromptBuilder.BuildRecentLinesBlock"/> builds them for the prompt too. A preview gets the block as well
 /// (F218.37). A chat prompt has no such block today, so a chat gets no note. The "Said lately" skip list is not here: it comes from the
 /// tagline ledger and the quirks picked, so it belongs to <c>catchphrase-limits</c>, and this rule never reads that rule's memo.
+/// A DJ the prompt offers no recent lines (<see cref="TalkSnapshot.ShowsRecentLines"/> false) gets no block.
+/// The block shows each line without its sign-in (F222.5): a sentence holding the DJ's whole name goes, and so does a first sentence that opens with one
+/// of the DJ's usual openers (short: all of it; longer: just the two opener words); a line left empty is skipped and the next row fills its place, so the block holds up to <see cref="LlmPromptBuilder.RecentLinesInPrompt"/>
+/// lines. The judges still see the whole lines.
 /// The block leaves out lines whose opener is in <see cref="TalkSnapshot.HiddenOpeners"/> (F220.31, 12-07); the judge half still sees every line.
 /// </summary>
 public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalkRule, IShapingTalkRule
@@ -45,14 +49,16 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
 
     public ValueTask<RuleShaping?> ShapeAsync(TalkSnapshot before, CancellationToken ct)
     {
-        if (before.Kind != TalkKinds.DjLine || before.Speakers.FirstOrDefault() is not { } speaker)
+        if (before.Kind != TalkKinds.DjLine || !before.ShowsRecentLines || before.Speakers.FirstOrDefault() is not { } speaker)
             return ValueTask.FromResult<RuleShaping?>(null);
 
+        var usual = SignInSpacing.UsualOpeners(before);
         var newest = before.RecentLines
             .Where(row => row.PersonaId == speaker.PersonaId)
-            .Where(row => !IsHidden(before, row.Text))
+            .Select(row => SignInSpacing.WithoutSignIn(row.Text, speaker.Name, usual))
+            .OfType<string>() // a line that was only a sign-in is skipped
+            .Where(shown => !IsHidden(before, shown)) // F220.31 checks the line as shown
             .Take(LlmPromptBuilder.RecentLinesInPrompt)
-            .Select(row => row.Text)
             .ToList();
         return ValueTask.FromResult<RuleShaping?>(
             newest.Count == 0 ? null : new RuleShaping(string.Join('\n', LlmPromptBuilder.BuildRecentLinesBlock(newest)), null));
@@ -101,14 +107,14 @@ public sealed class RepeatPhrasesRule(IRepetitionCheck sharedRun) : IJudgingTalk
             AllowedPhrases: after.Kind == TalkKinds.Chat ? [] : [.. speaker.CardPhrases],
             OriginalYear: track?.OriginalYear);
         var phrases = sharedRun.Check(SoundTags.Strip(line.Text), context).Hits.Select(hit => hit.Phrase);
-        return after.Kind == TalkKinds.DjLine ? phrases.Where(phrase => !IsSignIn(phrase, speaker.Name, after.Station.Name)) : phrases;
+        return after.Kind == TalkKinds.DjLine ? phrases.Where(phrase => !HoldsStationOrDjName(phrase, speaker.Name, after.Station.Name)) : phrases;
     }
 
     /// <summary>
-    /// F220.35: a run is a sign-in when it holds the speaker's name or the station's name as a whole word sequence. Never one word of a name:
+    /// F220.35: a run is exempt as a sign-in when it holds the speaker's name or the station's name as a whole word sequence. Never one word of a name:
     /// "Captain Flip" must not exempt "flip it over to side two". A blank name never matches. Words are tokenised as the shared check does,
     /// so "GenWave's" and "genwave" agree.
     /// </summary>
-    static bool IsSignIn(string phrase, string speakerName, string stationName) =>
+    static bool HoldsStationOrDjName(string phrase, string speakerName, string stationName) =>
         WordTokens.ContainsPhrase(phrase, stationName) || WordTokens.ContainsPhrase(phrase, speakerName);
 }

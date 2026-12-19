@@ -67,6 +67,9 @@ public sealed class CatchphraseLimitsRule(
     static List<UtteranceEntry> RowsOf(TalkSnapshot before, TalkSpeaker speaker)
     {
         var shift = ShiftKey.Unscheduled(speaker.PersonaId, DateOnly.FromDateTime(before.LocalNow.Date));
+        if (!before.ShowsRecentLines)
+            return [];
+
         return before.RecentLines
             .Where(row => row.PersonaId == speaker.PersonaId)
             .Select(row => new UtteranceEntry(

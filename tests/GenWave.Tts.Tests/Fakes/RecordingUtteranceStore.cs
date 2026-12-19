@@ -29,8 +29,14 @@ public sealed class RecordingUtteranceStore : IUtteranceStore
 
     public Task MarkAiredAsync(long id, CancellationToken ct) => Task.CompletedTask;
 
-    public Task<IReadOnlyList<UtteranceEntry>> RecentAsync(long personaId, int take, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<UtteranceEntry>>(Seeded.Where(e => e.PersonaId == personaId).Take(take).ToList());
+    /// <summary>The <c>take</c> of every <see cref="RecentAsync"/> call, in order.</summary>
+    public List<int> RequestedTakes { get; } = [];
+
+    public Task<IReadOnlyList<UtteranceEntry>> RecentAsync(long personaId, int take, CancellationToken ct)
+    {
+        RequestedTakes.Add(take);
+        return Task.FromResult<IReadOnlyList<UtteranceEntry>>(Seeded.Where(e => e.PersonaId == personaId).Take(take).ToList());
+    }
 
     public Task<IReadOnlyList<UtteranceEntry>> SinceAsync(long personaId, DateTimeOffset since, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<UtteranceEntry>>(
