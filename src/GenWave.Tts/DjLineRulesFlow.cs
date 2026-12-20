@@ -90,14 +90,23 @@ public sealed class DjLineRulesFlow(
     private async ValueTask<TalkShaping> ShapeAsync(DjLineRulesRender render, CancellationToken ct)
     {
         var input = render.Input;
-        var before = Carry(await snapshots.BuildAsync(input, ct), render, TalkMemos.Empty) with
+        var before = BeforeShaping(
+            await snapshots.BuildAsync(input, ct), render,
+            render.OffersRecentLines ? await HiddenOpenersAsync(input, ct) : null);
+        return await ruleBook.ShapeAsync(before, ct);
+    }
+
+    /// <summary>
+    /// The snapshot the shapers see: the built one with no line yet and the render's break state carried. Shared with tools/PatterBench,
+    /// so the bench shapes over the same snapshot the writer does (gh-#1169).
+    /// </summary>
+    internal static TalkSnapshot BeforeShaping(TalkSnapshot built, DjLineRulesRender render, TalkList<string>? hiddenOpeners) =>
+        Carry(built, render, TalkMemos.Empty) with
         {
             Lines = TalkList<TalkLine>.Empty,
             ShowsRecentLines = render.OffersRecentLines,
-            HiddenOpeners = render.OffersRecentLines ? await HiddenOpenersAsync(input, ct) : null,
+            HiddenOpeners = hiddenOpeners,
         };
-        return await ruleBook.ShapeAsync(before, ct);
-    }
 
     private async ValueTask<TalkList<string>?> HiddenOpenersAsync(DjLineSnapshotInput input, CancellationToken ct)
     {

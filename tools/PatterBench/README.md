@@ -1,6 +1,8 @@
 # 🎙️ PatterBench
 
-Picks a model by how varied it sounds. For each model and each DJ, it asks for N breaks through the real prompt builder, with the DJ's recent lines in the prompt as on air. It runs each reply through the truth gate and writes one Markdown report. It never touches the station or its database.
+Picks a model by how varied it sounds. For each model and each DJ, it asks for N breaks through the prompt that airs: the real prompt builder with the DJ-line rules' shaping (catchphrase limits, self-name, "never mention" and the rest, under "For this break"), and the DJ's own earlier copies as recent lines. The bench has no memories, so the callbacks and never-mention rules offer nothing. Each rule's switch is its own default, not the switches your station saved. With no 7-day history the bench always counts as too few lines, so the varied-openers and usual-openers rules never apply. It runs each reply through the truth gate and writes one Markdown report. It never touches the station or its database.
+
+> ⚠️ Results from before gh-#1169 (the `RESULTS.md` run of 2026-11-09, and any report made earlier) used a prompt that never aired: it had no "For this break" section. Run them again before you trust them.
 
 ## ▶️ Run it on runes
 

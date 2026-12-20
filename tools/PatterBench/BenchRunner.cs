@@ -5,8 +5,8 @@ using GenWave.Core.Domain;
 using GenWave.Tts;
 
 /// <summary>
-/// Runs N breaks for each model and persona through the real prompt builder and truth gate. Every break
-/// of a persona sees that persona's own earlier copies in the recent-lines block, as on air with memory on.
+/// Runs N breaks for each model and persona with the prompt that airs (the DJ-line rules' shaping through the real prompt builder,
+/// <see cref="AiredPromptShaper"/>) and the truth gate. Every break of a persona sees that persona's own earlier copies as its recent lines.
 /// </summary>
 internal sealed class BenchRunner(HttpClient http, BenchArgs args, TimeProvider clock)
 {
@@ -31,7 +31,7 @@ internal sealed class BenchRunner(HttpClient http, BenchArgs args, TimeProvider 
         string model, string slug, PersonaCard card, CancellationToken ct)
     {
         var random = new Random(BenchFixtures.Seed);
-        var selector = new BenchQuirkSelector(random);
+        var shaper = new AiredPromptShaper(card, random);
         var copies = new List<string>();
         var latencies = new List<TimeSpan>();
         var gatePasses = 0;
@@ -41,11 +41,7 @@ internal sealed class BenchRunner(HttpClient http, BenchArgs args, TimeProvider 
         for (var i = 0; i < args.Breaks; i++)
         {
             var request = BenchFixtures.RequestFor(i, card.Name);
-            var mentionOwnName = random.NextDouble() < LlmPromptBuilder.SelfNameMentionProbability;
-            var quirks = await selector.SelectAsync(null, card, null, spend: true, ct);
-            var recent = Enumerable.Reverse(copies).Take(MemoryBudget.Standard.RecentLines).ToList();
-            var prompt = BreakPromptComposer.Compose(new BreakPromptInputs(
-                request, null, card, mentionOwnName, quirks, recent, cfg.MaxCopyChars, BenchFixtures.LocalNow, []));
+            var prompt = await shaper.ComposeAsync(request, copies, cfg.MaxCopyChars, ct);
 
             var started = clock.GetTimestamp();
             var reply = await PostAsync(requestUri, cfg, prompt, ct);
