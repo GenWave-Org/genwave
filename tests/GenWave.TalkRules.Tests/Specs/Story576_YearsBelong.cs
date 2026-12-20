@@ -9,8 +9,6 @@ namespace GenWave.TalkRules.Tests.Specs;
 
 public static class FeatureYearsBelong
 {
-    private static readonly TalkTrack NoYear = new("Song", "Artist", "Album", null, null);
-
     private static TalkTrack Track(int? year, string title = "Song", string? album = "Album", TalkTrack? crossing = null) =>
         new(title, "Artist", album, year, crossing);
 
@@ -274,14 +272,10 @@ public static class FeatureYearsBelong
     }
 
     // Sad path
-    // AC10 — no track, or a track with no year
-    public sealed class ScenarioNoTrackYear
+    // AC10 — no track at all (a track with no year is judged since gh-#1165, see Gh1165_YearsOnAnUntaggedTrack)
+    public sealed class ScenarioNoTrack
     {
         [Fact]
-        public void NoFlag()
-        {
-            Assert.Null(Judge("Back in 1972.", null));
-            Assert.Null(Judge("Back in 1972.", NoYear));
-        }
+        public void NoFlag() => Assert.Null(Judge("Back in 1972.", null));
     }
 }
