@@ -107,7 +107,9 @@ namespace GenWave.Host.Api;
 /// never get a write stamped — an unknown id is 404, a non-draft
 /// row is 409 <c>ad_write_not_draft</c>, an already-claimed row is 409 <c>ad_job_busy</c>, and a
 /// station-wide queue already at <see cref="AdsOptions.JobQueueCapacity"/> is 429
-/// <c>ad_job_queue_full</c>. A successful enqueue answers 202 with the row's fresh <c>job</c> object —
+/// <c>ad_job_queue_full</c>; 503 <c>ad_llm_unavailable</c> while the language model is unreachable
+/// (<see cref="DegradationMode.Hard"/>, gh-#1199 — refused before anything is queued). A successful
+/// enqueue answers 202 with the row's fresh <c>job</c> object —
 /// the write itself lands asynchronously; a caller polls <c>GET /api/ads/{id}</c> to see it finish.
 /// <c>DELETE /api/ads/{id}/job</c> cancels whatever is queued or running for that id and clears the
 /// stamp, idempotently — a row with no active job still answers 204 (<see cref="AdSpotJobService.CancelAsync"/>'s
@@ -152,6 +154,7 @@ public sealed class AdsController(
     AdSpotLocatorRoots locatorRoots,
     IConfiguration configuration,
     IActiveVoiceEngine activeEngine,
+    IDegradationModeReader degradationMode,
     ILogger<AdsController> logger) : ControllerBase
 {
     const int DefaultLimit = 50;
@@ -618,13 +621,18 @@ public sealed class AdsController(
     /// <see cref="AdSpot.Brief"/> and sponsor. Legal only against <see cref="AdState.Draft"/> (409
     /// <c>ad_write_not_draft</c> otherwise — checked here and again in the claim itself, gh-#726). An unknown
     /// id is 404; an already-claimed row is 409 <c>ad_job_busy</c>; a full station-wide queue is 429
-    /// <c>ad_job_queue_full</c>. A successful enqueue answers 202 with the row's fresh state (a fresh
+    /// <c>ad_job_queue_full</c>; 503 <c>ad_llm_unavailable</c> while the language model is unreachable
+    /// (<see cref="DegradationMode.Hard"/>, gh-#1199 — refused before anything is queued). A successful
+    /// enqueue answers 202 with the row's fresh state (a fresh
     /// read, since <see cref="AdSpotJobService.TryEnqueueAsync"/> already stamped it) — the write itself
     /// lands asynchronously.
     /// </summary>
     [HttpPost("{id:long}/write")]
     public async Task<IActionResult> Write(long id, CancellationToken ct)
     {
+        if (degradationMode.CurrentMode == DegradationMode.Hard)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, AdLlmUnavailableProblem.Create());
+
         var spot = await spotStore.GetByIdAsync(id, ct);
         if (spot is null)
             return NotFound();

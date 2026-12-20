@@ -169,6 +169,11 @@ export function AdSpotRow({ spot, onChanged, onEdit, timeZone }: AdSpotRowProps)
             {shortfallMessage(spot.scriptShortfall.readSeconds, spot.scriptShortfall.minimumSeconds, spot.spotSeconds)}
           </p>
         )}
+        {spot.state === "draft" && spot.job !== null && spot.job.kind === null && spot.job.failedKind === "write" && (
+          <p className="mt-1 text-[0.78rem] text-danger">
+            Writing the script failed. Open the spot and click Write it for me to try again.
+          </p>
+        )}
         {spot.state === "failed" && spot.failReason !== null && (
           <p className="mt-1 text-[0.78rem] text-danger">Failed: {spot.failReason}</p>
         )}
