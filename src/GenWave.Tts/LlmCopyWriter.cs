@@ -1029,16 +1029,9 @@ public sealed class LlmCopyWriter(
                 render,
                 shaping =>
                 {
-                    var rulesPrompt = BreakPromptComposer.Compose(new BreakPromptInputs(
-                        request, persona, card, MentionOwnName: false, Quirks: null, RecentLines: [], cfg.MaxCopyChars,
-                        stationLocalNow, PreviouslyVoicedTasteNotes: [])
-                    {
-                        SoundTags = soundTagOffers?.Current,
-                        AnnouncementMessage = requiredCore,
-                        PatterFact = patterFact?.Fact,
-                        OriginalYear = render.Input.OriginalYear,
-                        Shaping = shaping,
-                    });
+                    var rulesPrompt = BreakPromptComposer.ComposeAired(
+                        request, persona, card, cfg.MaxCopyChars, stationLocalNow, shaping,
+                        new AiredBreakExtras(soundTagOffers?.Current, requiredCore, patterFact?.Fact, render.Input.OriginalYear));
                     systemPrompt = rulesPrompt.System;
                     userPrompt = rulesPrompt.User;
                     return rulesPrompt;

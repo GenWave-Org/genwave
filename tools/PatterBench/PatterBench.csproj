@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- F218.27: the patter bench references GenWave.Tts only (the real prompt builder and truth gate).
-       It does not reference GenWave.Memory: the scoring is plain n-gram counting and lives here.
+  <!-- F218.27: the patter bench builds the prompt that airs: the real prompt builder and truth gate (GenWave.Tts) with the
+       DJ-line rules' shaping (GenWave.TalkRules, and GenWave.Memory for the quirk pick and tagline ledger, gh-#1169).
+       The scoring is plain n-gram counting and lives here.
        It is a developer tool; it never ships in a Dockerfile or compose file. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -16,6 +17,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GenWave.Tts\GenWave.Tts.csproj" />
+    <ProjectReference Include="..\..\src\GenWave.Memory\GenWave.Memory.csproj" />
+    <ProjectReference Include="..\..\src\GenWave.TalkRules\GenWave.TalkRules.csproj" />
   </ItemGroup>
 
   <ItemGroup>
