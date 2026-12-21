@@ -78,7 +78,7 @@ namespace GenWave.Host.Api;
 [Authorize(Policy = AuthorizationPolicies.Curation)]
 public sealed class AdBriefsController(
     IAdBriefStore briefStore, ISponsorStore sponsorStore, AdBriefSuggester suggester,
-    IAdSpotStore spotStore, AdSpotJobService jobService,
+    IAdSpotStore spotStore, AdSpotJobService jobService, IDegradationModeReader degradationMode,
     ILogger<AdBriefsController> logger) : ControllerBase
 {
     // ProblemDetails.Type tokens (the SponsorsController/JinglePackController precedent) — one per
@@ -342,12 +342,17 @@ public sealed class AdBriefsController(
     /// POST /api/ad-briefs/{id}/write-spot (gh-#690) — creates an empty draft from the brief and queues the
     /// same write job as the spot editor's "Write it for me" (one at a time, station-wide). 202 with the
     /// draft's id; the script lands when the job finishes (or the draft shows the job's error). 404 unknown
-    /// brief. 429 <c>ad_job_queue_full</c> when the job queue is full — the draft stays, so the owner can
+    /// brief. 503 <c>ad_llm_unavailable</c> while the station can't reach its language model
+    /// (<see cref="DegradationMode.Hard"/>, gh-#1199) — refused BEFORE the draft is created, so nothing is
+    /// left behind. 429 <c>ad_job_queue_full</c> when the job queue is full — the draft stays, so the owner can
     /// write it from the Draft tab later. Never renders and never approves: the owner reviews it first.
     /// </summary>
     [HttpPost("{id:long}/write-spot")]
     public async Task<IActionResult> WriteSpot(long id, CancellationToken ct)
     {
+        if (degradationMode.CurrentMode == DegradationMode.Hard)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, AdLlmUnavailableProblem.Create());
+
         var brief = (await briefStore.ListAllAsync(ct)).FirstOrDefault(row => row.Id == id);
         if (brief is null)
             return NotFound();

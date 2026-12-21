@@ -397,7 +397,7 @@ async function postAdJob(id: number, kind: AdJobKind): Promise<AdMutationOutcome
 
 /** `POST /api/ads/{id}/write` (SPEC F174.3; PLAN T441) — enqueues the station's own "write it for
  * me" job; 202 carries the fresh row with `job` now set. 409 `ad_write_not_draft`/`ad_job_busy`,
- * 429 `ad_job_queue_full`. */
+ * 429 `ad_job_queue_full`, 503 `ad_llm_unavailable` (the station can't use its language model). */
 export const writeSpot = (id: number): Promise<AdMutationOutcome> => postAdJob(id, "write");
 
 /** `POST /api/ads/{id}/preview` (SPEC F174.4; PLAN T442) — enqueues a preview render; 202 carries
@@ -675,7 +675,7 @@ export type AdBriefWriteSpotOutcome = { ok: true; spotId: number } | { ok: false
 
 /** `POST /api/ad-briefs/{id}/write-spot` (gh-#690) — a new draft from the brief, with its script written by the
  * station in the background. 429 when the station's job queue is full (the draft is kept); the server's message is
- * shown as-is. */
+ * shown as-is. 503 `ad_llm_unavailable` (no draft is made) reads the same way. */
 export async function writeSpotFromBrief(briefId: number): Promise<AdBriefWriteSpotOutcome> {
   let response: Response;
   try {
