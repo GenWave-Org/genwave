@@ -3,9 +3,9 @@
 // BDD specification — xUnit. Real radio DJs occasionally say their own name on air. On a
 // SelfNameMentionProbability fraction of persona-voiced breaks, the persona section carries one
 // extra instruction line asking the DJ to work their own name in naturally. The roll itself is
-// taken at the call site (LlmCopyWriter) — the builder stays pure — so these specs drive the
-// mentionOwnName parameter directly and pin the persona gate: no persona, no line, whatever the
-// roll said.
+// taken by the self-name rule (TalkRules Story570_ClockNameTasteFlavourShapers), which offers the
+// line under "For this break"; the persona section itself carries no name line. These specs pin the
+// line's text (BuildSelfNameMentionLine, which the rule calls) and that the persona section stays clean.
 
 using GenWave.Core.Domain;
 
@@ -27,56 +27,44 @@ public static class FeatureDjSelfNameMention
             Lore: [],
             Corrections: []);
 
-    public static class ScenarioRolledTrueOnAPersonaVoicedBreak
+    public static class ScenarioTheNameLine
     {
         [Fact]
-        public static void The_section_asks_the_dj_to_work_their_own_name_in()
+        public static void The_line_asks_the_dj_to_work_their_own_name_in()
         {
-            // Given a persona-voiced break whose roll came up true
-            var section = LlmPromptBuilder.BuildPersonaSection(BuildPersona(), BuildCard(), mentionOwnName: true);
+            var line = LlmPromptBuilder.BuildSelfNameMentionLine("DJ Nova");
 
-            // Then the name line rides beneath the persona section, naming the DJ
-            Assert.NotNull(section);
-            Assert.Contains("Name note: your on-air name is DJ Nova", section);
-            Assert.Contains("work your own name", section);
+            Assert.Contains("Name note: your on-air name is DJ Nova", line);
+            Assert.Contains("work your own name", line);
         }
     }
 
-    public static class ScenarioRolledFalseOnAPersonaVoicedBreak
+    public static class ScenarioThePersonaSectionCarriesNoNameLine
     {
         [Fact]
         public static void The_section_carries_no_name_line()
         {
-            // Given the same persona on a break whose roll came up false
-            var section = LlmPromptBuilder.BuildPersonaSection(BuildPersona(), BuildCard(), mentionOwnName: false);
+            var section = LlmPromptBuilder.BuildPersonaSection(BuildPersona(), BuildCard());
 
-            // Then the section is untouched — no name line
             Assert.NotNull(section);
             Assert.DoesNotContain("Name note:", section);
         }
     }
 
-    public static class ScenarioNoPersonaNeverCarriesTheLine
+    public static class ScenarioNoPersonaNeverHasASection
     {
         [Fact]
-        public static void No_persona_yields_no_line_regardless_of_the_roll()
+        public static void No_persona_yields_no_section()
         {
-            // Given no persona at all, on a rolled-true break
-            var section = LlmPromptBuilder.BuildPersonaSection(persona: null, card: null, mentionOwnName: true);
-
-            // Then there is no section for the line to ride on
-            Assert.Null(section);
+            Assert.Null(LlmPromptBuilder.BuildPersonaSection(persona: null, card: null));
         }
 
         [Fact]
-        public static void A_persona_with_nothing_to_show_stays_neutral_even_when_rolled_true()
+        public static void A_persona_with_nothing_to_show_stays_neutral()
         {
-            // Given a named persona whose soul and quirks are both empty — the "neutral otherwise"
-            // half of F35.2: such a persona falls back to the neutral scaffold, and the name line
-            // is a rider on an actual persona section, never a section by itself
-            var section = LlmPromptBuilder.BuildPersonaSection(BuildPersona(), BuildCard(soul: ""), mentionOwnName: true);
-
-            Assert.Null(section);
+            // The "neutral otherwise" half of F35.2: a named persona whose soul and quirks are both empty
+            // falls back to the neutral scaffold.
+            Assert.Null(LlmPromptBuilder.BuildPersonaSection(BuildPersona(), BuildCard(soul: "")));
         }
     }
 }

@@ -62,7 +62,7 @@ public static class FeatureCallbacksAndNeverMentionShapers
 
     private static readonly TalkShaping Nothing = new(TalkList<string>.Empty, TalkMemos.Empty, TalkList<string>.Empty);
 
-    // F218.40, F218.44 — the offer is made in the shape, text from the one builder the legacy prompt uses
+    // F218.40, F218.44 — the offer is made in the shape, text from the one builder
     public sealed class ScenarioCallbacksShapes : IAsyncLifetime
     {
         private readonly CallbackStoreOfOneMemory store = new(Remembered);
@@ -341,7 +341,7 @@ public static class FeatureCallbacksAndNeverMentionShapers
         public void TheBookReportsCouldNotRecord() => Assert.Equal(CallbackOfferMemo.RuleId, string.Join(", ", failed));
     }
 
-    // F218.19 — never-mention offers the list the legacy persona section carries, from the one builder
+    // F218.19 — never-mention offers the list from the one builder
     public sealed class ScenarioNeverMentionShapes : IAsyncLifetime
     {
         private readonly RecordingMemoryRecall recall = new("the night the transmitter failed", "Daisy the dog");

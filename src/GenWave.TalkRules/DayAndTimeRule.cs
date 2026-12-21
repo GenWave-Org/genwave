@@ -6,8 +6,8 @@ namespace GenWave.TalkRules;
 /// <summary>
 /// Right day and time. Judging: calls <see cref="CopyClaims.CheckClock"/> on the station's local time. A DJ line
 /// exempts the track's title and the owner's message; every kind exempts the station's own name.
-/// <para>Shaping (T798): tells the writer the clock before it writes, as <see cref="LlmPromptBuilder.BuildClockGuardLine"/> builds it for the legacy
-/// system prompt (and for the chat system prompt) too, on the snapshot's local time. It reaches a DJ line and a chat, the kinds the check covers:
+/// <para>Shaping (T798): tells the writer the clock before it writes, as <see cref="LlmPromptBuilder.BuildClockGuardLine"/> builds it
+/// (crosstalk uses the same line), on the snapshot's local time. It reaches a DJ line and a chat, the kinds the check covers:
 /// today's guard rides every DJ render, preview and announcement included, and every chat. It marks nothing and keeps no state.</para>
 /// </summary>
 public sealed class DayAndTimeRule : IJudgingTalkRule, IShapingTalkRule

@@ -106,20 +106,12 @@ static class GoldenPromptFixtures
                 TasteNotes: tasteNotes, ExtraLineTaken: fixture.Fact is not null,
                 PreviousTasteNotes: fixture.CapturesSecondBreak ? tasteNotes : null); // the earlier break the writer airs first
             var shaping = await book.ShapeAsync(before, CancellationToken.None);
-            var ask = (before with { Memos = shaping.Memos }).MemoOf(callbacksRule)
-                ?.Deserialize<CallbackOfferMemo>(TalkSnapshotJson.Options)?.Ask;
 
-            BreakPromptInputs Inputs() => new(
-                fixture.Request, null, Card("DJ Nova"), true, null, [], Llm.MaxCopyChars, Now,
-                fixture.CapturesSecondBreak ? tasteNotes : [])
-            {
-                PatterFact = fixture.Fact?.Fact,
-                ShowFlavor = fixture.Flavor,
-                SoundTags = SoundTags,
-                AnnouncementMessage = fixture.Announcement,
-            };
-
-            composed.Add(new Composed(fixture.Name, BreakPromptComposer.Compose(Inputs() with { Callback = ask, Shaping = shaping })));
+            composed.Add(new Composed(
+                fixture.Name,
+                BreakPromptComposer.ComposeAired(
+                    fixture.Request, null, Card("DJ Nova"), Llm.MaxCopyChars, Now, shaping,
+                    new AiredBreakExtras(SoundTags, fixture.Announcement, fixture.Fact?.Fact))));
         }
 
         return composed;

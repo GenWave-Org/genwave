@@ -11,45 +11,26 @@ namespace GenWave.Tts;
 internal static class BreakPromptComposer
 {
     /// <summary>
-    /// The prompt a DJ line airs with: the rules' <paramref name="shaping"/> over the break's own inputs. Everything the shaped form
-    /// ignores (self-name roll, quirk pick, recent lines, taste notes) is left out here, because the rules carry it.
+    /// The prompt a DJ line airs with: the rules' <paramref name="shaping"/> over the break's own inputs. The rules carry the
+    /// self-name roll, quirk pick, recent lines, taste notes, show flavour, callback ask and the clock guard line, so none
+    /// of them is an input here.
     /// </summary>
     public static BreakPrompt ComposeAired(
         SegmentRequest request, Persona? persona, PersonaCard? card, int maxCopyChars, DateTimeOffset stationLocalNow,
-        TalkShaping shaping, AiredBreakExtras? extras = null) =>
-        Compose(new BreakPromptInputs(
-            request, persona, card, MentionOwnName: false, Quirks: null, RecentLines: [], maxCopyChars, stationLocalNow,
-            PreviouslyVoicedTasteNotes: [])
-        {
-            SoundTags = extras?.SoundTags,
-            AnnouncementMessage = extras?.AnnouncementMessage,
-            PatterFact = extras?.PatterFact,
-            OriginalYear = extras?.OriginalYear,
-            Shaping = shaping,
-        });
-
-    public static BreakPrompt Compose(BreakPromptInputs inputs)
+        TalkShaping shaping, AiredBreakExtras? extras = null)
     {
-        var shaped = inputs.Shaping is not null;
-        var personaSection = shaped
-            ? LlmPromptBuilder.BuildShapedPersonaSection(inputs.Persona, inputs.Card)
-            : LlmPromptBuilder.BuildPersonaSection(
-                inputs.Persona, inputs.Card, inputs.MentionOwnName, inputs.Quirks, inputs.RecentLines, inputs.Taglines,
-                inputs.Memory);
         var system = LlmPromptBuilder.BuildSystemPrompt(
-            personaSection,
-            inputs.MaxCopyChars,
-            shaped ? null : inputs.StationLocalNow, // the clock guard line rides under "For this break" in rules form
-            inputs.SoundTags,
-            inputs.Shaping?.ForThisBreak(),
-            shaped ? LlmPromptBuilder.HasPersonaSection(inputs.Persona, inputs.Card) : null);
+            LlmPromptBuilder.BuildShapedPersonaSection(persona, card),
+            maxCopyChars,
+            extras?.SoundTags,
+            shaping.ForThisBreak(),
+            LlmPromptBuilder.HasPersonaSection(persona, card));
 
-        var clockLine = LlmPromptBuilder.BuildStationClockLine(inputs.StationLocalNow);
-        var user = inputs.AnnouncementMessage is { } message
-            ? LlmPromptBuilder.BuildAnnouncementUserContent(inputs.Request, clockLine, message)
+        var clockLine = LlmPromptBuilder.BuildStationClockLine(stationLocalNow);
+        var user = extras?.AnnouncementMessage is { } message
+            ? LlmPromptBuilder.BuildAnnouncementUserContent(request, clockLine, message)
             : LlmPromptBuilder.BuildUserContent(
-                inputs.Request, clockLine, shaped ? [] : inputs.PreviouslyVoicedTasteNotes, inputs.PatterFact,
-                shaped ? null : inputs.ShowFlavor, shaped ? null : inputs.Callback, inputs.OriginalYear);
+                request, clockLine, extras?.PatterFact, extras?.OriginalYear);
 
         return new BreakPrompt(system, user);
     }

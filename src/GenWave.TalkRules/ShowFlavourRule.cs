@@ -9,7 +9,7 @@ namespace GenWave.TalkRules;
 /// Show flavour. Shaping only: on an on-air lead-in or back-announce (<see cref="LlmPromptBuilder.IsPatterFactKind"/>) whose one extra line is
 /// still free (<see cref="TalkSnapshot.ExtraLineTaken"/> false: no context fact, no crosstalk), takes the show's due line from
 /// <see cref="IShowFlavorLineSource"/> (<c>ShowFlavorLineGate</c>) once, as <c>LlmCopyWriter.TakeDueShowFlavorLineForOnAirRender</c> does today.
-/// The note is <see cref="LlmPromptBuilder.BuildShowFlavorPatterLine"/>, the line the legacy user prompt carries too. The take consumes the show's
+/// The note is <see cref="LlmPromptBuilder.BuildShowFlavorPatterLine"/>. The take consumes the show's
 /// cadence window, so nothing is asked of the source unless the line can ride. It marks nothing and keeps no state. A fault in the source is not
 /// swallowed here: the rule book reports it as "Could not shape" (F220.9).
 /// </summary>
