@@ -46,7 +46,7 @@ public static class FeatureContextSegmentsAir
         public void PromptContainsTheProvidersFacts()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                ContextRequest("Sunny and seventy-two degrees."), StationClockLine, previouslyVoicedTasteNotes: []);
+                ContextRequest("Sunny and seventy-two degrees."), StationClockLine);
 
             Assert.Contains("Sunny and seventy-two degrees.", content);
         }
@@ -55,7 +55,7 @@ public static class FeatureContextSegmentsAir
         public void PromptCarriesTheDoNotAddFactsNewsPosture()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                ContextRequest("Sunny and seventy-two degrees."), StationClockLine, previouslyVoicedTasteNotes: []);
+                ContextRequest("Sunny and seventy-two degrees."), StationClockLine);
 
             Assert.Contains("Use only these facts. Do not add facts.", content);
         }
@@ -64,7 +64,7 @@ public static class FeatureContextSegmentsAir
         public void PromptStatesItsOwnSegmentRole()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                ContextRequest("Sunny and seventy-two degrees."), StationClockLine, previouslyVoicedTasteNotes: []);
+                ContextRequest("Sunny and seventy-two degrees."), StationClockLine);
 
             Assert.Contains("context segment", content);
         }
@@ -75,7 +75,7 @@ public static class FeatureContextSegmentsAir
             // Golden-string pin (mirrors Story243's own SignOffPromptMatchesExpectedContentByteForByte):
             // any added, removed, or reordered line fails this fact, not just a missing fact/posture.
             var content = LlmPromptBuilder.BuildUserContent(
-                ContextRequest("Sunny and seventy-two degrees."), StationClockLine, previouslyVoicedTasteNotes: []);
+                ContextRequest("Sunny and seventy-two degrees."), StationClockLine);
 
             const string Expected =
                 "Station: GenWave\n" +
@@ -100,7 +100,7 @@ public static class FeatureContextSegmentsAir
                 SegmentKind.LeadIn, "af_heart", "GenWave",
                 new MediaItem("m1", "/media/m1.mp3", "Song", default), FixedLocalNow, StationId);
 
-            var content = LlmPromptBuilder.BuildUserContent(request, StationClockLine, previouslyVoicedTasteNotes: []);
+            var content = LlmPromptBuilder.BuildUserContent(request, StationClockLine);
 
             const string Expected =
                 "Station: GenWave\n" +
@@ -119,7 +119,7 @@ public static class FeatureContextSegmentsAir
             // request with no ContextFacts at all (PersonaController.Preview's own shape, no provider
             // behind it) must never emit a contentless "Facts:  Use only these facts. Do not add
             // facts." line.
-            var content = LlmPromptBuilder.BuildUserContent(ContextRequest(null), StationClockLine, previouslyVoicedTasteNotes: []);
+            var content = LlmPromptBuilder.BuildUserContent(ContextRequest(null), StationClockLine);
 
             Assert.DoesNotContain("Facts:", content);
         }
@@ -127,7 +127,7 @@ public static class FeatureContextSegmentsAir
         [Fact]
         public void BlankContextFactsProducesNoFactsBlock()
         {
-            var content = LlmPromptBuilder.BuildUserContent(ContextRequest("   "), StationClockLine, previouslyVoicedTasteNotes: []);
+            var content = LlmPromptBuilder.BuildUserContent(ContextRequest("   "), StationClockLine);
 
             Assert.DoesNotContain("Facts:", content);
         }
@@ -138,7 +138,7 @@ public static class FeatureContextSegmentsAir
             // T224 review rider (T225): with no ContextFacts, the role line must not promise "from
             // the facts given below" — a preview prompt (no provider, ContextFacts always null) would
             // otherwise reference a facts block that never follows it, an inconsistent prompt.
-            var content = LlmPromptBuilder.BuildUserContent(ContextRequest(null), StationClockLine, previouslyVoicedTasteNotes: []);
+            var content = LlmPromptBuilder.BuildUserContent(ContextRequest(null), StationClockLine);
 
             Assert.Contains("context segment", content);
             Assert.DoesNotContain("from the facts given below", content);

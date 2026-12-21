@@ -50,7 +50,7 @@ public static class FeatureClockNameTasteFlavourShapers
 
     private static readonly TalkShaping Nothing = new(TalkList<string>.Empty, TalkMemos.Empty, TalkList<string>.Empty);
 
-    // F138.5 — the clock guard line, from the one builder the legacy system prompt uses
+    // F138.5 — the clock guard line, from LlmPromptBuilder.BuildClockGuardLine
     public sealed class ScenarioTheClockIsShapedForADjLine : IAsyncLifetime
     {
         private TalkShaping shaping = Nothing;
@@ -245,7 +245,7 @@ public static class FeatureClockNameTasteFlavourShapers
         public void NoNoteIsOffered() => Assert.Empty(shaping.PromptNotes);
     }
 
-    // F116.3 — the due line, from the one builder the legacy user prompt uses
+    // F116.3 — the due line, from LlmPromptBuilder.BuildShowFlavorPatterLine
     public sealed class ScenarioAShowLineIsDue : IAsyncLifetime
     {
         private readonly CountingShowFlavorSource source = new(Flavor);

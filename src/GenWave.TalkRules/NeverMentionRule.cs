@@ -7,7 +7,7 @@ namespace GenWave.TalkRules;
 /// <summary>
 /// Never mention what is finished. Offers the DJ the claims they have just let go of, as a "Never mention:" list, so they do not bring a
 /// finished topic back (F218.19). Shaping only: where <see cref="MemoryBreakGate"/> opens memory, the note is the list from
-/// <see cref="IMemoryRecallSource.NeverMentionAsync"/> as <see cref="LlmPromptBuilder.BuildMemoryBlocks"/> builds it for the legacy persona section too.
+/// <see cref="IMemoryRecallSource.NeverMentionAsync"/> as <see cref="LlmPromptBuilder.BuildMemoryBlocks"/> builds it.
 /// An empty list is no note. It marks nothing and keeps no state. A fault is not swallowed here: the rule book reports it as "Could not shape" (F220.9).
 /// </summary>
 public sealed class NeverMentionRule(IMemoryRecallSource recall, IMemoryBreakGate gate) : IShapingTalkRule

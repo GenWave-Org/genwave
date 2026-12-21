@@ -42,7 +42,7 @@ public static class FeatureDjsHandOffAudibly
         public void SignOffPromptNamesTheCounterpartWhenPresent()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine);
 
             Assert.Contains("Nite Owl", content);
         }
@@ -51,7 +51,7 @@ public static class FeatureDjsHandOffAudibly
         public void SignOffPromptGuidesMusicOnlyPhrasingWhenCounterpartAbsent()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOff, counterpartName: null), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOff, counterpartName: null), StationClockLine);
 
             Assert.Contains("music-only", content);
             Assert.Contains("never invent a name, show, or time", content);
@@ -61,7 +61,7 @@ public static class FeatureDjsHandOffAudibly
         public void SignOnPromptNamesTheCounterpartWhenPresent()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOn, "Daybreak Dana"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOn, "Daybreak Dana"), StationClockLine);
 
             Assert.Contains("Daybreak Dana", content);
         }
@@ -70,7 +70,7 @@ public static class FeatureDjsHandOffAudibly
         public void SignOnPromptGuidesNonstopMusicPhrasingWhenCounterpartAbsent()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOn, counterpartName: null), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOn, counterpartName: null), StationClockLine);
 
             Assert.Contains("nonstop music", content);
             Assert.Contains("never invent a DJ, show, or time", content);
@@ -85,7 +85,7 @@ public static class FeatureDjsHandOffAudibly
             // survived it. Asserting the FULL BuildUserContent output against a fixed clock instead
             // means any added, removed, or reordered line fails this fact, not just a wrong name.
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine);
 
             const string Expected =
                 "Station: GenWave\n" +
@@ -103,7 +103,7 @@ public static class FeatureDjsHandOffAudibly
         public void SignOffPromptStatesItsOwnSegmentRole()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine);
 
             Assert.Contains("sign-off", content);
         }
@@ -112,7 +112,7 @@ public static class FeatureDjsHandOffAudibly
         public void SignOnPromptStatesItsOwnSegmentRole()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOn, "Daybreak Dana"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOn, "Daybreak Dana"), StationClockLine);
 
             Assert.Contains("sign-on", content);
         }

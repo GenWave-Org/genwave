@@ -91,7 +91,7 @@ public static class FeatureDislikeRulesNeverSpokenAsTaste
         static string AssembledPrompt() =>
             LlmPromptBuilder.BuildUserContent(
                 LeadInRequest(Pick(ArtistRule("Valerie June", 0.5), GenreRule("Synthwave", -0.6))),
-                ClockLine, []);
+                ClockLine);
 
         [Fact]
         public static void TheTasteLineNeverNamesTheDislike()
@@ -125,7 +125,7 @@ public static class FeatureDislikeRulesNeverSpokenAsTaste
         public static void NoTasteLineAppears()
         {
             var prompt = LlmPromptBuilder.BuildUserContent(
-                LeadInRequest(Pick(GenreRule("Synthwave", -0.6))), ClockLine, []);
+                LeadInRequest(Pick(GenreRule("Synthwave", -0.6))), ClockLine);
 
             Assert.DoesNotContain("Taste note", prompt);
         }
@@ -136,8 +136,8 @@ public static class FeatureDislikeRulesNeverSpokenAsTaste
             // The all-dislike case degrades to exactly the empty-FiredRules shape — no replacement
             // line of any kind (gh-#291: excluded, never rephrased).
             var dislikeOnly = LlmPromptBuilder.BuildUserContent(
-                LeadInRequest(Pick(GenreRule("Synthwave", -0.6))), ClockLine, []);
-            var noRules = LlmPromptBuilder.BuildUserContent(LeadInRequest(Pick()), ClockLine, []);
+                LeadInRequest(Pick(GenreRule("Synthwave", -0.6))), ClockLine);
+            var noRules = LlmPromptBuilder.BuildUserContent(LeadInRequest(Pick()), ClockLine);
 
             Assert.Equal(noRules, dislikeOnly);
         }
@@ -148,7 +148,7 @@ public static class FeatureDislikeRulesNeverSpokenAsTaste
             // Boundary pin: weight 0 voted neither way — no vote, no credit (DescribeFiredRules
             // keeps strictly-positive weights only).
             var prompt = LlmPromptBuilder.BuildUserContent(
-                LeadInRequest(Pick(GenreRule("Synthwave", 0.0))), ClockLine, []);
+                LeadInRequest(Pick(GenreRule("Synthwave", 0.0))), ClockLine);
 
             Assert.DoesNotContain("Taste note", prompt);
         }

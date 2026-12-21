@@ -31,8 +31,7 @@ public static class FeatureStraddleHandoff
         public void SignOnPromptNamesTheCrossingTrackWhenCaptured()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                SignOnRequest("Nite Owl", "Midnight Drive", "The Testers"), StationClockLine,
-                previouslyVoicedTasteNotes: []);
+                SignOnRequest("Nite Owl", "Midnight Drive", "The Testers"), StationClockLine);
 
             Assert.Contains("Midnight Drive", content);
             Assert.Contains("The Testers", content);
@@ -42,8 +41,7 @@ public static class FeatureStraddleHandoff
         public void SignOnPromptCanAlsoThankTheCounterpart()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                SignOnRequest("Nite Owl", "Midnight Drive", "The Testers"), StationClockLine,
-                previouslyVoicedTasteNotes: []);
+                SignOnRequest("Nite Owl", "Midnight Drive", "The Testers"), StationClockLine);
 
             Assert.Contains("Nite Owl", content);
             Assert.Contains("thank", content, StringComparison.OrdinalIgnoreCase);
@@ -55,8 +53,7 @@ public static class FeatureStraddleHandoff
             // The one-sided straddle (F92.3's "into music-only" predecessor, no SignOff at all) —
             // the crossing-track line stands on its own with no counterpart to thank.
             var content = LlmPromptBuilder.BuildUserContent(
-                SignOnRequest(counterpartName: null, "Midnight Drive", "The Testers"), StationClockLine,
-                previouslyVoicedTasteNotes: []);
+                SignOnRequest(counterpartName: null, "Midnight Drive", "The Testers"), StationClockLine);
 
             Assert.Contains("Midnight Drive", content);
         }
@@ -65,8 +62,7 @@ public static class FeatureStraddleHandoff
         public void SignOnPromptOmitsArtistWhenUntagged()
         {
             var content = LlmPromptBuilder.BuildUserContent(
-                SignOnRequest("Nite Owl", "Midnight Drive", crossingTrackArtist: null), StationClockLine,
-                previouslyVoicedTasteNotes: []);
+                SignOnRequest("Nite Owl", "Midnight Drive", crossingTrackArtist: null), StationClockLine);
 
             Assert.Contains("Midnight Drive", content);
             Assert.DoesNotContain(" by ", content, StringComparison.Ordinal);
@@ -80,7 +76,7 @@ public static class FeatureStraddleHandoff
             // byte-identical for it — no "Straddle note" line appears at all.
             var content = LlmPromptBuilder.BuildUserContent(
                 SignOnRequest("Daybreak Dana", crossingTrackTitle: null, crossingTrackArtist: null),
-                StationClockLine, previouslyVoicedTasteNotes: []);
+                StationClockLine);
 
             Assert.DoesNotContain("Straddle note", content, StringComparison.Ordinal);
         }
@@ -97,7 +93,7 @@ public static class FeatureStraddleHandoff
                 CrossingTrackTitle: "Midnight Drive", CrossingTrackArtist: "The Testers");
 
             var content = LlmPromptBuilder.BuildUserContent(
-                signOffWithFields, StationClockLine, previouslyVoicedTasteNotes: []);
+                signOffWithFields, StationClockLine);
 
             Assert.DoesNotContain("Midnight Drive", content);
             Assert.DoesNotContain("Straddle note", content, StringComparison.Ordinal);

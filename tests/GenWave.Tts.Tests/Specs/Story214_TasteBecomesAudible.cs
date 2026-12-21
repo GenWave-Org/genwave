@@ -165,24 +165,6 @@ public static class FeatureTasteBecomesAudible
         // Arrange (T65): persona layer disabled; render copy for a plain pick.
 
         [Fact]
-        public static void TheCopywriterReceivesEmptyFiredRules()
-        {
-            // Given a persona-off winning candidate: no PersonaRanker pick ever backed this track
-            // (SPEC F81.6 — PersonaPick is null for every envelope-only ladder pick, including the
-            // common persona-off case), even though a STALE "recently voiced" marker is still sitting
-            // around from an earlier persona-ON break.
-            var request = LeadInRequest(personaPick: null);
-            var staleMarkerFromAnEarlierBreak = new[] { "Valerie June" };
-
-            var userContent = LlmPromptBuilder.BuildUserContent(
-                request, "Current date/time (station-local): irrelevant", staleMarkerFromAnEarlierBreak);
-
-            // Then the copywriter reads no fired rules and no exploration flag at all — the stale
-            // marker is never consulted once PersonaPick itself is null (F83.3).
-            Assert.DoesNotContain("Taste note", userContent);
-        }
-
-        [Fact]
         public static async Task ThePromptMatchesPreF82BehaviorByteForByte()
         {
             // regression pin (F83.3): no taste/exploration fragments appear at all

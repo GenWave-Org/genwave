@@ -17,7 +17,7 @@ public static class FeatureBackAnnounceTense
         new(kind, "af_heart", "GenWave", Track, DateTimeOffset.UtcNow, "test-station");
 
     static string UserContent(SegmentKind kind) =>
-        LlmPromptBuilder.BuildUserContent(Request(kind), "clock-line", []);
+        LlmPromptBuilder.BuildUserContent(Request(kind), "clock-line");
 
     public static class ScenarioSegmentLinesCarryTheTenseContract
     {

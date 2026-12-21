@@ -46,7 +46,7 @@ public static class FeatureShowCeremonyCopy
                     counterpartName: null,
                     showName: "The Breakfast Show",
                     showFlavor: "upbeat, chatty, coffee-fueled mornings"),
-                StationClockLine, previouslyVoicedTasteNotes: []);
+                StationClockLine);
 
             // When the sign-on prompt is built, Then it carries the incoming show's name AND flavor
             // (flavor reaches the prompt ONLY — never any public payload; F115.3 — this fact proves
@@ -65,7 +65,7 @@ public static class FeatureShowCeremonyCopy
                     counterpartName: "Nite Owl",
                     showName: "Night Moves",
                     counterpartShowName: "The Breakfast Show"),
-                StationClockLine, previouslyVoicedTasteNotes: []);
+                StationClockLine);
 
             // When the sign-off prompt is built, Then both show names are available to the
             // copywriter (F114.3's "may name" — the ending show it's closing out AND the next one).
@@ -86,9 +86,9 @@ public static class FeatureShowCeremonyCopy
             // Given a boundary between blocks with no shows (every show field this epic adds left at
             // its default null — the pre-F116 construction shape)
             var signOffContent = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOff, "Nite Owl"), StationClockLine);
             var signOnContent = LlmPromptBuilder.BuildUserContent(
-                HandoffRequest(SegmentKind.SignOn, "Daybreak Dana"), StationClockLine, previouslyVoicedTasteNotes: []);
+                HandoffRequest(SegmentKind.SignOn, "Daybreak Dana"), StationClockLine);
 
             // When sign-on/sign-off prompts are built, Then output matches the pre-F116 golden
             // byte-for-byte (the EXACT strings Story243_DjsHandOffAudibly.cs's own

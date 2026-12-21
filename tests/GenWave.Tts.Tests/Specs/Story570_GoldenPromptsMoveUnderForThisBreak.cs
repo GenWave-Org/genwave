@@ -25,11 +25,7 @@ public static class FeatureGoldenPromptsMoveUnderForThisBreak
             var request = new SegmentRequest(
                 SegmentKind.LeadIn, "af_heart", "GenWave", new MediaItem("m1", "/media/x.mp3", "Astral Plane", new Loudness(-14.0, -1.0, true), "Valerie June"), now, "gw");
             var shaping = new TalkShaping(new TalkList<string>([Note]), TalkMemos.Empty, TalkList<string>.Empty);
-            system = BreakPromptComposer.Compose(new BreakPromptInputs(
-                request, null, card, false, null, [], 450, now, [])
-            {
-                Shaping = shaping,
-            }).System;
+            system = BreakPromptComposer.ComposeAired(request, null, card, 450, now, shaping).System;
             return Task.CompletedTask;
         }
 
@@ -58,22 +54,17 @@ public static class FeatureGoldenPromptsMoveUnderForThisBreak
             var request = new SegmentRequest(
                 SegmentKind.LeadIn, "af_heart", "GenWave", new MediaItem("m1", "/media/x.mp3", "Astral Plane", new Loudness(-14.0, -1.0, true), "Valerie June"), now, "gw");
             var shaping = new TalkShaping(new TalkList<string>([Note]), TalkMemos.Empty, TalkList<string>.Empty);
-            lines = BreakPromptComposer.Compose(new BreakPromptInputs(
-                request, null, card, true, null, [], 450, now, [])
-            {
-                Shaping = shaping,
-                Memory = new MemoryPacket(["Daisy the dog"]),
-            }).System.Split('\n');
+            lines = BreakPromptComposer.ComposeAired(request, null, card, 450, now, shaping).System.Split('\n');
             return Task.CompletedTask;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
 
         [Fact]
-        public void ThereIsNoNameLineAndNoNeverMentionList() =>
+        public void AForThisBreakNoteDoesNotCreateAPersonaSection() =>
             Assert.Equal(
                 0,
-                lines.Count(l => l == LlmPromptBuilder.NeverMentionHeading || l.Contains("Flip", StringComparison.Ordinal)));
+                lines.Count(l => l.Contains("Flip", StringComparison.Ordinal)));
 
         [Fact]
         public void TheNoteStillAppearsUnderForThisBreak() =>

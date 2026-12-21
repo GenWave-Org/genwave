@@ -6,8 +6,8 @@ namespace GenWave.TalkRules;
 
 /// <summary>
 /// Varies taste notes. Shaping only, and pure: it keeps no state. When this break's notes (<see cref="TalkSnapshot.TasteNotes"/>) overlap the notes
-/// the last on-air break carried (<see cref="TalkSnapshot.PreviousTasteNotes"/>), the note is <see cref="LlmPromptBuilder.TasteRepeatNote"/>, the
-/// sentence the user prompt appends to the taste line too (F83.1).
+/// the last on-air break carried (<see cref="TalkSnapshot.PreviousTasteNotes"/>), the note is <see cref="LlmPromptBuilder.TasteRepeatNote"/>
+/// (F83.1).
 /// <list type="bullet">
 /// <item>The writer owns the last-break memory: it fills <c>PreviousTasteNotes</c> from the field it already keeps, which is replaced
 /// only once a reply returns, so a failed call does not count.</item>

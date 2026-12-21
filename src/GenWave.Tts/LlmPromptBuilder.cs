@@ -72,30 +72,13 @@ static class LlmPromptBuilder
     /// the length instruction with a numeric word figure (see <see cref="CharsPerWordDivisor"/>):
     /// stated, not enforced — the model reads this as a target, while T262's max_tokens cap and
     /// T263's sentence-trim salvage are what actually bound and clean up the reply.
-    ///
-    /// <para>
-    /// <paramref name="stationLocalNow"/> (SPEC F138.5, STORY-350, PLAN T331) appends the
-    /// anti-fabrication clock guard line (see <see cref="BuildClockGuardLine"/>) when supplied — the
-    /// guard line itself is pinned by its own dedicated fact
-    /// (<c>Story350_ContextFactGate.ScenarioTheLadderDegrades.The_guard_line_rides_the_prompt</c>),
-    /// which DOES supply a clock. Optional, default <see langword="null"/> — NOT because the guard
-    /// line is optional in production (<c>LlmCopyWriter.RequestCleanedCompletionAsync</c>, the one
-    /// production call site, always supplies it, so every prompt that actually reaches the model
-    /// carries the line): a REQUIRED parameter would fail every pre-F138 spec call site that already
-    /// constructs this prompt with only <c>personaSection</c>/<c>maxCopyChars</c> (Issue151/152/188/303)
-    /// to COMPILE, since none of them supply a third argument today. (Amended T331 review round 1: the
-    /// earlier "stays byte-identical" framing here was false — those specs pin SUBSTRINGS via
-    /// <c>Assert.Contains</c>, not the whole prompt, so an appended trailing guard line would not have
-    /// broken them at runtime either way; the true, sole reason this stays optional is the compile-time
-    /// one above.)
-    /// </para>
     /// </summary>
     public static string BuildSystemPrompt(
-        string? personaSection, int maxCopyChars, DateTimeOffset? stationLocalNow = null, SoundTagOffer? soundTags = null,
+        string? personaSection, int maxCopyChars, SoundTagOffer? soundTags = null,
         string? forThisBreak = null, bool? personaExists = null)
     {
         // Rules form passes personaExists (a persona section exists per HasPersonaSection even when its own lines are empty,
-        // the quirks living under "For this break"); the unshaped form (crosstalk, PatterBench) leaves it null and the section text decides.
+        // the quirks living under "For this break"); only tests leave it null and let the section text decide.
         var hasPersona = personaExists ?? !string.IsNullOrEmpty(personaSection);
 
         // gh-#152: "personality-neutral" and a persona section's "Style: bubbly, energetic,
@@ -153,12 +136,6 @@ static class LlmPromptBuilder
             "they/them/their unless the provided metadata explicitly states pronouns - never infer " +
             "gender from a name.";
 
-        // SPEC F138.5: appended only when a clock was supplied — see this method's own remarks on
-        // why the parameter is optional. String-concatenated onto scaffoldBody (not a separate
-        // paragraph) so it reads as one more scaffold instruction, exactly like the sentences before it.
-        if (stationLocalNow is { } now)
-            scaffoldBody += " " + BuildClockGuardLine(now);
-
         var system = (hasPersona ? $"{PersonaOpening} {scaffoldBody}" : $"{NeutralOpening} {scaffoldBody}")
             + (string.IsNullOrEmpty(personaSection) ? "" : $"\n\n{personaSection}");
 
@@ -173,11 +150,11 @@ static class LlmPromptBuilder
     /// gh-#273: the part of a DJ's system prompt that every break shares, for the admin's read-only view: the opening, the house
     /// rules and the persona's soul. Quirks, recent lines, the never-mention list, the name line and the clock line change per
     /// break and are left out; the Booth log shows each real prompt. The rules form's persona section is exactly this soul, and
-    /// the unshaped form's (crosstalk, PatterBench) starts with it, so the text holds in both. Public through <see cref="DjPromptView"/>.
+    /// the unshaped form's (crosstalk only) starts with it, so the text holds in both. Public through <see cref="DjPromptView"/>.
     /// </summary>
     public static string BuildStandingSystemPrompt(Persona? persona, PersonaCard? card, int maxCopyChars, SoundTagOffer? soundTags) =>
         BuildSystemPrompt(
-            BuildShapedPersonaSection(persona, card), maxCopyChars, stationLocalNow: null, soundTags,
+            BuildShapedPersonaSection(persona, card), maxCopyChars, soundTags,
             forThisBreak: null, personaExists: HasPersonaSection(persona, card));
 
     /// <summary>
@@ -205,9 +182,7 @@ static class LlmPromptBuilder
     /// <summary>
     /// gh-#150 — how often a persona-voiced break is asked to work the DJ's own name in. Real
     /// radio DJs occasionally say their own name; roughly one break in seven keeps it a habit,
-    /// not a tic. The roll itself is taken at the call site (<see cref="LlmCopyWriter"/>) and
-    /// arrives here as <c>mentionOwnName</c> — every member of this builder stays a pure function
-    /// of its arguments, so specs drive both outcomes deterministically.
+    /// not a tic. The roll itself is taken by the self-name rule's <c>SelfNameRoll</c> in TalkRules.
     /// </summary>
     public const double SelfNameMentionProbability = 0.15;
 
@@ -222,21 +197,12 @@ static class LlmPromptBuilder
     /// <summary>
     /// Composes the persona section (SPEC F35.2, F35.3, F71.3): a soul line/block (see
     /// <see cref="BuildSoul"/>) plus, when the card carries any, a line of 2-3 SAMPLED quirks (see
-    /// <see cref="SampleQuirks"/>) — never the full set (F71.3). A persona that yields neither
-    /// (no soul text, no quirks) returns null (falls back to the neutral scaffold — the "neutral
-    /// otherwise" half of F35.2, not just the no-persona case).
-    /// <paramref name="mentionOwnName"/> (gh-#150) appends the say-your-own-name line (see
-    /// <see cref="BuildSelfNameMentionLine"/>) — a rolled-true break's request, honored only when
-    /// there is an actual persona section for it to ride on. <paramref name="recentLines"/> (F218.10)
-    /// rides the same way: only on an existing persona section, so a persona with no soul and no
-    /// quirks gets no block and the neutral scaffold stays neutral. <paramref name="taglines"/>
-    /// (F218.32) is passed through to <see cref="BuildQuirksBlock"/>. <paramref name="memory"/> (F218.19)
-    /// is the same kind of rider: its never-mention block appears only when <see cref="HasPersonaSection"/> is true.
+    /// <see cref="SampleQuirks"/>) - never the full set (F71.3). A persona that yields neither
+    /// (no soul text, no quirks) returns null (falls back to the neutral scaffold - the "neutral
+    /// otherwise" half of F35.2, not just the no-persona case). Only crosstalk builds this form; a DJ line's
+    /// persona section is <see cref="BuildShapedPersonaSection"/>.
     /// </summary>
-    public static string? BuildPersonaSection(
-        Persona? persona, PersonaCard? card, bool mentionOwnName = false, QuirkSelection? selection = null,
-        IReadOnlyList<string>? recentLines = null, IReadOnlyList<TaglineStatus>? taglines = null,
-        MemoryPacket? memory = null)
+    public static string? BuildPersonaSection(Persona? persona, PersonaCard? card, QuirkSelection? selection = null)
     {
         var lines = new List<string>();
 
@@ -248,16 +214,8 @@ static class LlmPromptBuilder
         var sampled = selection?.Lines ?? (card is { Quirks.Count: > 0 } ? SampleQuirks(card.Quirks) : []);
         if (sampled.Count > 0)
         {
-            lines.AddRange(BuildQuirksBlock(sampled, selection?.CappedLines ?? [], taglines));
+            lines.AddRange(BuildQuirksBlock(sampled, selection?.CappedLines ?? [], taglines: null));
         }
-
-        // T692 (F218.10): a rider like the name line below - never a section by itself.
-        if (recentLines is { Count: > 0 } && lines.Count > 0)
-            lines.AddRange(BuildRecentLinesBlock(recentLines));
-
-        // T701 + gh-#150: never-mention list and name line are riders on an actual persona section, never a section by
-        // themselves - a persona with no soul and no quirks stays on the neutral scaffold even on a rolled-true break.
-        AddSectionRiders(lines, lines.Count > 0, persona, card, mentionOwnName, memory);
 
         return lines.Count == 0 ? null : string.Join('\n', lines);
     }
@@ -276,32 +234,15 @@ static class LlmPromptBuilder
     ///
     /// <para>
     /// Accepted residual: whenever the selector picks no quirk this break (chance rolls, caps spent, untracked caps), a card
-    /// with no soul has no unshaped-form section, but the rules form counts <c>card.Quirks.Count &gt; 0</c>, so it gets the persona opening and
+    /// with no soul has no crosstalk persona section, but the rules form counts <c>card.Quirks.Count &gt; 0</c>, so it gets the persona opening and
     /// the riders' shapers. The <c>never-mention</c>, <c>callbacks</c> and <c>self-name</c> shapers gate on the same predicate
-    /// (<c>HasPersonaSection(persona, card)</c>), where <c>LlmCopyWriter</c> uses <c>HasPersonaSection(persona, card, quirkSelection)</c>.
+    /// (<c>HasPersonaSection(persona, card)</c>) that <see cref="BreakPromptComposer"/> passes as <c>personaExists</c>.
     /// </para>
     /// </summary>
     public static string? BuildShapedPersonaSection(Persona? persona, PersonaCard? card)
     {
         var soul = BuildSoul(persona, card);
         return string.IsNullOrEmpty(soul) ? null : soul;
-    }
-
-    /// <summary>
-    /// The riders that ride only on an actual persona section, in their one order: never-mention list (T701, F218.19), then the
-    /// say-your-own-name line (gh-#150). The unshaped section builder's alone now (crosstalk, PatterBench): the rules form moved both riders to the <c>never-mention</c> and <c>self-name</c> shapers.
-    /// </summary>
-    static void AddSectionRiders(
-        List<string> lines, bool hasSection, Persona? persona, PersonaCard? card, bool mentionOwnName, MemoryPacket? memory)
-    {
-        if (!hasSection)
-            return;
-
-        if (memory is not null)
-            lines.AddRange(BuildMemoryBlocks(memory));
-
-        if (mentionOwnName && ResolveName(persona, card) is { } name)
-            lines.Add(BuildSelfNameMentionLine(name));
     }
 
     /// <summary>SPEC F218.19 - heading of the never-mention list.</summary>
@@ -900,34 +841,21 @@ static class LlmPromptBuilder
     /// request-color line (SPEC F87.7, PLAN T91 — see <see cref="RequestLineAcknowledgmentLine"/>) for
     /// a fulfilled track's own lead-in only, then an OPTIONAL persona-taste line (see
     /// <see cref="BuildTasteLine"/>) so each reads as one more piece of color about THIS track rather
-    /// than a separate directive, then, last, the patter lane's own OPTIONAL context/show-flavor line
-    /// (SPEC F107.5/F116.3, PLAN T225/T249 — see <see cref="BuildPatterFactLine"/>/
-    /// <see cref="BuildShowFlavorPatterLine"/>) for LeadIn/BackAnnounce only. Every one of these
+    /// than a separate directive, then, last, the patter lane's own OPTIONAL context line
+    /// (SPEC F107.5, PLAN T225 — see <see cref="BuildPatterFactLine"/>) for LeadIn/BackAnnounce only. Every one of these
     /// kind-specific arms is additive — a request whose kind matches none of them (every kind that
     /// predates F92/F107) produces the exact same output as before either feature shipped, and
-    /// <paramref name="duePatterFact"/>/<paramref name="dueShowFlavorFact"/> both defaulting to
-    /// <see langword="null"/> means every existing caller of this overload is unaffected.
-    /// <paramref name="previouslyVoicedTasteNotes"/> is the immediately preceding ON-AIR break's
-    /// fired-rule descriptions (see <see cref="DescribeFiredRules"/>) — see <see cref="LlmCopyWriter"/>'s
-    /// own remarks on where that memory lives and why a preview never supplies it.
+    /// <paramref name="duePatterFact"/> defaulting to <see langword="null"/> means every caller without a due fact is unaffected.
     /// <paramref name="duePatterFact"/> is <see cref="GenWave.Core.Domain.ContextPatterFact.Fact"/>
     /// verbatim, already TAKEN from <c>IContextPatterFactSource</c> by the caller — this method never
     /// takes anything itself, it only renders what it was handed (see
     /// <see cref="LlmCopyWriter"/>'s own remarks for exactly where and why that take happens, and
-    /// why <c>WritePreviewAsync</c> never supplies one). <paramref name="dueShowFlavorFact"/> is the
-    /// same shape one seam over (SPEC F116.3, PLAN T249) — already TAKEN from
-    /// <c>IShowFlavorLineSource</c> by <c>LlmCopyWriter</c>, and ONLY when <paramref name="duePatterFact"/>
-    /// was null (context wins the slot). This method still structurally guarantees "at most one extra
-    /// line" below (<c>?? BuildShowFlavorPatterLine(...)</c>) rather than relying solely on that
-    /// caller-side discipline — belt-and-suspenders, mirroring this file's own established
-    /// defense-in-depth idiom.
+    /// why <c>WritePreviewAsync</c> never supplies one).
     /// <paramref name="originalYear"/> is the current track's first-release year (gh-#1172), printed on the
     /// <c>Year:</c> line in place of the tag year when non-null; null keeps every other caller byte-identical.
     /// </summary>
     public static string BuildUserContent(
-        SegmentRequest request, string stationClockLine, IReadOnlyList<string> previouslyVoicedTasteNotes,
-        string? duePatterFact = null, ShowFlavorFact? dueShowFlavorFact = null, CallbackAsk? callbackAsk = null,
-        int? originalYear = null)
+        SegmentRequest request, string stationClockLine, string? duePatterFact = null, int? originalYear = null)
     {
         var hasContextFacts = !string.IsNullOrWhiteSpace(request.ContextFacts);
         var lines = new List<string>
@@ -936,10 +864,6 @@ static class LlmPromptBuilder
             $"Local time: {request.LocalNow.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}",
             stationClockLine,
         };
-
-        // SPEC F218.40/F218.42: only a lead-in or back-announce carries the ask, directly before the segment line.
-        if (callbackAsk is not null && CallbackKinds.Carries(request.Kind))
-            lines.AddRange(BuildCallbackAskLines(callbackAsk));
 
         lines.Add(BuildSegmentLine(request.Kind, hasContextFacts));
 
@@ -996,29 +920,20 @@ static class LlmPromptBuilder
             var suppressExplorationNote =
                 request.Kind != SegmentKind.LeadIn && track.PersonaPick is { IsExploration: true };
             if (!suppressExplorationNote
-                && BuildTasteLine(track.PersonaPick, previouslyVoicedTasteNotes) is { } tasteLine)
+                && BuildTasteLine(track.PersonaPick) is { } tasteLine)
             {
                 lines.Add(tasteLine);
             }
         }
 
-        // SPEC F107.5/F116.3 (STORY-298/308, PLAN T225/T249): music-adjacent kinds only — never a
-        // handoff ceremony (SignOff/SignOn) and never a context segment itself (that segment IS a
-        // provider's facts already; see BuildPatterFactLine's own remarks for why a second, unrelated
-        // fact would be a confusing double-fact break, not an enrichment). Re-checking IsPatterFactKind
-        // here, even though the ONE caller (LlmCopyWriter.WriteAsync) already gates which kinds ever
-        // pass a non-null duePatterFact/dueShowFlavorFact in the first place, mirrors this method's own
-        // established defense-in-depth idiom (see the ContextSegment facts-block arm above, which
-        // re-checks its kind the same way).
-        //
-        // Context wins the shared slot (F116.3's own arbitration): BuildPatterFactLine first, falling
-        // back to BuildShowFlavorPatterLine only when it returns null. This is a structural guarantee
-        // that at most one of the two ever reaches the prompt, independent of the caller's own
-        // discipline (LlmCopyWriter never even ASKS the show seam when a context fact is present — see
-        // TakeDueShowFlavorLineForOnAirRender's own remarks for why THAT is what keeps a lost slot from
-        // spending the show's cadence window).
-        if (IsPatterFactKind(request.Kind)
-            && (BuildPatterFactLine(duePatterFact) ?? BuildShowFlavorPatterLine(dueShowFlavorFact)) is { } extraLine)
+        // SPEC F107.5 (STORY-298, PLAN T225): music-adjacent kinds only — never a handoff ceremony
+        // (SignOff/SignOn) and never a context segment itself (that segment IS a provider's facts
+        // already; see BuildPatterFactLine's own remarks for why a second, unrelated fact would be a
+        // confusing double-fact break, not an enrichment). Re-checking IsPatterFactKind here, even though
+        // the caller already gates which kinds ever pass a duePatterFact, mirrors this method's own
+        // defense-in-depth idiom (see the ContextSegment facts-block arm above). The show-flavour line
+        // is the show-flavour rule's note under "For this break", not a user-prompt line.
+        if (IsPatterFactKind(request.Kind) && BuildPatterFactLine(duePatterFact) is { } extraLine)
         {
             lines.Add(extraLine);
         }
@@ -1085,10 +1000,8 @@ static class LlmPromptBuilder
     /// <item>
     /// <paramref name="personaPick"/> is null (F83.3) — no persona pick backed this track (persona
     /// layer off, or any envelope-only ladder pick with no ranker involved, SPEC F81.6) — returns
-    /// null unconditionally, even when <paramref name="previouslyVoicedTasteNotes"/> is non-empty
-    /// (a stale marker from an earlier persona-on break must never leak into a persona-off prompt).
-    /// Nothing is appended, so a persona-off prompt is byte-identical to the pre-F82 shape — the
-    /// regression pin.
+    /// null unconditionally. Nothing is appended, so a persona-off prompt is byte-identical to the
+    /// pre-F82 shape — the regression pin.
     /// </item>
     /// <item>
     /// <see cref="PersonaPickDiagnostics.IsExploration"/> (F83.2) returns
@@ -1102,14 +1015,12 @@ static class LlmPromptBuilder
     /// phrased as OPTIONAL color ("may mention"), never a mandate: the persona's own taste rules are
     /// a hint the copy MAY use, not a script it has to read. Fired DISLIKE rules never reach this
     /// line (gh-#291 — see <see cref="DescribeFiredRules"/>); a pick whose only fired rules are
-    /// dislikes gets no taste line at all, exactly like an empty <c>FiredRules</c>. When this
-    /// break's fired-rule descriptions overlap <paramref name="previouslyVoicedTasteNotes"/> at all,
-    /// an extra sentence asks for different phrasing (or silence) — the anti-repetition posture —
-    /// rather than let the same color line repeat break after break.
+    /// dislikes gets no taste line at all, exactly like an empty <c>FiredRules</c>. The
+    /// anti-repetition sentence (<see cref="TasteRepeatNote"/>) is the <c>vary-taste</c> rule's, not this line's.
     /// </item>
     /// </list>
     /// </summary>
-    static string? BuildTasteLine(PersonaPickDiagnostics? personaPick, IReadOnlyList<string> previouslyVoicedTasteNotes)
+    static string? BuildTasteLine(PersonaPickDiagnostics? personaPick)
     {
         if (personaPick is null)
             return null;
@@ -1125,18 +1036,14 @@ static class LlmPromptBuilder
             return null;
 
         var summary = string.Join("; ", notes);
-        var recentlyVoiced = notes.Any(previouslyVoicedTasteNotes.Contains);
 
-        var line =
-            $"Taste note: this pick matches the persona's taste for {summary} - you may mention this " +
+        return $"Taste note: this pick matches the persona's taste for {summary} - you may mention this " +
             "if it fits naturally; it's color, not a requirement.";
-
-        return recentlyVoiced ? line + " " + TasteRepeatNote : line;
     }
 
     /// <summary>
     /// The sentence added to the taste line when this break's taste notes overlap the last break's (F83.1). One copy: the
-    /// unshaped user prompt (PatterBench) appends it to the taste line, and the <c>vary-taste</c> rule offers it under "For this break".
+    /// <c>vary-taste</c> rule offers it under "For this break".
     /// </summary>
     public const string TasteRepeatNote =
         "You voiced this same taste note on the last break too - vary the phrasing, or leave it out this time.";
@@ -1146,7 +1053,7 @@ static class LlmPromptBuilder
     /// over tag — mirrors <c>Orchestrator.FormatFiredRule</c>'s own precedence for its debug line,
     /// worded here for a human ear rather than a log grep). Exposed (not <see langword="private"/>)
     /// so <see cref="LlmCopyWriter"/> can compute the SAME descriptions for the break it just
-    /// rendered and remember them as next break's <c>previouslyVoicedTasteNotes</c> — one
+    /// rendered and remember them as the previous break's taste notes — one
     /// description function, used on both the "what did we just say" and "what are we about to say"
     /// sides of the anti-repetition comparison.
     ///
@@ -1161,7 +1068,7 @@ static class LlmPromptBuilder
     /// complaint-class line family gh-#270 just eliminated — a 3B model overuses it. So negative
     /// (and zero — no vote, no credit) weights are simply excluded, never rephrased: no new prompt
     /// line. Living in THIS shared function also keeps the taste memory consistent — a description
-    /// that was never offered to the prompt can never ride <c>previouslyVoicedTasteNotes</c>.
+    /// that was never offered to the prompt can never ride the previous break's taste notes.
     /// </summary>
     public static IReadOnlyList<string> DescribeFiredRules(IReadOnlyList<TasteRule> firedRules) =>
         firedRules.Where(rule => rule.Weight > 0).Select(DescribeFiredRule).ToList();

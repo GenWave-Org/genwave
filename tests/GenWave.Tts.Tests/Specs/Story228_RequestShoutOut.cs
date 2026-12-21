@@ -33,9 +33,9 @@ public static class FeatureRequestShoutOut
         public static void AFulfilledPickAddsRequestLineColorToTheLlmLeadInPrompt()
         {
             var flaggedContent = LlmPromptBuilder.BuildUserContent(
-                LeadInRequest(requestFulfilled: true), StationClockLine, previouslyVoicedTasteNotes: []);
+                LeadInRequest(requestFulfilled: true), StationClockLine);
             var unflaggedContent = LlmPromptBuilder.BuildUserContent(
-                LeadInRequest(requestFulfilled: false), StationClockLine, previouslyVoicedTasteNotes: []);
+                LeadInRequest(requestFulfilled: false), StationClockLine);
 
             // Then the constant request-color instruction is present only when the pick was fulfilled
             // (SPEC F87.7) — never a mandate tied to any listener text, since none exists on this type.
