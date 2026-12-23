@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# run.sh (--all | --suite <name> [--source <path>] [--slice <n>]) [--out <dir>]
+# — SPEC F223.3–.5, F223.13, F223.19 / STORY-588 / PLAN T843.
+#
+# The only way CI or a person starts Stryker. Runs the (test project, source) pairs of
+# suites.json one after another, at low priority, each under its time limit. Writes
+# <out>/<suite>/<source>[-<slice>]/result.json beside Stryker's reports, and <out>/summary.md.
+# Exit 2: bad arguments. Exit 1: Stryker or verdicts.sh failed. Running out of time exits 0.
+# Needs `jq`, `dotnet` and the tool pinned in .config/dotnet-tools.json.
+
+set -euo pipefail
+# Without this a jq that fails inside $(...) is carried on from, and reads as a bad argument.
+shopt -s inherit_errexit
+
+prog="${0##*/}"
+tools="$(cd -- "$(dirname -- "$0")" && pwd -P)"
+root="$(cd -- "$tools/../.." && pwd -P)"
+map="$tools/suites.json"
+
+# Builds must be children of this run: a shared build server keeps its own priority and outlives it.
+export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=false UseSharedCompilation=false
+
+# ---- Arguments ----
+
+usage_error() {
+  echo "$prog: $1" >&2
+  echo "usage: $prog (--all | --suite <name> [--source <path>] [--slice <n>]) [--out <dir>]" >&2
+  exit 2
+}
+
+parse_args() {
+  all="" suite="" source="" slice="" out=""
+  while (( $# > 0 )); do
+    case "$1" in
+      --all) all=1; shift; continue ;;
+      --suite | --source | --slice | --out) ;;
+      *) usage_error "Unknown flag: $1" ;;
+    esac
+    [[ -n ${2-} && ${2-} != -* ]] || usage_error "Missing value for $1"
+    case "$1" in
+      --suite) suite="$2" ;;
+      --source) source="$2" ;;
+      --slice) slice="$2" ;;
+      --out) out="$2" ;;
+    esac
+    shift 2
+  done
+
+  [[ -n $all || -n $suite ]] || usage_error "Give --all or --suite"
+  [[ -z $all || -z $suite$source$slice ]] || usage_error "--all takes no --suite, --source or --slice"
+  [[ -n $suite || -z $source$slice ]] || usage_error "--source and --slice need --suite"
+  [[ -z $slice || $slice =~ ^[1-9][0-9]{0,3}$ ]] || usage_error "Not a slice number: $slice"
+}
+
+# One line per run: suite, source, slice, slices, minutes.
+select_runs() {
+  if [[ -n $suite ]] && ! jq -e --arg suite "$suite" 'any(.suites[]; .tests == $suite)' "$map" > /dev/null; then
+    usage_error "Unknown suite: $suite. Known suites: $(jq -r '[.suites[].tests] | join(", ")' "$map")"
+  fi
+
+  local runs
+  runs="$(jq -r --arg suite "$suite" --arg source "$source" --arg slice "$slice" '
+    .suites[] | .tests as $tests | select($suite == "" or $tests == $suite)
+    | .sources[] | select($source == "" or .project == $source)
+    | . as $pair
+    | (if $slice == "" then range(1; .slices + 1) else ($slice | tonumber) | select(. <= $pair.slices) end)
+    | [$tests, $pair.project, ., $pair.slices, $pair.minutes] | @tsv
+  ' "$map")"
+
+  if [[ -z $runs ]]; then
+    [[ -z $slice ]] || usage_error "No slice $slice for ${source:-$suite}"
+    usage_error "Unknown source for $suite: $source"
+  fi
+  printf '%s\n' "$runs"
+}
+
+# Stryker treats an uncommitted file in a test project as a reason to test everything.
+resolve_out() {
+  [[ -n $out ]] || { out="$(mktemp -d)"; echo "Writing to $out"; }
+  out="$(realpath -m -- "$out")"
+  [[ $out != "$root" && $out != "$root"/* ]] || usage_error "--out must be outside the checkout: $out"
+}
+
+# ---- One Stryker run ----
+
+# The mutate list of one slice. A file's slice comes from its path alone, so adding a file moves no other.
+slice_files() { # source slice slices
+  (cd -- "$root/$1" && find . \( -path ./bin -o -path ./obj \) -prune -o -type f -name '*.cs' -print0) |
+    jq -R -s -c --argjson slice "$2" --argjson slices "$3" '
+      def slice_of: reduce explode[] as $char (0; (. * 31 + $char) % 1000003) % $slices + 1;
+      split("\u0000") | map(select(. != "") | ltrimstr("./"))
+      | if any(.[]; test("[*?{}\\[\\]\\\\]|^!"))
+        then error("a source file name holds a character Stryker reads as a pattern") else . end
+      | sort | map(select(slice_of == $slice))'
+}
+
+worker_cap() {
+  local workers=$(( $(nproc) / 2 ))
+  (( workers <= 8 )) || workers=8
+  (( workers >= 1 )) || workers=1
+  echo "$workers"
+}
+
+# Without a mutate list Stryker mutates the whole project.
+# Mixing mutants in one test session makes the killedBy lists differ between identical runs.
+write_config() { # source mutate
+  jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" --argjson mutate "$2" '
+    {"stryker-config": ({
+      project: $project,
+      "test-case-filter": "Category!=Integration&Category!=Script",
+      concurrency: $workers,
+      "disable-bail": true,
+      "disable-mix-mutants": true,
+      reporters: ["json", "html"]
+    } + (if $mutate == null then {} else {mutate: $mutate} end))}' > "$work/config.json"
+}
+
+# In the background, so a signal to this script can stop it at once.
+run_stryker() { # test-folder out-folder seconds
+  local status=0
+  (cd -- "$1" && exec nice timeout -k 30 "$3" dotnet stryker -f "$work/config.json" -O "$2") > "$2/stryker.log" 2>&1 &
+  child=$!
+  wait "$child" || status=$?
+  child=""
+  return "$status"
+}
+
+# Stryker makes no backup while one exists, so restoring an old one would undo a newer build.
+discard_old_backups() { # test-folder
+  [[ ! -d $1/bin ]] || find "$1/bin" -name '*.stryker-unchanged' -delete
+}
+
+# After a full run Stryker copies the original back and leaves the backup. Its mutated copy stays in
+# the test project's bin/ only when it had no mutants to run or was stopped.
+restore_originals() { # test-folder
+  [[ -d $1/bin ]] || return 0
+  local backup
+  while IFS= read -r -d '' backup; do
+    mv -f -- "$backup" "${backup%.stryker-unchanged}"
+  done < <(find "$1/bin" -name '*.stryker-unchanged' -print0)
+}
+
+# Percent of the mutants that were tested or never reached; null when there were none.
+score_of() { # report
+  jq '[.files[].mutants[].status] as $all
+    | ($all | map(select(. == "Killed" or . == "Timeout")) | length) as $detected
+    | ($all | map(select(. == "Killed" or . == "Timeout" or . == "Survived" or . == "NoCoverage")) | length) as $tested
+    | if $tested == 0 then null else ($detected * 1000 / $tested | round) / 10 end' "$1"
+}
+
+# The verdicts come on stdin: thousands of test names don't fit in one argument.
+write_result() { # folder finished score  (uses the current run's suite, source, slice, slices)
+  jq --arg suite "$run_suite" --arg source "$run_source" --argjson slice "$run_slice" \
+    --argjson slices "$run_slices" --arg date "$today" --argjson finished "$2" --argjson score "$3" '
+    {suite: $suite, source: $source, slice: $slice, slices: $slices, date: $date,
+     finished: $finished, score: $score, caught, nothing, notChecked}' > "$1/result.json"
+}
+
+no_verdicts='{"caught": [], "nothing": [], "notChecked": []}'
+
+report_failure() { # label log
+  echo "$prog: Stryker failed: $1" >&2
+  tail -n 30 -- "$2" >&2
+}
+
+run_one() { # suite source slice slices minutes
+  run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4"
+  local seconds=$(( $5 * 60 )) name="${2##*/}" label="$1 / $2" mutate=null
+  if (( run_slices > 1 )); then
+    name+="-$run_slice"
+    label+=" (slice $run_slice of $run_slices)"
+  fi
+  local folder="$out/$run_suite/$name"
+  local report="$folder/reports/mutation-report.json" log="$folder/stryker.log"
+  mkdir -p -- "$folder"
+  rm -f -- "$folder/result.json" "$report" "$log"
+
+  if (( run_slices > 1 )); then
+    mutate="$(slice_files "$run_source" "$run_slice" "$run_slices")"
+    if [[ $mutate == "[]" ]]; then
+      write_result "$folder" true null <<< "$no_verdicts"
+      notes+=("$label: nothing to mutate")
+      return
+    fi
+  fi
+  write_config "$run_source" "$mutate"
+
+  echo "Running $label"
+  local status=0 started=$SECONDS verdicts score
+  discard_old_backups "$root/tests/$run_suite"
+  test_folder="$root/tests/$run_suite"
+  run_stryker "$test_folder" "$folder" "$seconds" || status=$?
+  restore_originals "$test_folder"
+
+  # 124 is the time limit; 137 is too when Stryker had to be killed, but not before it.
+  if (( status == 124 || (status == 137 && SECONDS - started >= seconds) )); then
+    write_result "$folder" false null <<< "$no_verdicts"
+    notes+=("$label: did not finish")
+    unfinished=1
+  elif (( status == 0 )) && [[ -f $report ]] && verdicts="$("$tools/verdicts.sh" "$report" 2>> "$log")" &&
+    score="$(score_of "$report" 2>> "$log")"; then
+    write_result "$folder" true "$score" <<< "$verdicts"
+    reports+=("$report")
+    notes+=("$label: score ${score/null/none}")
+  else
+    report_failure "$label" "$log"
+    notes+=("$label: Stryker failed")
+    unfinished=1
+    failed=1
+  fi
+}
+
+# ---- Summary ----
+
+# One joined call, so a test that caught something against any source counts as having caught something.
+write_summary() {
+  {
+    if (( ${#reports[@]} > 0 )); then
+      "$tools/verdicts.sh" --markdown "${reports[@]}"
+    else
+      printf '# Mutation testing\n\nNo run gave a report.\n\n'
+    fi
+    printf '## Runs\n\n'
+    printf -- '- %s\n' "${notes[@]}"
+    if [[ -n $source$slice ]]; then
+      printf '\nThis run was limited by --source or --slice. Other sources or slices, if any, were not run, so a test listed as catching nothing may still catch something there.\n'
+    fi
+    if [[ -n $unfinished ]]; then
+      printf '\nSome runs gave no report, so a test listed as catching nothing may have caught something in them.\n'
+    fi
+  } > "$out/summary.md"
+}
+
+# ---- Main ----
+
+clean_up() {
+  [[ -z $test_folder ]] || restore_originals "$test_folder"
+  [[ -z $work ]] || rm -rf -- "$work"
+}
+
+stop() {
+  if [[ -n $child ]]; then
+    kill -TERM "$child" 2> /dev/null || true
+    wait "$child" || true
+  fi
+  exit 130
+}
+
+parse_args "$@"
+selected="$(select_runs)"
+mapfile -t runs <<< "$selected"
+resolve_out
+
+child="" test_folder="" work="" failed="" unfinished=""
+reports=() notes=()
+trap clean_up EXIT
+trap stop INT TERM
+work="$(mktemp -d)"
+today="$(date -u +%F)"
+
+(cd -- "$root" && dotnet tool restore > "$work/restore.log" 2>&1) || {
+  echo "$prog: Could not restore the dotnet tools:" >&2
+  tail -n 30 -- "$work/restore.log" >&2
+  exit 1
+}
+
+for run in "${runs[@]}"; do
+  IFS=$'\t' read -r -a fields <<< "$run"
+  run_one "${fields[@]}"
+done
+
+write_summary
+echo "Summary: $out/summary.md"
+[[ -z $failed ]] || exit 1
