@@ -1,0 +1,84 @@
+{
+  "suites": [
+    {
+      "tests": "GenWave.Ads.Tests",
+      "sources": [
+        { "project": "src/GenWave.Ads", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Tts", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Context.Tests",
+      "sources": [
+        { "project": "src/GenWave.Context", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Core.Tests",
+      "sources": [
+        { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Abstractions", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Host.Tests",
+      "sources": [
+        { "project": "src/GenWave.Host", "slices": 7, "minutes": 120 }
+      ]
+    },
+    {
+      "tests": "GenWave.MediaLibrary.Tests",
+      "sources": [
+        { "project": "src/GenWave.MediaLibrary", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Loudness", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Memory.Tests",
+      "sources": [
+        { "project": "src/GenWave.Memory", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Orchestration.Tests",
+      "sources": [
+        { "project": "src/GenWave.Orchestration", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Plugins.Tests",
+      "sources": [
+        { "project": "src/GenWave.Plugins", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.TalkRules.Tests",
+      "sources": [
+        { "project": "src/GenWave.TalkRules", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.Tts.Tests",
+      "sources": [
+        { "project": "src/GenWave.Tts", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.TalkRules", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Memory", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Loudness", "slices": 1, "minutes": 30 }
+      ]
+    },
+    {
+      "tests": "GenWave.VoiceOff.Tests",
+      "sources": [
+        { "project": "tools/VoiceOff", "slices": 1, "minutes": 30 }
+      ]
+    }
+  ],
+  "excluded": [
+    { "tests": "GenWave.Architecture.Tests", "reason": "Checks structure, not behaviour." }
+  ]
+}

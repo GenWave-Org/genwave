@@ -3,14 +3,13 @@
 // BDD specification — xUnit. Reads the two files that ship: the tool manifest and the suite map.
 
 using System.Text.Json;
+using System.Xml.Linq;
 using GenWave.Architecture.Tests.Support;
 
 namespace GenWave.Architecture.Tests.Specs;
 
 public static class FeatureEveryTestProjectIsMappedForMutationTesting
 {
-    const string Pending = "pending: T841";
-
     static string Root => SolutionLocator.Root();
 
     static JsonElement ReadJson(params string[] parts)
@@ -27,13 +26,32 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
     static IEnumerable<JsonElement> Pairs() =>
         Map().GetProperty("suites").EnumerateArray().SelectMany(suite => suite.GetProperty("sources").EnumerateArray());
 
+    static HashSet<string> DirectReferences(string testProject)
+    {
+        var folder = Path.Combine(Root, "tests", testProject);
+        return XDocument.Load(Path.Combine(folder, $"{testProject}.csproj"))
+            .Descendants("ProjectReference")
+            .Select(reference => reference.Attribute("Include")?.Value.Replace('\\', Path.DirectorySeparatorChar) ?? "")
+            .Select(include => Path.GetDirectoryName(Path.GetFullPath(include, folder)) ?? "")
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    static IEnumerable<string> IndirectPairs() =>
+        from suite in Map().GetProperty("suites").EnumerateArray()
+        let tests = suite.GetProperty("tests").GetString() ?? ""
+        let references = DirectReferences(tests)
+        from pair in suite.GetProperty("sources").EnumerateArray()
+        let source = pair.GetProperty("project").GetString() ?? ""
+        where !references.Contains(Path.GetFullPath(source, Root))
+        select $"{tests} -> {source}";
+
     // ---------------------------------------------------------------------
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
     public sealed class ScenarioTheToolIsPinned
     {
-        [Fact(Skip = Pending)]
+        [Fact]
         public void TheManifestNamesAnExactVersion() =>
             Assert.Matches(@"^\d+\.\d+\.\d+$", ReadJson(".config", "dotnet-tools.json")
                 .GetProperty("tools").GetProperty("dotnet-stryker").GetProperty("version").GetString());
@@ -41,7 +59,7 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
 
     public sealed class ScenarioTheMapCoversTheRepo
     {
-        [Fact(Skip = Pending)]
+        [Fact]
         public void EveryTestProjectIsListedOrExcluded()
         {
             var projects = Directory.GetDirectories(Path.Combine(Root, "tests"), "*.Tests").Select(path => Path.GetFileName(path));
@@ -49,15 +67,27 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
             Assert.Empty(projects.Except(Names("suites").Concat(Names("excluded"))));
         }
 
-        [Fact(Skip = Pending)]
+        [Fact]
+        public void EveryListedTestProjectHasASource() =>
+            Assert.DoesNotContain(Map().GetProperty("suites").EnumerateArray(), suite => suite.GetProperty("sources").GetArrayLength() == 0);
+
+        [Fact]
         public void EveryListedSourceFolderExists() =>
             Assert.DoesNotContain(Pairs(), pair => !Directory.Exists(Path.Combine(Root, pair.GetProperty("project").GetString() ?? "missing")));
 
-        [Fact(Skip = Pending)]
+        [Fact]
+        public void EveryListedSourceIsADirectReference()
+        {
+            var indirect = string.Join(", ", IndirectPairs());
+
+            Assert.True(indirect.Length == 0, $"Not referenced directly: {indirect}");
+        }
+
+        [Fact]
         public void EveryPairHasASliceCount() =>
             Assert.DoesNotContain(Pairs(), pair => pair.GetProperty("slices").GetInt32() < 1);
 
-        [Fact(Skip = Pending)]
+        [Fact]
         public void EveryPairHasATimeLimit() =>
             Assert.DoesNotContain(Pairs(), pair => pair.GetProperty("minutes").GetInt32() < 1);
     }
@@ -68,10 +98,10 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
 
     public sealed class ScenarioAMapThatContradictsItself
     {
-        [Fact(Skip = Pending)]
+        [Fact]
         public void NoProjectIsBothListedAndExcluded() => Assert.Empty(Names("suites").Intersect(Names("excluded")));
 
-        [Fact(Skip = Pending)]
+        [Fact]
         public void NoProjectIsExcludedWithoutAReason() =>
             Assert.DoesNotContain(Map().GetProperty("excluded").EnumerateArray(),
                 entry => string.IsNullOrWhiteSpace(entry.GetProperty("reason").GetString()));
