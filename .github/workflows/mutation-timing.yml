@@ -1,0 +1,119 @@
+# TEMPORARY: deleted before the PR (PLAN T847, SPEC F223.20).
+# Times every (test project, source) pair of tools/mutation/suites.json on a GitHub runner, one job
+# per pair or slice, so the slice counts and time limits there come from measured times.
+name: mutation-timing
+
+# The paths filter keeps later pushes to the branch from starting it again.
+on:
+  push:
+    branches: [feat/mutation-testing]
+    paths: [.github/workflows/mutation-timing.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pairs.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: List every pair and slice
+        id: pairs
+        shell: bash
+        # slice is empty for an unsliced pair. name is the artifact name, which can't hold a slash.
+        run: |
+          matrix="$(jq -c '{include: [
+            .suites[] | .tests as $suite | .sources[] | . as $pair
+            | range(1; .slices + 1) | . as $number
+            | (if $pair.slices > 1 then "\($number)" else "" end) as $slice
+            | {suite: $suite, source: $pair.project, slice: $slice,
+               name: ([$suite, ($pair.project | split("/") | last), $slice] | map(select(. != "")) | join("--"))}
+          ]}' tools/mutation/suites.json)"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  time:
+    needs: list
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      # The organisation's other CI shares the runner pool.
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      # Keeps the package download out of the measured time. Stryker does its own build.
+      - name: Restore
+        run: dotnet restore GenWave.sln
+      - name: Install ffmpeg (some specs drive the real binary)
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: ffmpeg
+      # The limits in suites.json are guesses that would cut a slow pair short. This changes only
+      # the runner's checkout; 320 stays below the job's own 350.
+      - name: Lift the time limits for this measurement
+        shell: bash
+        run: |
+          jq '.suites[].sources[].minutes = 320' tools/mutation/suites.json > "$RUNNER_TEMP/suites.json"
+          cp "$RUNNER_TEMP/suites.json" tools/mutation/suites.json
+      - name: Run and time the pair
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+          SOURCE: ${{ matrix.source }}
+          SLICE: ${{ matrix.slice }}
+        run: |
+          out="$RUNNER_TEMP/mutation"
+          args=(--suite "$SUITE" --source "$SOURCE" --out "$out")
+          [[ -z $SLICE ]] || args+=(--slice "$SLICE")
+
+          status=0
+          started=$SECONDS
+          tools/mutation/run.sh "${args[@]}" || status=$?
+          seconds=$(( SECONDS - started ))
+
+          folder="$out/$SUITE/${SOURCE##*/}${SLICE:+-$SLICE}"
+          result="$folder/result.json"
+          report="$folder/reports/mutation-report.json"
+          # A run that failed or ran out of time leaves no report, and maybe no result: those read as null.
+          [[ -f $result ]] || result=/dev/null
+          [[ -f $report ]] || report=/dev/null
+          memory_kib="$(awk '$1 == "MemTotal:" {print $2}' /proc/meminfo)"
+          mkdir -p "$out"
+          jq -n -c --arg suite "$SUITE" --arg source "$SOURCE" --arg slice "$SLICE" \
+            --argjson seconds "$seconds" --argjson exit "$status" --argjson nproc "$(nproc)" \
+            --argjson memoryKiB "$memory_kib" --slurpfile result "$result" --slurpfile report "$report" '
+            (if $report == [] then null else [$report[0].files[].mutants[].status] end) as $statuses
+            | def count(wanted): if $statuses == null then null
+                else [$statuses[] | select(IN(wanted))] | length end;
+            {suite: $suite, source: $source,
+             slice: (if $slice == "" then null else ($slice | tonumber) end),
+             seconds: $seconds, exit: $exit, nproc: $nproc, memoryKiB: $memoryKiB,
+             tested: count("Killed", "Survived", "Timeout"), compileErrors: count("CompileError"),
+             finished: $result[0].finished, score: $result[0].score}' > "$out/timing.json"
+
+          {
+            echo '```json'
+            cat "$out/timing.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - name: Upload the times and reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-timing--${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/mutation/**/result.json
+            ${{ runner.temp }}/mutation/**/summary.md
+            ${{ runner.temp }}/mutation/**/stryker.log
+            ${{ runner.temp }}/mutation/**/mutation-report.json
+            ${{ runner.temp }}/mutation/timing.json
+          retention-days: 14
