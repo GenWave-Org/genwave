@@ -474,10 +474,7 @@ file sealed class Story372DeadFileReasonWebFactory(Story372DeadFileReasonDatabas
 /// This file's own thin subclass of the shared <c>EphemeralStationDatabase</c> harness (see
 /// <c>GardenerSeedTestDatabase</c>/<c>Story372GardenerDatabase</c>'s own remarks for the full "which
 /// compose file, why a unique project name + OS-assigned port" rationale). Supplies only the
-/// <c>"genwave-t372b"</c> compose project-name prefix this file's own arcs need — distinct from
-/// Story374_TheGardenerTendsAQueue.cs's own prefix so the two never collide under parallel xUnit
-/// execution, and kept short so <c>Provision</c>'s own 24-char project-name cap still leaves real
-/// GUID entropy after the prefix (a longer prefix here once truncated the GUID to nearly nothing).
+/// <c>"genwave-t372b"</c> compose project-name prefix this file's own arcs need.
 /// </summary>
 file sealed class Story372DeadFileReasonDatabase : EphemeralStationDatabase
 {

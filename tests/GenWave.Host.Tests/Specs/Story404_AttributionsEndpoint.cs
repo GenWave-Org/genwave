@@ -458,9 +458,7 @@ public sealed class AttributionsArc : IAsyncLifetime
 
 /// <summary>This file's own thin subclass of the shared <see cref="EphemeralStationDatabase"/>
 /// harness — see that type's own remarks. Supplies only the <c>"gw-t419-full"</c> compose
-/// project-name prefix for the populated fixture set — short enough that
-/// <c>EphemeralStationDatabase.Provision</c>'s own <c>[..24]</c> truncation still leaves real GUID
-/// entropy on the compose project name (O4: a 24-character-exactly prefix would leave none).</summary>
+/// project-name prefix for the populated fixture set.</summary>
 file sealed class AttributionsPopulatedDatabase : EphemeralStationDatabase
 {
     AttributionsPopulatedDatabase(string project, string composeFile, string libraryConnectionString, string stationConnectionString)

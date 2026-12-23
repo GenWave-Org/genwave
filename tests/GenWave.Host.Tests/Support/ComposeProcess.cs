@@ -13,6 +13,11 @@ namespace GenWave.Host.Tests.Support;
 /// </summary>
 internal static class ComposeProcess
 {
+    /// <summary>A compose project name no other run shares: the whole <paramref name="prefix"/>, then
+    /// a random part. Never cut the result: a long prefix would lose the random part, and two copies of
+    /// one test would share one project (PLAN T843a).</summary>
+    public static string ProjectName(string prefix) => $"{prefix}-{Guid.NewGuid().ToString("N")[..8]}";
+
     public static void Compose(string project, string composeFile, params string[] verbAndArgs)
     {
         var args = new List<string> { "compose", "-p", project, "-f", composeFile };
