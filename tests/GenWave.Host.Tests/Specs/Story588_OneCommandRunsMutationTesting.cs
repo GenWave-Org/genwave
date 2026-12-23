@@ -243,17 +243,20 @@ public static class FeatureOneCommandRunsMutationTesting
     [Trait("Category", "Script")]
     public sealed class ScenarioStrykerLeavesItsMutatedCopy
     {
+        readonly MutationHarness harness = new() { Mutates = "bin/Debug/Sample.dll" };
         readonly string dll;
 
         public ScenarioStrykerLeavesItsMutatedCopy()
         {
-            var harness = new MutationHarness { Mutates = "bin/Debug/Sample.dll" };
             dll = BuiltDll(harness, "original");
             harness.Run("--suite", TalkRules);
         }
 
         [Fact]
         public void TheOriginalIsMovedBack() => Assert.Equal("original", File.ReadAllText(dll));
+
+        [Fact]
+        public void StrykerRan() => Assert.NotEmpty(harness.Configs());
     }
 
     [Trait("Category", "Script")]
@@ -305,11 +308,11 @@ public static class FeatureOneCommandRunsMutationTesting
     [Trait("Category", "Script")]
     public sealed class ScenarioABackupLeftByAnEarlierRun
     {
+        readonly MutationHarness harness = new();
         readonly string dll;
 
         public ScenarioABackupLeftByAnEarlierRun()
         {
-            var harness = new MutationHarness();
             dll = BuiltDll(harness, "current");
             File.WriteAllText($"{dll}.stryker-unchanged", "old");
             harness.Run("--suite", TalkRules);
@@ -317,6 +320,9 @@ public static class FeatureOneCommandRunsMutationTesting
 
         [Fact]
         public void NeverReplacesTheCurrentDll() => Assert.Equal("current", File.ReadAllText(dll));
+
+        [Fact]
+        public void StrykerRan() => Assert.NotEmpty(harness.Configs());
     }
 
     [Trait("Category", "Script")]

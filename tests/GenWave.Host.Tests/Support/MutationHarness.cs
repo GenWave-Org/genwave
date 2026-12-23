@@ -1,18 +1,27 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 
 namespace GenWave.Host.Tests.Support;
 
 /// <summary>
-/// Runs <c>tools/mutation/run.sh</c> with a scripted <c>dotnet</c> and <c>git</c> (SPEC F223, STORY-588,
-/// STORY-591). The fake Stryker keeps each config file it is given and answers with a ready-made report,
-/// so a spec sees exactly what the real tool would have been asked to do. The script runs as a copy in a
-/// scratch <see cref="Checkout"/>, because it moves and deletes files under <c>tests/*/bin</c>.
+/// Runs <c>tools/mutation/run.sh</c> with a scripted <c>dotnet</c> (SPEC F223, STORY-588, STORY-591).
+/// The fake Stryker keeps each config file it is given and answers with a ready-made report, so a spec
+/// sees exactly what the real tool would have been asked to do. The script runs as a copy in a scratch
+/// <see cref="Checkout"/>, because it moves and deletes files under <c>tests/*/bin</c>. For
+/// <c>--changed</c> the checkout is a real git repository, cut off from the machine's git settings.
 /// </summary>
 internal sealed class MutationHarness
 {
     const string DotnetStub = """
         [ "${1-} ${2-}" != "tool restore" ] || { nice > "$MUTATION_STUB_DIR/niceness-script"; exit 0; }
+        if [ "${1-}" = test ]; then
+          printf '%s\n' "$*" >> "$MUTATION_STUB_DIR/list.log"
+          echo 'The following Tests are available:'
+          [ -n "${MUTATION_STUB_LISTS_NOTHING:-}" ] || echo '    Sample.FeatureSample+ScenarioOne.CatchesIt'
+          [ -z "${MUTATION_STUB_LISTING_FAILS:-}" ] || exit 1
+          exit 0
+        fi
         nice > "$MUTATION_STUB_DIR/niceness-stryker"
         built="${MUTATION_STUB_MUTATES:-}"
         if [ -n "$built" ]; then
@@ -31,6 +40,7 @@ internal sealed class MutationHarness
         [ -z "${MUTATION_STUB_EXIT:-}" ] || { echo "$MUTATION_STUB_LAST_WORDS"; exit "$MUTATION_STUB_EXIT"; }
         project=$(jq -r '."stryker-config".project' "$MUTATION_STUB_DIR/config-$n.json")
         [ "$project" != "${MUTATION_STUB_CRASHES_ON:-}" ] || exit 1
+        [ -z "${MUTATION_STUB_NO_TEST_MATCHES:-}" ] || { echo '[WRN] No test cases matched `test-case-filter`. Skipping this project.'; exit 1; }
         report="$MUTATION_STUB_DIR/report-$project"
         [ -f "$report" ] || report="$MUTATION_STUB_REPORT"
         mkdir -p "$out/reports"
@@ -45,17 +55,11 @@ internal sealed class MutationHarness
         exec "$@"
         """;
 
-    const string GitStub = """
-        case "$*" in
-          *diff*) printf '%s' "${MUTATION_STUB_CHANGED:-}" ;;
-          *merge-base*|*rev-parse*) echo "0123456789abcdef0123456789abcdef01234567" ;;
-        esac
-        """;
-
     /// <summary>The last line a failing fake Stryker writes to its log.</summary>
     public const string LastWords = "fake stryker: the build broke";
 
     readonly string stubDir = TempDir.CreateForProcessLifetime();
+    string? baseCommit;
 
     public string OutDir { get; set; } = TempDir.CreateForProcessLifetime();
 
@@ -70,7 +74,35 @@ internal sealed class MutationHarness
     public string CrashesOn { get; init; } = "";
     public string? StrykerExitCode { get; init; }
     public bool RunsOutOfTime { get; init; }
+
+    /// <summary>The files changed since <see cref="BaseCommit"/>, one path per line. Those under
+    /// <c>tests/</c> that the real repository has are copied into the checkout; any other file
+    /// gets a placeholder, except that one the spec made with <see cref="Write"/> or <see cref="Link"/> stays.</summary>
     public string ChangedFiles { get; init; } = "";
+
+    /// <summary>One more changed file, taken as it is: its name may hold a line break.</summary>
+    public string? OddlyNamedChange { get; init; }
+
+    /// <summary>Files made after the last commit and never added, one path per line.</summary>
+    public string UntrackedFiles { get; init; } = "";
+
+    /// <summary>Starts the script from a linked worktree of the checkout.</summary>
+    public bool FromLinkedWorktree { get; init; }
+
+    /// <summary>The commit <c>origin/main</c> points at, before every change of the spec.</summary>
+    public string BaseCommit => baseCommit ??= StartHistory();
+
+    /// <summary>After <see cref="ForkBase"/>: the last commit the forked branch and <c>HEAD</c> share.</summary>
+    public string ForkPoint { get; private set; } = "";
+
+    /// <summary>The <c>dotnet test --list-tests</c> of the fake suite names no test.</summary>
+    public bool SuiteListsNothing { get; init; }
+
+    /// <summary>The <c>dotnet test --list-tests</c> of the fake suite exits 1.</summary>
+    public bool ListingFails { get; init; }
+
+    /// <summary>Each fake Stryker run fails the way the real one does when its filter matches no test.</summary>
+    public bool NoTestMatches { get; init; }
 
     /// <summary>A built file, relative to the test project, that each fake Stryker run backs up (unless a
     /// backup exists, as the real one does) and overwrites.</summary>
@@ -90,30 +122,73 @@ internal sealed class MutationHarness
 
     public (int ExitCode, string StdOut, string StdErr) Run(params string[] args)
     {
+        if (args.Contains("--changed"))
+            CommitChanges();
         CompleteCheckout();
-        string[] tools = ["jq", "nice", "mkdir", "cp", "basename", "realpath", "cksum", "ln", "xargs", "uniq", "tee"];
+        foreach (var path in Lines(UntrackedFiles))
+            WriteIfMissing(path);
+
+        string[] tools = ["jq", "git", "nice", "mkdir", "cp", "basename", "realpath", "cksum", "ln", "xargs", "uniq", "tee"];
         // A stub must not be written over a linked tool: the write would go through to the real one.
         var bin = ScriptProcess.MakeBinDir(Cores is null ? [.. tools, "nproc"] : tools);
         if (Cores is { } cores)
             ScriptProcess.AddStub(bin, "nproc", $"echo {cores}");
         ScriptProcess.AddStub(bin, "dotnet", DotnetStub);
-        ScriptProcess.AddStub(bin, "git", GitStub);
         ScriptProcess.AddStub(bin, "timeout", TimeoutStub);
-        var env = new Dictionary<string, string>
+        var env = new Dictionary<string, string>(GitEnvironment())
         {
+            ["TMPDIR"] = Path.GetTempPath(),
             ["MUTATION_STUB_DIR"] = stubDir,
             ["MUTATION_STUB_REPORT"] = ReportPath,
-            ["MUTATION_STUB_CHANGED"] = ChangedFiles,
             ["MUTATION_STUB_CRASHES_ON"] = CrashesOn,
             ["MUTATION_STUB_MUTATES"] = Mutates,
             ["MUTATION_STUB_LAST_WORDS"] = LastWords,
         };
+        if (SuiteListsNothing)
+            env["MUTATION_STUB_LISTS_NOTHING"] = "1";
+        if (ListingFails)
+            env["MUTATION_STUB_LISTING_FAILS"] = "1";
+        if (NoTestMatches)
+            env["MUTATION_STUB_NO_TEST_MATCHES"] = "1";
         if (StrykerExitCode is not null)
             env["MUTATION_STUB_EXIT"] = StrykerExitCode;
         if (RunsOutOfTime)
             env["MUTATION_STUB_TIMES_OUT"] = "1";
-        return ScriptProcess.Run(Path.Combine(Checkout, "tools", "mutation", "run.sh"), bin, null, env, [.. args, "--out", OutDir]);
+        var script = Path.Combine(FromLinkedWorktree ? AddWorktree() : Checkout, "tools", "mutation", "run.sh");
+        // An inherited GIT_DIR, as inside a git hook, would point the script at another repository.
+        return ScriptProcess.RunWithEmptyEnvironment(script, bin, env, [.. args, "--out", OutDir]);
     }
+
+    /// <summary>Writes a file of the checkout, say a changed test file that only the spec has.</summary>
+    public MutationHarness Write(string path, string content)
+    {
+        File.WriteAllText(PrepareFile(path), content);
+        return this;
+    }
+
+    /// <summary>Makes a file of the checkout a symbolic link to another one of it.</summary>
+    public MutationHarness Link(string path, string target)
+    {
+        File.CreateSymbolicLink(PrepareFile(path), Path.Combine(Checkout, target));
+        return this;
+    }
+
+    /// <summary>Makes <paramref name="branch"/> leave from a commit after <see cref="BaseCommit"/> and go
+    /// one commit further, as a base branch that moved on.</summary>
+    public MutationHarness ForkBase(string branch)
+    {
+        _ = BaseCommit;
+        Git("commit", "--quiet", "--allow-empty", "-m", "shared");
+        ForkPoint = Git("rev-parse", "HEAD");
+        Git("branch", branch, Git("commit-tree", "HEAD^{tree}", "-p", ForkPoint, "-m", "moved on"));
+        return this;
+    }
+
+    /// <summary>Whether the script asked the suite for its list of tests.</summary>
+    public bool ListedTests => File.Exists(Path.Combine(stubDir, "list.log"));
+
+    /// <summary>Whether <c>dotnet tool restore</c> ran.</summary>
+    public bool RestoredTools => File.Exists(Path.Combine(stubDir, "niceness-script"));
 
     /// <summary>Gives the runs of one project file (say <c>GenWave.Core.csproj</c>) a report of their own.</summary>
     public MutationHarness Answering(string project, MutationReport report)
@@ -155,10 +230,11 @@ internal sealed class MutationHarness
         return File.Exists(log) ? File.ReadAllLines(log) : [];
     }
 
+    /// <summary>Throws when there is no summary: a "does not contain" check would otherwise pass.</summary>
     public string Summary()
     {
         var path = Path.Combine(OutDir, "summary.md");
-        return File.Exists(path) ? File.ReadAllText(path) : "";
+        return File.Exists(path) ? File.ReadAllText(path) : throw new InvalidOperationException("run.sh wrote no summary.md");
     }
 
     /// <summary>The pairs in <c>tools/mutation/suites.json</c>, as (test project, source folder, slices).</summary>
@@ -190,4 +266,87 @@ internal sealed class MutationHarness
         foreach (var (suite, _, _) in PairsIn(Checkout))
             Directory.CreateDirectory(Path.Combine(Checkout, "tests", suite));
     }
+
+    string PrepareFile(string path)
+    {
+        var source = new DirectoryInfo(Path.Combine(Checkout, "src"));
+        if (path.StartsWith("src/", StringComparison.Ordinal) && source.LinkTarget is not null)
+            throw new InvalidOperationException($"{path} would be written into the real src folder");
+        var file = Path.Combine(Checkout, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file) ?? Checkout);
+        return file;
+    }
+
+    void WriteIfMissing(string path)
+    {
+        if (File.Exists(Path.Combine(Checkout, path)))
+            return;
+        var original = Path.Combine(Repo, path);
+        var copy = path.StartsWith("tests/", StringComparison.Ordinal) && File.Exists(original);
+        Write(path, copy ? File.ReadAllText(original) : "// Changed.\n");
+    }
+
+    string StartHistory()
+    {
+        // An empty template: no hooks and no exclude file.
+        Git("init", "--quiet", "--template=", "--initial-branch=main");
+        Git("add", "--", "tools");
+        Git("commit", "--quiet", "-m", "base");
+        Git("update-ref", "refs/remotes/origin/main", "HEAD");
+        return Git("rev-parse", "HEAD");
+    }
+
+    /// <summary>Commits the changed files by name, so git never touches the link to the real <c>src</c>.</summary>
+    void CommitChanges()
+    {
+        _ = BaseCommit;
+        string[] changed = OddlyNamedChange is { } odd ? [.. Lines(ChangedFiles), odd] : Lines(ChangedFiles);
+        if (changed.Length == 0)
+            return;
+        foreach (var path in changed)
+            WriteIfMissing(path);
+        Git(["add", "--", .. changed]);
+        Git("commit", "--quiet", "-m", "change");
+    }
+
+    string AddWorktree()
+    {
+        var folder = Path.Combine(TempDir.CreateForProcessLifetime(), "linked");
+        _ = BaseCommit;
+        Git("worktree", "add", "--quiet", "--detach", folder);
+        return folder;
+    }
+
+    /// <summary>No settings, hooks or signing of this machine, and a made-up author.</summary>
+    Dictionary<string, string> GitEnvironment() => new()
+    {
+        ["HOME"] = stubDir,
+        ["GIT_CONFIG_GLOBAL"] = "/dev/null",
+        ["GIT_CONFIG_NOSYSTEM"] = "1",
+        ["GIT_AUTHOR_NAME"] = "Spec",
+        ["GIT_AUTHOR_EMAIL"] = "spec@example.invalid",
+        ["GIT_COMMITTER_NAME"] = "Spec",
+        ["GIT_COMMITTER_EMAIL"] = "spec@example.invalid",
+    };
+
+    /// <summary>Runs the real git in the checkout and returns what it printed, trimmed.</summary>
+    string Git(params string[] args)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = Checkout, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in (string[])["--literal-pathspecs", "-c", "core.hooksPath=/dev/null", .. args])
+            start.ArgumentList.Add(arg);
+        start.Environment.Clear();
+        foreach (var (name, value) in GitEnvironment())
+            start.Environment[name] = value;
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("git did not start");
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0
+            ? output.Trim()
+            : throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {error.GetAwaiter().GetResult()}");
+    }
+
+    static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }

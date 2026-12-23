@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# run.sh (--all | --suite <name> [--source <path>] [--slice <n>]) [--out <dir>]
-# — SPEC F223.3–.5, F223.13, F223.19 / STORY-588 / PLAN T843.
+# run.sh (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--out <dir>]
+# — SPEC F223.3–.5, F223.11–.13, F223.19 / STORY-588, STORY-591 / PLAN T843, T845.
 #
 # The only way CI or a person starts Stryker. Runs the (test project, source) pairs of
 # suites.json one after another, at low priority, each under its time limit. Writes
 # <out>/<suite>/<source>[-<slice>]/result.json beside Stryker's reports, and <out>/summary.md.
+# --changed runs only the test classes changed since the common commit of <base> (origin/main) and
+# HEAD, unsliced, and only against code changed since then or reached by those tests. It needs the
+# full history back to <base>, and the main checkout or a clone: not a linked git worktree.
 # Exit 2: bad arguments. Exit 1: Stryker or verdicts.sh failed. Running out of time exits 0.
-# Needs `jq`, `dotnet` and the tool pinned in .config/dotnet-tools.json.
+# Needs `jq`, `dotnet` and the tool pinned in .config/dotnet-tools.json; --changed needs `git`.
 
 set -euo pipefail
 # Without this a jq that fails inside $(...) is carried on from, and reads as a bad argument.
@@ -16,6 +19,11 @@ prog="${0##*/}"
 tools="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 root="$(cd -- "$tools/../.." && pwd -P)"
 map="$tools/suites.json"
+# Integration tests need Docker, and script tests don't run the mutated code.
+category_filter='Category!=Integration&Category!=Script'
+
+# shellcheck source-path=SCRIPTDIR source=changed.sh
+source "$tools/changed.sh"
 
 # Builds must be children of this run: a shared build server keeps its own priority and outlives it.
 export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=false UseSharedCompilation=false
@@ -24,20 +32,22 @@ export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=false UseSharedCo
 
 usage_error() {
   echo "$prog: $1" >&2
-  echo "usage: $prog (--all | --suite <name> [--source <path>] [--slice <n>]) [--out <dir>]" >&2
+  echo "usage: $prog (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--out <dir>]" >&2
   exit 2
 }
 
 parse_args() {
-  all="" suite="" source="" slice="" out=""
+  all="" changed="" base="" suite="" source="" slice="" out=""
   while (( $# > 0 )); do
     case "$1" in
       --all) all=1; shift; continue ;;
-      --suite | --source | --slice | --out) ;;
+      --changed) changed=1; shift; continue ;;
+      --base | --suite | --source | --slice | --out) ;;
       *) usage_error "Unknown flag: $1" ;;
     esac
     [[ -n ${2-} && ${2-} != -* ]] || usage_error "Missing value for $1"
     case "$1" in
+      --base) base="$2" ;;
       --suite) suite="$2" ;;
       --source) source="$2" ;;
       --slice) slice="$2" ;;
@@ -46,7 +56,9 @@ parse_args() {
     shift 2
   done
 
-  [[ -n $all || -n $suite ]] || usage_error "Give --all or --suite"
+  [[ -n $all$suite$changed ]] || usage_error "Give --all, --suite or --changed"
+  [[ -z $changed || -z $all$suite$source$slice ]] || usage_error "--changed takes no --all, --suite, --source or --slice"
+  [[ -z $base || -n $changed ]] || usage_error "--base needs --changed"
   [[ -z $all || -z $suite$source$slice ]] || usage_error "--all takes no --suite, --source or --slice"
   [[ -n $suite || -z $source$slice ]] || usage_error "--source and --slice need --suite"
   [[ -z $slice || $slice =~ ^[1-9][0-9]{0,3}$ ]] || usage_error "Not a slice number: $slice"
@@ -54,6 +66,10 @@ parse_args() {
 
 # One line per run: suite, source, slice, slices, minutes.
 select_runs() {
+  if [[ -n $changed ]]; then
+    changed_runs
+    return
+  fi
   if [[ -n $suite ]] && ! jq -e --arg suite "$suite" 'any(.suites[]; .tests == $suite)' "$map" > /dev/null; then
     usage_error "Unknown suite: $suite. Known suites: $(jq -r '[.suites[].tests] | join(", ")' "$map")"
   fi
@@ -103,16 +119,22 @@ worker_cap() {
 
 # Without a mutate list Stryker mutates the whole project.
 # Mixing mutants in one test session makes the killedBy lists differ between identical runs.
-write_config() { # source mutate
-  jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" --argjson mutate "$2" '
-    {"stryker-config": ({
+# The class terms arrive in a file: a large change wouldn't fit in one argument.
+write_config() { # source mutate  (uses the current run's suite)
+  local classes=/dev/null
+  [[ -z $changed ]] || classes="$work/classes/$run_suite"
+  jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" --argjson mutate "$2" \
+    --rawfile classes "$classes" --arg target "$target" --arg filter "$category_filter" '
+    ($classes | split("\n") | map(select(. != "")) | unique | join("|")) as $terms
+    | {"stryker-config": ({
       project: $project,
-      "test-case-filter": "Category!=Integration&Category!=Script",
+      "test-case-filter": ($filter + if $terms == "" then "" else "&(\($terms))" end),
       concurrency: $workers,
       "disable-bail": true,
       "disable-mix-mutants": true,
       reporters: ["json", "html"]
-    } + (if $mutate == null then {} else {mutate: $mutate} end))}' > "$work/config.json"
+    } + (if $mutate == null then {} else {mutate: $mutate} end)
+      + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
 }
 
 # In the background, so a signal to this script can stop it at once.
@@ -197,11 +219,20 @@ run_one() { # suite source slice slices minutes
     write_result "$folder" false null <<< "$no_verdicts"
     notes+=("$label: did not finish")
     unfinished=1
+  # Stryker 5.2.0 fails when it finds no test: the filter matches none, as for a changed file of
+  # Integration tests, or the test setup is broken. Only the suite's own list tells them apart.
+  elif [[ -n $changed ]] && (( status != 0 )) && grep -q 'No test cases matched .test-case-filter.' "$log" &&
+    suite_lists_tests "$seconds" "$log"; then
+    write_result "$folder" true null <<< "$no_verdicts"
+    notes+=("$label: nothing to check (no test to run)")
   elif (( status == 0 )) && [[ -f $report ]] && verdicts="$("$tools/verdicts.sh" "$report" 2>> "$log")" &&
     score="$(score_of "$report" 2>> "$log")"; then
+    local outcome="score ${score/null/none}"
+    # Only some tests ran, so a score would mean nothing.
+    [[ -z $changed ]] || score=null outcome="finished"
     write_result "$folder" true "$score" <<< "$verdicts"
     reports+=("$report")
-    notes+=("$label: score ${score/null/none}")
+    notes+=("$label: $outcome")
   else
     report_failure "$label" "$log"
     notes+=("$label: Stryker failed")
@@ -214,14 +245,21 @@ run_one() { # suite source slice slices minutes
 
 # One joined call, so a test that caught something against any source counts as having caught something.
 write_summary() {
+  local limit=()
+  [[ -z $changed ]] || limit=(--changed-only "$work/changed")
   {
     if (( ${#reports[@]} > 0 )); then
-      "$tools/verdicts.sh" --markdown "${reports[@]}"
+      "$tools/verdicts.sh" --markdown "${limit[@]}" "${reports[@]}"
+    elif [[ -n $changed && -z $unfinished ]]; then
+      printf '# Mutation testing\n\nThere was nothing to check.\n\n'
     else
       printf '# Mutation testing\n\nNo run gave a report.\n\n'
     fi
-    printf '## Runs\n\n'
-    printf -- '- %s\n' "${notes[@]}"
+    if (( ${#notes[@]} > 0 )); then
+      printf '## Runs\n\n'
+      printf -- '- %s\n' "${notes[@]}"
+    fi
+    [[ -z $changed ]] || changed_notes
     if [[ -n $source$slice ]]; then
       printf '\nThis run was limited by --source or --slice. Other sources or slices, if any, were not run, so a test listed as catching nothing may still catch something there.\n'
     fi
@@ -246,24 +284,37 @@ stop() {
   exit 130
 }
 
+restore_tools() {
+  (cd -- "$root" && dotnet tool restore > "$work/restore.log" 2>&1) || {
+    echo "$prog: Could not restore the dotnet tools:" >&2
+    tail -n 30 -- "$work/restore.log" >&2
+    exit 1
+  }
+}
+
 parse_args "$@"
-selected="$(select_runs)"
-mapfile -t runs <<< "$selected"
-resolve_out
+target=""
+if [[ -n $changed ]]; then
+  require_main_checkout
+  target="$(target_commit)"
+fi
 
 child="" test_folder="" work="" failed="" unfinished=""
-reports=() notes=()
+reports=() notes=() suites=() untracked=0 unread=0
 trap clean_up EXIT
 trap stop INT TERM
 work="$(mktemp -d)"
 today="$(date -u +%F)"
 
-(cd -- "$root" && dotnet tool restore > "$work/restore.log" 2>&1) || {
-  echo "$prog: Could not restore the dotnet tools:" >&2
-  tail -n 30 -- "$work/restore.log" >&2
-  exit 1
-}
+[[ -z $changed ]] || collect_changed
+selected="$(select_runs)"
+runs=()
+[[ -z $selected ]] || mapfile -t runs <<< "$selected"
+resolve_out
+mkdir -p -- "$out"
 
+# With nothing to run, no tool is needed.
+(( ${#runs[@]} == 0 )) || restore_tools
 for run in "${runs[@]}"; do
   IFS=$'\t' read -r -a fields <<< "$run"
   run_one "${fields[@]}"

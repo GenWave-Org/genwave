@@ -57,6 +57,9 @@ def verdicts:
                   | sort_by(.file, .line, .column) | map(del(.id)))
     };
 
+def survivors_in($files):
+  ($files | as_set) as $wanted | .survivors |= map(select($wanted[.file]));
+
 # ---- Markdown ----
 # Names and replacement code come from pull request code. They only ever appear inside indented
 # code blocks, flattened to one line each, where Markdown and HTML are not interpreted.
@@ -80,11 +83,11 @@ def section(title; note; line):
    end),
   "";
 
-def markdown:
+def markdown($scope):
   "# Mutation testing", "",
   "- Caught something: \(.caught | length)",
   "- Caught nothing: \(.nothing | length)",
-  "- Stryker couldn't tell: \(.notChecked | length)",
+  "- Not checked (Stryker couldn't tell): \(.notChecked | length)",
   "- Surviving mutants: \(.survivors | length)",
   "",
   (.nothing | section("Caught nothing (worth a look)";
@@ -93,6 +96,6 @@ def markdown:
   (.notChecked | section("Stryker couldn't tell";
     "No tested mutant gave an answer for these. That says nothing about the tests.";
     .)),
-  (.survivors | section("Surviving mutants";
+  (.survivors | section("Surviving mutants\($scope)";
     "Each line is a change to the code that no test noticed: file:line, then the change.";
     "\(.file):\(.line)  \(.mutator): \(.replacement)"));
