@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The --changed part of run.sh, which sources this file (SPEC F223.11). Functions only.
 # They use run.sh's globals: prog, root, map, work, base, category_filter, target, run_suite,
-# suites, untracked, unread.
+# child, reports, suites, untracked, unread.
 # shellcheck disable=SC2154 # Those globals are assigned in run.sh.
 
 # File names and contents here come from the pull request: quoted, NUL separated, never evaluated.
@@ -90,20 +90,24 @@ changed_runs() {
 }
 
 # Whether the run's suite, without the class terms, has any test to list.
+# In the background, as run_stryker: a signal to this script stops the listing at once.
 suite_lists_tests() { # seconds log
-  local listed status=0
-  listed="$(cd -- "$root" && DOTNET_CLI_UI_LANGUAGE=en nice timeout -k 30 "$1" dotnet test "tests/$run_suite" \
-    --no-build --list-tests --filter "$category_filter" 2>&1)" || status=$?
-  printf '%s\n' "$listed" >> "$2"
+  local listed="$work/listed" status=0
+  (cd -- "$root" && DOTNET_CLI_UI_LANGUAGE=en exec nice timeout -k 30 "$1" dotnet test "tests/$run_suite" \
+    --no-build --list-tests --filter "$category_filter") > "$listed" 2>&1 &
+  child=$!
+  wait "$child" || status=$?
+  child=""
+  cat -- "$listed" >> "$2"
   # Each test is listed, indented, below this heading.
-  if (( status != 0 )) || ! sed -n '/^The following Tests are available:/,$p' <<< "$listed" | grep '^    ' > /dev/null; then
+  if (( status != 0 )) || ! sed -n '/^The following Tests are available:/,$p' "$listed" | grep '^    ' > /dev/null; then
     echo "$prog: The suite lists no test, or listing them failed: its test setup is broken." >> "$2"
     return 1
   fi
 }
 
 changed_notes() {
-  printf '\nOnly the changed test classes ran.\n'
+  (( ${#reports[@]} == 0 )) || printf '\nOnly the changed test classes ran.\n'
   (( untracked == 0 )) || printf '\nNew test files not yet added to git, and so left out: %s.\n' "$untracked"
   (( unread == 0 )) || printf '\nChanged test files with no readable namespace and class, and so left out: %s.\n' "$unread"
 }

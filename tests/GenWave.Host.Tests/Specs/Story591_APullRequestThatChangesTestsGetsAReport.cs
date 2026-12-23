@@ -281,6 +281,10 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
 
         [Fact]
         public void StrykerDoesNotStart() => Assert.Empty(run.Harness.Configs());
+
+        [Fact]
+        public void TheSummaryDoesNotSayThatClassesRan() =>
+            Assert.DoesNotContain("changed test classes ran", run.Harness.Summary(), StringComparison.Ordinal);
     }
 
     [Trait("Category", "Script")]
@@ -336,6 +340,17 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
 
         [Fact]
         public void TheSummarySaysThereWasNothingToCheck() => Assert.Contains("nothing to check", run.Harness.Summary(), StringComparison.OrdinalIgnoreCase);
+
+        [Fact]
+        public void TheSummaryDoesNotSayThatClassesRan() =>
+            Assert.DoesNotContain("changed test classes ran", run.Harness.Summary(), StringComparison.Ordinal);
+
+        [Fact]
+        public void TheListingLeavesOutIntegrationAndScriptTests() =>
+            Assert.Contains("--filter Category!=Integration&Category!=Script", run.Harness.Listings(), StringComparison.Ordinal);
+
+        [Fact]
+        public void TheListingDoesNotBuild() => Assert.Contains("--no-build", run.Harness.Listings(), StringComparison.Ordinal);
     }
 
     /// <summary>Stryker says the same when the test setup is broken.</summary>
@@ -363,6 +378,19 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
 
         [Fact]
         public void TheSummarySaysStrykerFailed() => Assert.Contains("Stryker failed", run.Harness.Summary(), StringComparison.Ordinal);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioStoppedWhileListingTheSuite(ScenarioStoppedWhileListingTheSuite.Run run) : IClassFixture<ScenarioStoppedWhileListingTheSuite.Run>
+    {
+        public sealed class Run() : SharedRun(
+            new MutationHarness { ChangedFiles = TalkRulesChange, NoTestMatches = true, StoppedWhileListing = true }, "--changed");
+
+        [Fact]
+        public void TheListingIsStoppedToo() => Assert.True(run.Harness.ListingWasStopped);
+
+        [Fact]
+        public void Exits130() => Assert.Equal(130, run.Result.ExitCode);
     }
 
     [Trait("Category", "Script")]

@@ -6,8 +6,9 @@
 # suites.json one after another, at low priority, each under its time limit. Writes
 # <out>/<suite>/<source>[-<slice>]/result.json beside Stryker's reports, and <out>/summary.md.
 # --changed runs only the test classes changed since the common commit of <base> (origin/main) and
-# HEAD, unsliced, and only against code changed since then or reached by those tests. It needs the
-# full history back to <base>, and the main checkout or a clone: not a linked git worktree.
+# HEAD, unsliced, and only against code changed since then or reached by those tests. Unchanged code
+# that runs once at start-up, such as a static list, is skipped even when those tests reach it.
+# It needs the full history back to <base>, and the main checkout or a clone: not a linked git worktree.
 # Exit 2: bad arguments. Exit 1: Stryker or verdicts.sh failed. Running out of time exits 0.
 # Needs `jq`, `dotnet` and the tool pinned in .config/dotnet-tools.json; --changed needs `git`.
 

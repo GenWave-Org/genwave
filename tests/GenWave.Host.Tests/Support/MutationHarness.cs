@@ -17,6 +17,16 @@ internal sealed class MutationHarness
         [ "${1-} ${2-}" != "tool restore" ] || { nice > "$MUTATION_STUB_DIR/niceness-script"; exit 0; }
         if [ "${1-}" = test ]; then
           printf '%s\n' "$*" >> "$MUTATION_STUB_DIR/list.log"
+          if [ -n "${MUTATION_STUB_STOPPED_WHILE_LISTING:-}" ]; then
+            # The script is the topmost of this process's parents that runs run.sh.
+            script=$PPID
+            while up=$(awk '/^PPid:/ { print $2 }' "/proc/$script/status") &&
+              grep -qa 'mutation/run\.sh' "/proc/$up/cmdline"; do script=$up; done
+            sleep 20 & nap=$!
+            trap 'kill "$nap"; : > "$MUTATION_STUB_DIR/listing-stopped"; exit 143' TERM
+            ! grep -qa 'mutation/run\.sh' "/proc/$script/cmdline" || kill -TERM "$script"
+            wait "$nap"
+          fi
           echo 'The following Tests are available:'
           [ -n "${MUTATION_STUB_LISTS_NOTHING:-}" ] || echo '    Sample.FeatureSample+ScenarioOne.CatchesIt'
           [ -z "${MUTATION_STUB_LISTING_FAILS:-}" ] || exit 1
@@ -101,6 +111,9 @@ internal sealed class MutationHarness
     /// <summary>The <c>dotnet test --list-tests</c> of the fake suite exits 1.</summary>
     public bool ListingFails { get; init; }
 
+    /// <summary>While the fake suite lists its tests, the script gets a TERM signal.</summary>
+    public bool StoppedWhileListing { get; init; }
+
     /// <summary>Each fake Stryker run fails the way the real one does when its filter matches no test.</summary>
     public bool NoTestMatches { get; init; }
 
@@ -148,6 +161,8 @@ internal sealed class MutationHarness
             env["MUTATION_STUB_LISTS_NOTHING"] = "1";
         if (ListingFails)
             env["MUTATION_STUB_LISTING_FAILS"] = "1";
+        if (StoppedWhileListing)
+            env["MUTATION_STUB_STOPPED_WHILE_LISTING"] = "1";
         if (NoTestMatches)
             env["MUTATION_STUB_NO_TEST_MATCHES"] = "1";
         if (StrykerExitCode is not null)
@@ -186,6 +201,12 @@ internal sealed class MutationHarness
 
     /// <summary>Whether the script asked the suite for its list of tests.</summary>
     public bool ListedTests => File.Exists(Path.Combine(stubDir, "list.log"));
+
+    /// <summary>The arguments of each listing, one per line. Throws when the script never asked.</summary>
+    public string Listings() => File.ReadAllText(Path.Combine(stubDir, "list.log"));
+
+    /// <summary>Whether the signal reached the listing before it ended by itself.</summary>
+    public bool ListingWasStopped => File.Exists(Path.Combine(stubDir, "listing-stopped"));
 
     /// <summary>Whether <c>dotnet tool restore</c> ran.</summary>
     public bool RestoredTools => File.Exists(Path.Combine(stubDir, "niceness-script"));
