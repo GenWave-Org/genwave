@@ -153,6 +153,7 @@ public static class FeatureAFailedMigrationStopsTheLaunch
     // HAPPY PATH — the launch stops, explains itself, and leaves the db up
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioOneMigrationFailsDuringTheDevFlow
     {
         [Fact]
@@ -201,6 +202,7 @@ public static class FeatureAFailedMigrationStopsTheLaunch
             => Assert.False(File.Exists(Path.Combine(FailedMigration.Value.Scratch, ".env")));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioEveryMigrationSucceeds
     {
         [Fact]
@@ -223,6 +225,7 @@ public static class FeatureAFailedMigrationStopsTheLaunch
             => Assert.DoesNotContain("Schema migration failed", CleanMigrations.Value.StdErr);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheDryRunPlanDescribesTheNewStep
     {
         [Fact]
@@ -235,6 +238,7 @@ public static class FeatureAFailedMigrationStopsTheLaunch
                 l => l.Contains("--keep-going", StringComparison.Ordinal));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioThePinnedFlowKeepsItsFailFastCall
     {
         static readonly Lazy<string> LaunchScript = new(() =>

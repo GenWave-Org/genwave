@@ -22,6 +22,7 @@ public static class FeaturePreflightRecognisesCollapsedPortRanges
         return exitCode == 0;
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioCollapsedRange
     {
         [Fact]

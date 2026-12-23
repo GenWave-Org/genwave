@@ -59,6 +59,7 @@ public static class FeatureEverythingIsCoveredWithinAWeek
         public void EveryHostSliceRuns() => Assert.Equal(Enumerable.Range(1, 7), slices);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheSchedule
     {
         [Fact(Skip = Pending)]

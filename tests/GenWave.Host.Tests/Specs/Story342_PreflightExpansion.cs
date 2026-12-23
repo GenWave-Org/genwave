@@ -84,6 +84,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAdminPasswordPosture
     {
         [Fact]
@@ -163,6 +164,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioComposeVersionFloor
     {
         [Fact]
@@ -197,6 +199,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioPortAvailability
     {
         const string SsBoundPort8080 =
@@ -329,6 +332,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioResourceChecks
     {
         [Fact]
@@ -441,6 +445,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioMediaDirDeepChecks
     {
         [Fact]
@@ -550,6 +555,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioReportingAndEscape
     {
         [Fact]
@@ -602,6 +608,7 @@ public static class FeaturePreflightExpansion
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioExistingChecksAreUntouched
     {
         [Fact]

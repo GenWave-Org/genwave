@@ -31,6 +31,7 @@ public static class FeaturePinnedFlowPrunesSupersededImages
     static string[] PlanLines(string stdOut) =>
         stdOut.Split('\n').Where(l => l.StartsWith("plan> ", StringComparison.Ordinal)).ToArray();
 
+    [Trait("Category", "Script")]
     public static class ScenarioPinnedFlowPrunes
     {
         static readonly Lazy<(int ExitCode, string StdOut)> Run =
@@ -74,6 +75,7 @@ public static class FeaturePinnedFlowPrunesSupersededImages
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioDevFlowDoesNotPrune
     {
         [Fact]

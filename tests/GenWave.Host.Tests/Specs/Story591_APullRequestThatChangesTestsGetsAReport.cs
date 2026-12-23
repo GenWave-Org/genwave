@@ -71,6 +71,7 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
     // HAPPY PATH — the workflow
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioItsOwnWorkflow
     {
         [Fact(Skip = PendingWorkflow)]
@@ -86,6 +87,7 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
         public void CiDoesNotStartStryker() => Assert.DoesNotContain("tools/mutation", WorkflowFile("ci.yml"), StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioSafeForForks
     {
         [Fact(Skip = PendingWorkflow)]
@@ -98,6 +100,7 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
         public void ThePrJobUsesNoSecrets() => Assert.DoesNotContain("secrets.", Job("pr"), StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioStartedByHand
     {
         static string Inputs => Regex.Match(Workflow, @"(?ms)^  workflow_dispatch:\n(.*?)(?=^\S|^  \S)").Groups[1].Value;

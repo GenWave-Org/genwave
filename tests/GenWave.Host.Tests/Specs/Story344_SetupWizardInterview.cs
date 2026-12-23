@@ -227,6 +227,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheInterviewAsksExactlyFourQuestions
     {
         [Fact]
@@ -308,6 +309,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheTopologyMenuNamesOnlyComposedServices
     {
         // Assembled at runtime so this file never trips the tree-wide forbidden-word grep.
@@ -332,6 +334,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTopologyRecommendationGatesArm64OnRam
     {
         [Fact]
@@ -383,6 +386,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAudioCountCannotBeVerified
     {
         [Fact]
@@ -409,6 +413,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioSecretsAreGenerated
     {
         static readonly Lazy<(string EnvContent, string StdOut)> Run = new(() =>
@@ -462,6 +467,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheWrittenEnvIsAnAllowlist
     {
         static readonly string[] AllowlistedKeys =
@@ -505,6 +511,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheWrittenEnvIsClean
     {
         static readonly Lazy<string> EnvContent = new(() =>
@@ -545,6 +552,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioDeriveDontRecord
     {
         [Fact]
@@ -616,6 +624,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheNoMusicLane
     {
         static readonly Lazy<string> StdOut = new(() =>
@@ -736,6 +745,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioExistingBoxesRouteToAdoption
     {
         [Fact]
@@ -789,6 +799,7 @@ public static class FeatureSetupWizardInterview
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioPreflightRunsAfterTheEnvWrite
     {
         [Fact]

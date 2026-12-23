@@ -114,6 +114,7 @@ public static class FeatureSchemaJournal
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioMigrateShOnAPreF211Db(PreF211JournalFixture fixture) : IClassFixture<PreF211JournalFixture>
     {
         // Given: a throwaway compose db with no station.schema_migration; GW_VERSION=v5.14.0; ./migrate.sh
@@ -147,6 +148,7 @@ public static class FeatureSchemaJournal
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioMigrateShRunsTwice(RunsTwiceFixture fixture) : IClassFixture<RunsTwiceFixture>
     {
         // Given: the same db, ./migrate.sh run a second time
@@ -167,6 +169,7 @@ public static class FeatureSchemaJournal
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioFreshInit(DatabaseFixture db)
     {
         // Given: the fixture's freshly initialised db (db/06 ran)
@@ -178,6 +181,7 @@ public static class FeatureSchemaJournal
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAppliedIsTheHighestJournalledNumber(DatabaseFixture db) : IAsyncLifetime
     {
         // Given: journal rows for 47-, 48- and 49-*-migration.sh; the reader's GetAppliedAsync
@@ -206,6 +210,7 @@ public static class FeatureSchemaJournal
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioNoGwVersion(NoGwVersionFixture fixture) : IClassFixture<NoGwVersionFixture>
     {
         // Given: a throwaway compose db; GW_VERSION unset; ./migrate.sh
@@ -216,6 +221,7 @@ public static class FeatureSchemaJournal
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAFailedScript(FailedScriptFixture fixture) : IClassFixture<FailedScriptFixture>
     {
         // Given: a temp db/ copy (Support/TempDir) with a 99-*-migration.sh that exits 1; ./migrate.sh
@@ -231,6 +237,7 @@ public static class FeatureSchemaJournal
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioKeepGoingContinuesPastTheFailure(KeepGoingFixture fixture) : IClassFixture<KeepGoingFixture>
     {
         // Given: a planted failing 48z-spec-fail-migration.sh — sorts BEFORE db/49 — run with ./migrate.sh --keep-going
@@ -253,6 +260,7 @@ public static class FeatureSchemaJournal
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnEmptyJournal(DatabaseFixture db) : IAsyncLifetime
     {
         // Given: station.schema_migration truncated; GetAppliedAsync
@@ -275,6 +283,7 @@ public static class FeatureSchemaJournal
 
     [Collection(DatabaseCollection.Name)]
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioNoJournalTable(DatabaseFixture db) : IAsyncLifetime
     {
         // Given: station.schema_migration dropped (pre-F211 db); GetAppliedAsync

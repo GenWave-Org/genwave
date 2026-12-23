@@ -61,6 +61,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
     // HAPPY PATH — the workflow
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioBothTriggers
     {
         [Fact]
@@ -73,6 +74,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
         public void ItCanBeDispatched() => Assert.Contains("workflow_dispatch", Workflow, StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioLeastPermissions
     {
         [Fact]
@@ -83,6 +85,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
             Assert.Equal(["report"], new[] { "integration", "chaos", "report" }.Where(j => Job(j).Contains("issues: write", StringComparison.Ordinal)));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheIntegrationJobRunsTierTwo
     {
         readonly string job = Job("integration");
@@ -97,6 +100,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
         public void ItLogsTrx() => Assert.Contains("--logger trx", job, StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheChaosJobTargetsTheLatestRelease
     {
         readonly string job = Job("chaos");
@@ -111,6 +115,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
         public void ItRunsFreshCaptureChaos() => Assert.Matches(@"stack_gate\.sh .*--fresh .*--capture .*--chaos", job);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheReportJobAlwaysRuns
     {
         readonly string job = Job("report");
@@ -126,6 +131,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
     // HAPPY PATH — nightly_report.sh
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAFirstRedOpensTheIssue
     {
         readonly string[] calls = Report("failure", "success", openIssue: null);
@@ -140,6 +146,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
         public void TheLabelIsNightlyRed() => Assert.Matches(@"gh issue create .*--label ""?nightly-red", string.Join("\n", calls));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioASecondRedCommentsInstead
     {
         readonly string[] calls = Report("failure", "success", openIssue: "900");
@@ -151,6 +158,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
         public void ItCreatesNothing() => Assert.DoesNotContain(calls, c => c.StartsWith("gh issue create", StringComparison.Ordinal));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioGreenClosesTheIssue
     {
         readonly string[] calls = Report("success", "success", openIssue: "900");
@@ -164,6 +172,7 @@ public static class FeatureTheNightlyKeepsOneRedIssue
                 < Array.FindIndex(calls, c => c.StartsWith("gh issue close 900", StringComparison.Ordinal)), string.Join("\n", calls));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioGreenWithNothingOpenIsQuiet
     {
         readonly string[] calls = Report("success", "success", openIssue: null);

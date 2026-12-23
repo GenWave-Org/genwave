@@ -20,6 +20,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
     // HAPPY PATH — the fresh leg against a healthy stub stack
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAFreshLegAgainstAHealthyStubStack : IDisposable
     {
         readonly FakeStation station = new();
@@ -168,6 +169,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
     // SAD PATH — usage
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioNoTagIsUsage : IDisposable
     {
         readonly FakeStation station = new();
@@ -184,6 +186,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
         public void StderrNamesTheFlag() => Assert.Contains("--tag", run.StdErr, StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnUnknownFlagIsUsage : IDisposable
     {
         readonly FakeStation station = new();
@@ -197,6 +200,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
         public void ExitIsTwo() => Assert.Equal(2, run.ExitCode);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAMissingPrerequisiteIsExitTwo : IDisposable
     {
         readonly FakeStation station = new();
@@ -222,6 +226,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
     // SAD PATH — a failing leg still tears down and reports
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheTrapTearsDownWhenComposeUpFails : IDisposable
     {
         readonly FakeStation station = new();
@@ -244,6 +249,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
             Assert.Matches(@"-p gw-gate-fresh-[0-9a-f]{8} .*down -v", string.Join("\n", run.Calls));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAHealthMissFailsTheLegWithLogs : IDisposable
     {
         readonly FakeStation station = new() { HealthStatus = 503 };
@@ -266,6 +272,7 @@ public static class FeatureTheStackGateRunsAFreshInstallInAScratch
     // gh-#875: the setup answers are piped into setup.sh. A setup.sh that exits before reading them (the stub always does)
     // used to fail the pipe with SIGPIPE under pipefail whenever the answer writer was the slower side, failing the leg
     // at "setup" on a busy CI runner. A slow dotnet (the answer writer asks it for its SDKs) makes that race certain.
+    [Trait("Category", "Script")]
     public sealed class ScenarioASetupThatIgnoresItsAnswersStillPasses : IDisposable
     {
         readonly FakeStation station = new();

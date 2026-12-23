@@ -68,6 +68,7 @@ public static class FeatureAlloyLoggingProfile
         return JsonDocument.Parse(stdOut);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioProfilePosture
     {
         static readonly Lazy<JsonDocument> WithLogging = new(() => RenderConfig(loggingProfile: true));
@@ -144,6 +145,7 @@ public static class FeatureAlloyLoggingProfile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioPublishGuardIndifference
     {
         [Fact]
@@ -174,6 +176,7 @@ public static class FeatureAlloyLoggingProfile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioLabelContract
     {
         static readonly string[] ContractLabels = ["service", "station", "env"];
@@ -208,6 +211,7 @@ public static class FeatureAlloyLoggingProfile
     // `// drop:end` (the labels-block idiom) so these facts can extract it without an Alloy
     // parser and pin it against REAL captured lines — an icecast upgrade that rewords the
     // ceremony turns into a red fact here, never silently-resumed spam.
+    [Trait("Category", "Script")]
     public static class ScenarioIcecastCeremonyDrop
     {
         static string DropExpression()
@@ -268,6 +272,7 @@ public static class FeatureAlloyLoggingProfile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathFailLoudOnEmptyPushUrl
     {
         [Fact]
