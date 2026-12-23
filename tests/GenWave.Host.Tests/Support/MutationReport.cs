@@ -10,12 +10,28 @@ internal sealed class MutationReport
 {
     readonly List<object> tests = [];
     readonly List<object> mutants = [];
+    string replacement = "false";
 
-    public const string SourceFile = "src/GenWave.TalkRules/Sample.cs";
+    const string RepoRoot = "/home/runner/work/genwave/genwave";
+    string project = "src/GenWave.TalkRules";
+
+    /// <summary>The project Stryker mutated, relative to the repository root.</summary>
+    public MutationReport Of(string projectPath)
+    {
+        project = projectPath;
+        return this;
+    }
 
     public MutationReport Test(string id, string name)
     {
         tests.Add(new { id, name });
+        return this;
+    }
+
+    /// <summary>The replacement code every later mutant carries.</summary>
+    public MutationReport Replacing(string code)
+    {
+        replacement = code;
         return this;
     }
 
@@ -25,7 +41,7 @@ internal sealed class MutationReport
         {
             ["id"] = mutants.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["mutatorName"] = "Boolean mutation",
-            ["replacement"] = "false",
+            ["replacement"] = replacement,
             ["location"] = new { start = new { line = 42, column = 9 }, end = new { line = 42, column = 13 } },
             ["status"] = status,
             ["killedBy"] = killedBy,
@@ -42,12 +58,14 @@ internal sealed class MutationReport
     public string Save()
     {
         var path = Path.Combine(TempDir.CreateForProcessLifetime(), "mutation-report.json");
+        var projectRoot = $"{RepoRoot}/{project}";
         File.WriteAllText(path, JsonSerializer.Serialize(new
         {
             schemaVersion = "2",
             thresholds = new { high = 80, low = 60 },
-            files = new Dictionary<string, object> { [SourceFile] = new { language = "cs", source = "", mutants } },
-            testFiles = new Dictionary<string, object> { ["tests/GenWave.TalkRules.Tests/Specs/Sample.cs"] = new { language = "cs", source = "", tests } },
+            projectRoot,
+            files = new Dictionary<string, object> { [$"{projectRoot}/Sample.cs"] = new { language = "cs", source = "", mutants } },
+            testFiles = new Dictionary<string, object> { [$"{RepoRoot}/tests/GenWave.TalkRules.Tests/Specs/Sample.cs"] = new { language = "cs", source = "", tests } },
         }));
         return path;
     }
