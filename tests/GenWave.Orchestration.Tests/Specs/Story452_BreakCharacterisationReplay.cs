@@ -19,9 +19,10 @@
 //   - Nine units, not six: the over-budget render and the null render each get their own isolated
 //     unit (every other cadence off) so neither drop is masked by an unrelated element sharing the
 //     pull; the ceremony-only finale is its own unit by construction (SPEC F124/gh-#300).
-//   - The crosstalk asset lives at a FIXED path this file writes before the run, not STORY-329's
-//     Path.GetTempFileName() idiom — a random name would leak into the crosstalk item's MediaId
-//     (tts:crosstalk:{asset filename}), breaking AC1's determinism across runs.
+//   - The crosstalk asset has a FIXED file name, not STORY-329's Path.GetTempFileName() idiom — a
+//     random name would leak into the crosstalk item's MediaId (tts:crosstalk:{asset filename}),
+//     breaking AC1's determinism across runs. Its folder is new and random per run (PLAN T843b), so
+//     copies of this test running side by side never share the file.
 //   - The "over-budget render" beat is a sign-off, not an owner announcement: the announcement
 //     renderer double completes synchronously with no delay mechanism to race a budget against,
 //     while FakeTtsSegmentSource.RenderDelay does.
@@ -63,6 +64,19 @@ public static class FeatureBreakCharacterisationReplay
     /// </summary>
     internal static async Task<ReplayResult> RunScriptAsync()
     {
+        var assetFolder = Directory.CreateTempSubdirectory("genwave-story452-");
+        try
+        {
+            return await RunScriptWithAssetAsync(Path.Combine(assetFolder.FullName, "genwave-story452-crosstalk.wav"));
+        }
+        finally
+        {
+            assetFolder.Delete(recursive: true);
+        }
+    }
+
+    static async Task<ReplayResult> RunScriptWithAssetAsync(string crosstalkAssetPath)
+    {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 2, 10, 0, 0, TimeSpan.Zero));
         var cadence = new FakeCadenceProvider(new CadenceConfig
         {
@@ -91,7 +105,6 @@ public static class FeatureBreakCharacterisationReplay
 
         var crosstalkScope = new FakeCrosstalkScopeProvider(["morning-mix"], everyNthAiring: 1);
         var crosstalkPlanner = new CrosstalkPlanner(personaStore, crosstalkScope, NullLogger<CrosstalkPlanner>.Instance);
-        var crosstalkAssetPath = Path.Combine(Path.GetTempPath(), "genwave-story452-crosstalk.wav");
         File.WriteAllBytes(crosstalkAssetPath, [0]);
 
         var contextSettings = new FakeContextSettingsProvider();

@@ -12,12 +12,13 @@ namespace GenWave.Host.Tests;
 ///
 /// Removes every directory under the real temp root whose name starts with <see
 /// cref="TempSweep.Prefixes"/> (<c>gw-</c>, <c>genwave-pawire-</c>, <c>story343-env-</c>,
-/// <c>gh332-</c>) and is more than an hour old. The one-hour floor is deliberate, not arbitrary:
+/// <c>gh332-</c>) and is older than <see cref="SweepAge"/>. The floor is deliberate, not arbitrary:
 /// a sibling Host.Tests process running concurrently on the same box (a second CI shard, a
-/// developer's parallel `dotnet test` invocation) may have fresh directories of its own under
-/// those same prefixes, and this sweep must never delete out from under a suite that is still
-/// running — only directories old enough to belong to a run that has already finished are fair
-/// game.
+/// developer's parallel `dotnet test` invocation, the copies a mutation run starts) may own
+/// directories under those same prefixes, and this sweep must never delete out from under a suite
+/// that is still running — only directories old enough to belong to a run that has already finished
+/// are fair game. A Host mutation run may last two hours, so the age sits above the longest limit in
+/// tools/mutation/suites.json (PLAN T843b).
 ///
 /// Wrapped in a swallow-everything try/catch: a sweep is best-effort housekeeping, never a test
 /// dependency, so a failure here (permissions, a raced deletion, anything) must not fail the
@@ -25,12 +26,14 @@ namespace GenWave.Host.Tests;
 /// </summary>
 static class TempSweepModuleInitializer
 {
+    internal static readonly TimeSpan SweepAge = TimeSpan.FromHours(4);
+
     [ModuleInitializer]
     internal static void Initialize()
     {
         try
         {
-            TempSweep.Run(Path.GetTempPath(), TimeSpan.FromHours(1));
+            TempSweep.Run(Path.GetTempPath(), SweepAge);
         }
         catch (Exception)
         {
