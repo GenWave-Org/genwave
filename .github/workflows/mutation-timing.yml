@@ -1,6 +1,7 @@
 # TEMPORARY: deleted before the PR (PLAN T847, SPEC F223.20).
-# Times every (test project, source) pair of tools/mutation/suites.json on a GitHub runner, one job
-# per pair or slice, so the slice counts and time limits there come from measured times.
+# Times slices of the split suites of tools/mutation/suites.json on a GitHub runner, one job per slice,
+# so the slice counts and time limits there come from measured times: all of VoiceOff, and six of Host's
+# 48, picked by number of tests from smallest to largest. The unsplit pairs were timed on 2026-12-23.
 name: mutation-timing
 
 # The paths filter keeps later pushes to the branch from starting it again.
@@ -20,17 +21,19 @@ jobs:
       matrix: ${{ steps.pairs.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
-      - name: List every pair and slice
+      - name: List the slices to time
         id: pairs
         shell: bash
-        # slice is empty for an unsliced pair. name is the artifact name, which can't hold a slash.
+        # name is the artifact name, which can't hold a slash.
         run: |
           matrix="$(jq -c '{include: [
             .suites[] | .tests as $suite | .sources[] | . as $pair
+            | select($pair.slices > 1)
             | range(1; .slices + 1) | . as $number
-            | (if $pair.slices > 1 then "\($number)" else "" end) as $slice
+            | select($suite != "GenWave.Host.Tests" or ($number | IN(32, 20, 21, 29, 30, 24)))
+            | "\($number)" as $slice
             | {suite: $suite, source: $pair.project, slice: $slice,
-               name: ([$suite, ($pair.project | split("/") | last), $slice] | map(select(. != "")) | join("--"))}
+               name: ([$suite, ($pair.project | split("/") | last), $slice] | join("--"))}
           ]}' tools/mutation/suites.json)"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
@@ -42,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       # The organisation's other CI shares the runner pool.
-      max-parallel: 12
+      max-parallel: 14
       matrix: ${{ fromJSON(needs.list.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
