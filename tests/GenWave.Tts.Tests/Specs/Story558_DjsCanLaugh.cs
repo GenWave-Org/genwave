@@ -12,8 +12,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 public static class FeatureDjsCanLaugh
 {
-    const string NineTags =
-        "[clear throat] [sigh] [shush] [cough] [groan] [sniff] [gasp] [chuckle] [laugh]";
+    const string OfferedTags =
+        "[sigh] [shush] [cough] [groan] [sniff] [gasp] [chuckle] [laugh]";
 
     static SoundTagOffer? OfferFor(string engine, int cap) =>
         new ActiveEngineSoundTagOfferProvider(
@@ -42,13 +42,16 @@ public static class FeatureDjsCanLaugh
         readonly string twoDjPrompt = TwoDjPrompt(OfferFor("chatterbox", 1));
 
         [Fact]
-        public void TheDjPromptListsTheNineEventTags() => Assert.Contains(NineTags, djPrompt);
+        public void TheDjPromptListsTheOfferedTags() => Assert.Contains(OfferedTags, djPrompt);
+
+        [Fact]
+        public void TheDjPromptNeverOffersThroatClearing() => Assert.DoesNotContain("clear throat", djPrompt);
 
         [Fact]
         public void TheDjPromptStatesTheCap() => Assert.Contains("Use at most 1 of these exact tags", djPrompt);
 
         [Fact]
-        public void TheTwoDjPromptListsTheTags() => Assert.Contains(NineTags, twoDjPrompt);
+        public void TheTwoDjPromptListsTheTags() => Assert.Contains(OfferedTags, twoDjPrompt);
 
         [Fact]
         public void TheTwoDjPromptCapsTheWholeExchange() => Assert.Contains("Use at most 1 of these exact tags in the whole exchange", twoDjPrompt);
@@ -76,7 +79,7 @@ public static class FeatureDjsCanLaugh
         }
 
         [Fact]
-        public void TheSystemPromptListsTheNineEventTags() => Assert.Contains(NineTags, systemPrompts[0]);
+        public void TheSystemPromptListsTheOfferedTags() => Assert.Contains(OfferedTags, systemPrompts[0]);
     }
 
     sealed class NoQuirks : IQuirkSelector
@@ -117,6 +120,15 @@ public static class FeatureDjsCanLaugh
 
         [Fact]
         public void TheSecondPromptStatesTheNewCap() => Assert.Contains("Use at most 2 of these exact tags in the whole exchange", systemPrompts[^1]);
+    }
+
+    // A DJ that writes the clear-throat tag though it is not offered (F219.17: a tag that is not listed is removed)
+    public sealed class ScenarioThroatClearingIsRemoved
+    {
+        readonly string text = SoundTags.Apply("[clear throat] hello [chuckle]", VoiceEngineProfiles.Chatterbox, cap: 1);
+
+        [Fact]
+        public void OnlyTheListedTagIsKept() => Assert.Equal("hello [chuckle]", text);
     }
 
     // AC2 — "[laugh] hi [sigh] [dance]", cap 1

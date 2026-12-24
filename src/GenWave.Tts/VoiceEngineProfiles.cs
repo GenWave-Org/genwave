@@ -10,12 +10,13 @@ public static class VoiceEngineProfiles
     public static readonly VoiceEngineProfile Kokoro = new(
         KokoroName, Speed: true, Ipa: true, PauseTag: true, Clones: false, PicksVoice: true, SoundTags: [], MaxChars: null);
 
-    // Turbo ignores speed; the 9 starting event tags are SPEC F219.20.
+    // Turbo ignores speed. The tags are Turbo's event tags (SPEC F219.20) without its clear-throat one: offered it, the DJs' model
+    // opened about 1 line in 5 with it. A tag not listed here is removed before a line airs, so it can't be heard even if written.
     public static readonly VoiceEngineProfile Chatterbox = new(
         ChatterboxName, Speed: false, Ipa: false, PauseTag: false, Clones: true, PicksVoice: true,
         SoundTags:
         [
-            "[clear throat]", "[sigh]", "[shush]", "[cough]", "[groan]",
+            "[sigh]", "[shush]", "[cough]", "[groan]",
             "[sniff]", "[gasp]", "[chuckle]", "[laugh]",
         ],
         MaxChars: null);
