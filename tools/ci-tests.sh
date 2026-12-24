@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci-tests.sh <part> — run one part of the tier 1 suite. ci.yml runs every part side by side on its own runner,
+# ci-tests.sh <part> — run one part of the tier 1 suite. tests.yml runs every part side by side on its own runner,
 # because the whole suite in one job hits the 30 min job limit. Build the solution first (--configuration Release).
 #
 #   projects      every test project except GenWave.Host.Tests

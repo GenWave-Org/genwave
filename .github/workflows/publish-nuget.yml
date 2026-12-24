@@ -18,11 +18,16 @@ on:
     tags: ['v*']
 
 jobs:
+  # Never publish from a red tree.
+  build-test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
   pack-publish:
+    needs: build-test
     runs-on: ubuntu-latest
-    # gh-#581 N1: same ffmpeg retry-loop ceiling (~19 min worst case) as ci.yml's build-test, on
-    # top of build/test/SBOM/license-gate/pack/publish; observed healthy total ~3 min.
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write   # GitHub OIDC token issuance for NuGet trusted publishing
@@ -35,18 +40,8 @@ jobs:
       - name: Derive version from tag
         run: echo "PKG_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      # ffmpeg: the F88 artwork specs (Story222) drive the REAL binary (gh-#105) — same step
-      # as ci.yml's build-test; this gate runs its own test pass and needs it too.
-      # gh-#588: the retry loop itself lives in .github/actions/install-apt-packages (was
-      # inlined identically here, in ci.yml, and in release.yml).
-      - name: Install ffmpeg (artwork specs drive the real binary)
-        uses: ./.github/actions/install-apt-packages
-        with:
-          packages: ffmpeg
-      - name: Build + test first — never publish from a red tree
-        run: |
-          dotnet build GenWave.sln --configuration Release
-          dotnet test GenWave.sln --no-build --configuration Release --filter "Category!=Integration"
+      - name: Build
+        run: dotnet build GenWave.sln --configuration Release
 
       - name: SBOM (CycloneDX)
         run: |
