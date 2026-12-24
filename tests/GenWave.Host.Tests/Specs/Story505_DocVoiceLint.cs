@@ -2,7 +2,7 @@
 //
 // BDD specification — xUnit. Drives the real tools/check-doc-voice.sh via ScriptProcess against
 // scratch markdown files passed as arguments (file args override the script's built-in doc list),
-// so no fact pins the prose of a real doc. AC5 reads ci.yml.
+// so no fact pins the prose of a real doc. AC5 reads tests.yml.
 
 using GenWave.Host.Tests.Support;
 
@@ -86,7 +86,7 @@ public static class FeatureDocVoiceLint
         public static void Build_test_runs_the_lint_after_the_seam_check()
         {
             var ci = File.ReadAllText(Path.Combine(
-                RepoRootLocator.Find(AppContext.BaseDirectory), ".github", "workflows", "ci.yml"));
+                RepoRootLocator.Find(AppContext.BaseDirectory), ".github", "workflows", "tests.yml"));
 
             var seam = ci.IndexOf("SEAMS.md drift check", StringComparison.Ordinal);
             var lint = ci.IndexOf("tools/check-doc-voice.sh", StringComparison.Ordinal);

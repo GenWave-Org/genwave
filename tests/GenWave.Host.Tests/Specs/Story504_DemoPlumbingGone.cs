@@ -46,6 +46,7 @@ public static class FeatureTheDemoPlumbingIsGone
             var ci = Read(Path.Combine(".github", "workflows", "ci.yml"));
             Assert.DoesNotContain("check-doc-drift", ci, StringComparison.Ordinal);
             Assert.DoesNotContain("doc-drift:", ci, StringComparison.Ordinal);
+            Assert.DoesNotContain("check-doc-drift", Read(Path.Combine(".github", "workflows", "tests.yml")), StringComparison.Ordinal);
         }
     }
 }

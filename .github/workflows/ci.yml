@@ -11,53 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  # The tier 1 suite, split by tools/ci-tests.sh into parts that run side by side: in one job it took up to
-  # 30 min and was cancelled by its own limit. Every part builds the solution itself.
   tests:
-    name: tests (${{ matrix.part }})
-    runs-on: ubuntu-latest
-    # gh-#581 N1: class-level cap — each part carries the ffmpeg retry loop's own worst-case
-    # bound (~19 min, see the step below) on top of restore/build/test.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [projects, host-gate-1, host-gate-2, host-gate-3, host-rest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Restore
-        run: dotnet restore GenWave.sln
-      - name: Build (warnings are errors)
-        run: dotnet build GenWave.sln --no-restore --configuration Release
-      # T217 (SPEC F105.6, STORY-294): SEAMS.md is generated, never hand-edited — rebuild it from
-      # the composition root's live DI registrations and byte-diff against the committed file (the
-      # catalog index.json convention). MUST stay in a job that builds, right after the build above: the
-      # generator's content-root discovery bakes this runner's checkout paths into a build artifact
-      # (MvcTestingAppManifest.json — see tools/check-seam-index.sh's own header), so a separate job
-      # (even one restoring a cached build) is not guaranteed to resolve correctly. Also MUST run
-      # BEFORE Test, so a red test can't hide it. One part is enough for both checks.
-      - name: SEAMS.md drift check
-        if: matrix.part == 'projects'
-        run: ./tools/check-seam-index.sh
-      - name: Doc voice lint
-        if: matrix.part == 'projects'
-        run: ./tools/check-doc-voice.sh
-      # Test tiers (SPEC F177.1): tier 1 = every fact without Category=Integration,
-      # including the fixture Postgres facts; tier 2 (nightly) = Category=Integration: Kokoro, a
-      # stream capture or a full compose stack (nightly.yml); tier 3 = Skip="manual: …", checked by ear.
-      # ffmpeg: the F88 artwork specs (Story222) drive the REAL binary — both fixture generation
-      # and the extraction under test — matching the api image, which ships ffmpeg (gh-#105).
-      # gh-#588: the retry loop itself lives in .github/actions/install-apt-packages (was
-      # inlined identically here, in release.yml, and in publish-nuget.yml).
-      - name: Install ffmpeg (artwork specs drive the real binary)
-        uses: ./.github/actions/install-apt-packages
-        with:
-          packages: ffmpeg
-      - name: Test
-        run: ./tools/ci-tests.sh ${{ matrix.part }}
+    uses: ./.github/workflows/tests.yml
 
   # The check main requires. `if: always()` matters: without it a failed part would leave this job skipped, and
   # GitHub counts a skipped required check as passed.
