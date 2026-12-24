@@ -33,6 +33,17 @@ internal sealed class MutationHarness
           exit 0
         fi
         nice > "$MUTATION_STUB_DIR/niceness-stryker"
+        # As a mutant might: a closed folder in the home. Only ever in a home the script made itself.
+        case "$HOME" in
+          "$TMPDIR"*/home.*) mkdir -p "$HOME/closed/inside" && : > "$HOME/closed/inside/file" && chmod 000 "$HOME/closed" ;;
+        esac
+        if [ -n "${MUTATION_STUB_STOPPED_WHILE_RUNNING:-}" ]; then
+          # Every process between the script and this one handed over with exec.
+          sleep 20 & nap=$!
+          trap 'kill "$nap"; exit 143' TERM
+          ! grep -qa 'mutation/run\.sh' "/proc/$PPID/cmdline" || kill -TERM "$PPID"
+          wait "$nap"
+        fi
         built="${MUTATION_STUB_MUTATES:-}"
         if [ -n "$built" ]; then
           [ -f "$built.stryker-unchanged" ] || cp "$built" "$built.stryker-unchanged"
@@ -59,10 +70,32 @@ internal sealed class MutationHarness
 
     /// <summary><c>timeout</c> reports 124 when the limit passes; every other call runs the command.</summary>
     const string TimeoutStub = """
+        case " $* " in
+          *" stryker "*)
+            left=0
+            for old in $(cut -f1 "$MUTATION_STUB_DIR/home.log" 2>/dev/null); do [ ! -e "$old" ] || left=$((left + 1)); done
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$HOME" "$(find "$HOME" -mindepth 1 | wc -l)" "$left" \
+              "${XDG_CONFIG_HOME-}${XDG_DATA_HOME-}${XDG_CACHE_HOME-}${XDG_STATE_HOME-}${XDG_RUNTIME_DIR-}" "${NUGET_PACKAGES-}" "${DOTNET_CLI_HOME-}" >> "$MUTATION_STUB_DIR/home.log" ;;
+        esac
         [ -z "${MUTATION_STUB_TIMES_OUT:-}" ] || exit 124
         while [ $# -gt 0 ]; do case "$1" in -k|-s) shift 2 ;; -*) shift ;; *) break ;; esac; done
         shift
         exec "$@"
+        """;
+
+    /// <summary><c>mktemp</c> that cannot make a home folder; every other call works.</summary>
+    const string NoHomeMktempStub = """
+        case "$*" in */home.*) exit 1 ;; esac
+        exec /usr/bin/mktemp "$@"
+        """;
+
+    /// <summary>Sends the script a TERM signal as it starts to remove its own work folder.</summary>
+    const string StoppingChmodStub = """
+        case "${!#}" in
+          */home.*) ;;
+          */tmp.*) ! grep -qa 'mutation/run\.sh' "/proc/$PPID/cmdline" || kill -TERM "$PPID" ;;
+        esac
+        exec /usr/bin/chmod "$@"
         """;
 
     /// <summary>The last line a failing fake Stryker writes to its log.</summary>
@@ -114,6 +147,15 @@ internal sealed class MutationHarness
     /// <summary>While the fake suite lists its tests, the script gets a TERM signal.</summary>
     public bool StoppedWhileListing { get; init; }
 
+    /// <summary>While a fake Stryker run is going on, the script gets a TERM signal.</summary>
+    public bool StoppedWhileRunning { get; init; }
+
+    /// <summary><c>mktemp</c> fails for every home folder.</summary>
+    public bool NoHomeCanBeMade { get; init; }
+
+    /// <summary>While the script removes its work folder, it gets a TERM signal.</summary>
+    public bool StoppedWhileCleaningUp { get; init; }
+
     /// <summary>Each fake Stryker run fails the way the real one does when its filter matches no test.</summary>
     public bool NoTestMatches { get; init; }
 
@@ -141,15 +183,26 @@ internal sealed class MutationHarness
         foreach (var path in Lines(UntrackedFiles))
             WriteIfMissing(path);
 
-        string[] tools = ["jq", "git", "nice", "mkdir", "cp", "basename", "realpath", "cksum", "ln", "xargs", "uniq", "tee"];
+        string[] tools = ["jq", "git", "nice", "mkdir", "cp", "basename", "realpath", "cksum", "ln", "xargs", "uniq", "tee", "chmod"];
         // A stub must not be written over a linked tool: the write would go through to the real one.
         var bin = ScriptProcess.MakeBinDir(Cores is null ? [.. tools, "nproc"] : tools);
         if (Cores is { } cores)
             ScriptProcess.AddStub(bin, "nproc", $"echo {cores}");
         ScriptProcess.AddStub(bin, "dotnet", DotnetStub);
         ScriptProcess.AddStub(bin, "timeout", TimeoutStub);
+        if (NoHomeCanBeMade)
+            ReplaceTool(bin, "mktemp", NoHomeMktempStub);
+        if (StoppedWhileCleaningUp)
+            ReplaceTool(bin, "chmod", StoppingChmodStub);
         var env = new Dictionary<string, string>(GitEnvironment())
         {
+            ["XDG_CONFIG_HOME"] = Path.Combine(stubDir, "xdg-config"),
+            ["XDG_DATA_HOME"] = Path.Combine(stubDir, "xdg-data"),
+            ["XDG_CACHE_HOME"] = Path.Combine(stubDir, "xdg-cache"),
+            ["XDG_STATE_HOME"] = Path.Combine(stubDir, "xdg-state"),
+            ["XDG_RUNTIME_DIR"] = Path.Combine(stubDir, "xdg-runtime"),
+            // A caller may keep the dotnet settings in the home folder.
+            ["DOTNET_CLI_HOME"] = CallersHome,
             ["TMPDIR"] = Path.GetTempPath(),
             ["MUTATION_STUB_DIR"] = stubDir,
             ["MUTATION_STUB_REPORT"] = ReportPath,
@@ -163,6 +216,8 @@ internal sealed class MutationHarness
             env["MUTATION_STUB_LISTING_FAILS"] = "1";
         if (StoppedWhileListing)
             env["MUTATION_STUB_STOPPED_WHILE_LISTING"] = "1";
+        if (StoppedWhileRunning)
+            env["MUTATION_STUB_STOPPED_WHILE_RUNNING"] = "1";
         if (NoTestMatches)
             env["MUTATION_STUB_NO_TEST_MATCHES"] = "1";
         if (StrykerExitCode is not null)
@@ -172,6 +227,13 @@ internal sealed class MutationHarness
         var script = Path.Combine(FromLinkedWorktree ? AddWorktree() : Checkout, "tools", "mutation", "run.sh");
         // An inherited GIT_DIR, as inside a git hook, would point the script at another repository.
         return ScriptProcess.RunWithEmptyEnvironment(script, bin, env, [.. args, "--out", OutDir]);
+    }
+
+    /// <summary>The link goes first: a stub written over it would go through to the real tool.</summary>
+    static void ReplaceTool(string bin, string tool, string stub)
+    {
+        File.Delete(Path.Combine(bin, tool));
+        ScriptProcess.AddStub(bin, tool, stub);
     }
 
     /// <summary>Writes a file of the checkout, say a changed test file that only the spec has.</summary>
@@ -249,6 +311,46 @@ internal sealed class MutationHarness
     {
         var log = Path.Combine(stubDir, "paths.log");
         return File.Exists(log) ? File.ReadAllLines(log) : [];
+    }
+
+    /// <summary>The home folder the script was started with.</summary>
+    public string CallersHome => stubDir;
+
+    /// <summary>What each Stryker run was started with: its home folder, how many entries that held, how
+    /// many homes of earlier runs still existed, and the XDG, NuGet and dotnet folders. Throws when Stryker never started.</summary>
+    public IReadOnlyList<(string Home, int Entries, int EarlierHomesLeft, string XdgFolders, string NuGetPackages, string DotnetCliHome)> Homes() =>
+        File.ReadAllLines(Path.Combine(stubDir, "home.log")).Select(line => line.Split('\t'))
+            .Select(field => (field[0], int.Parse(field[1], CultureInfo.InvariantCulture),
+                int.Parse(field[2], CultureInfo.InvariantCulture), field[3], field[4], field[5]))
+            .ToList();
+
+    /// <summary>The slice of every run Stryker started, in the order of <see cref="Configs"/>, which holds for fewer than ten.</summary>
+    public IReadOnlyList<int> SlicesRun() =>
+        Paths().Where(path => Path.GetFileName(path) != "config.json")
+            .Select(path => int.Parse(path[(path.LastIndexOf('-') + 1)..], CultureInfo.InvariantCulture))
+            .ToList();
+
+    /// <summary>A map of one made-up suite, <c>GenWave.Tiny.Tests</c>, split into <paramref name="slices"/>.</summary>
+    public MutationHarness SplitTinySuite(int slices) => Write("tools/mutation/suites.json",
+        $$"""{"suites":[{"tests":"GenWave.Tiny.Tests","sources":[{"project":"src/GenWave.TalkRules","slices":{{slices}},"minutes":1}]}]}""");
+
+    /// <summary>Copies the real test files of a suite. Copies, because the script changes files under <c>bin</c>.</summary>
+    public MutationHarness CopyTestsOf(string suite)
+    {
+        foreach (var path in TestFilesOf(suite))
+            File.Copy(Path.Combine(Repo, path), PrepareFile(path), overwrite: true);
+        return this;
+    }
+
+    /// <summary>The C# files of a real test project, from the repository root, without <c>bin</c> and <c>obj</c>.</summary>
+    public static IReadOnlyList<string> TestFilesOf(string suite)
+    {
+        var folder = Path.Combine(Repo, "tests", suite);
+        return Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(folder, path))
+            .Where(path => !path.StartsWith("bin/", StringComparison.Ordinal) && !path.StartsWith("obj/", StringComparison.Ordinal))
+            .Select(path => Path.Combine("tests", suite, path))
+            .ToList();
     }
 
     /// <summary>Throws when there is no summary: a "does not contain" check would otherwise pass.</summary>

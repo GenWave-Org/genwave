@@ -1,9 +1,10 @@
-// STORY-588 — One command runs mutation testing (SPEC F223.3–.5, F223.13, F223.19 · PLAN T843)
+// STORY-588 — One command runs mutation testing (SPEC F223.3–.5, F223.13, F223.16, F223.19 · PLAN T843, T843c)
 //
 // BDD specification — xUnit. Drives tools/mutation/run.sh with a scripted `dotnet`; the real run is
-// T843's own acceptance.
+// T843's and T843c's own acceptance.
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using GenWave.Host.Tests.Support;
 
 namespace GenWave.Host.Tests.Specs;
@@ -73,41 +74,400 @@ public static class FeatureOneCommandRunsMutationTesting
     {
         readonly MutationHarness harness = new();
 
-        public ScenarioEverything() => harness.Run("--all");
+        /// <summary>A split suite without test files has no slice to run, so those get their real ones.</summary>
+        public ScenarioEverything()
+        {
+            foreach (var pair in MutationHarness.Pairs().Where(pair => pair.Slices > 1))
+                harness.CopyTestsOf(pair.Suite);
+            harness.Run("--all");
+        }
 
         [Fact]
         public void EveryPairInTheMapRuns() =>
             Assert.Equal(MutationHarness.Pairs().Sum(pair => pair.Slices), harness.Configs().Count);
     }
 
+    /// <summary>Every slice of a real split suite, in one <c>run.sh</c> call.</summary>
     [Trait("Category", "Script")]
-    public sealed class ScenarioAllSlicesOfHost
+    public abstract class AllSlices
     {
-        readonly List<string> files = [];
-        readonly int sourceFiles;
+        internal MutationHarness Harness { get; }
+        internal int Slices { get; }
 
-        public ScenarioAllSlicesOfHost()
+        /// <summary>The <c>FullyQualifiedName~</c> values of every run's filter, each once per run.</summary>
+        internal IReadOnlyList<string> Terms { get; }
+
+        /// <summary>
+        /// Read from the test files here, not by the script: both terms of every top-level class of a file
+        /// with tests and no Script trait. A file that mixes the two is left to the made-up suite below.
+        /// </summary>
+        internal IReadOnlyList<string> ExpectedTerms { get; }
+
+        private protected AllSlices(string suite)
         {
-            const string source = "src/GenWave.Host";
-            var slices = MutationHarness.Pairs().Single(pair => pair.Source == source && pair.Suite == "GenWave.Host.Tests").Slices;
-            for (var slice = 1; slice <= slices; slice++)
-            {
-                var harness = new MutationHarness();
-                harness.Run("--suite", "GenWave.Host.Tests", "--source", source, "--slice", $"{slice}");
-                files.AddRange(harness.Configs().SelectMany(config => config.GetProperty("mutate").EnumerateArray()).Select(entry => entry.GetString() ?? ""));
-            }
+            Harness = new MutationHarness().CopyTestsOf(suite);
+            Slices = MutationHarness.Pairs().Single(pair => pair.Suite == suite).Slices;
+            Harness.Run("--suite", suite);
+            Terms = Harness.StartedConfigs()
+                .SelectMany(config => Regex.Matches(Filter(config), @"FullyQualifiedName~([^|)]+)").Select(match => match.Groups[1].Value))
+                .ToList();
+            ExpectedTerms = MutationHarness.TestFilesOf(suite)
+                .Select(path => File.ReadAllText(Path.Combine(MutationHarness.Repo, path)))
+                .Where(text => Regex.IsMatch(text, @"^\s*\[(Fact|Theory)\b", RegexOptions.Multiline)
+                    && !Regex.IsMatch(text, @"^\s*\[Trait\(""Category"", ""Script""\)\]", RegexOptions.Multiline))
+                .SelectMany(text =>
+                {
+                    var space = Regex.Match(text, @"^namespace\s+([\w.]+)\s*;", RegexOptions.Multiline).Groups[1].Value;
+                    return Regex.Matches(text, @"^(?:(?:public|internal|static|sealed|abstract|partial)\s+)*class\s+(\w+)", RegexOptions.Multiline)
+                        .Select(match => $"{space}.{match.Groups[1].Value}");
+                })
+                .SelectMany(name => (string[])[$"{name}+", $"{name}."])
+                .ToList();
+        }
+    }
 
-            var folder = Path.Combine(MutationHarness.Repo, source);
-            sourceFiles = Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
-                .Select(path => Path.GetRelativePath(folder, path))
-                .Count(path => !path.StartsWith("bin/", StringComparison.Ordinal) && !path.StartsWith("obj/", StringComparison.Ordinal));
+    [Trait("Category", "Script")]
+    public abstract class SplitSuiteFacts(AllSlices run)
+    {
+        [Fact]
+        public void EverySliceHasARun() => Assert.Equal(run.Slices, run.Harness.Configs().Count);
+
+        [Fact]
+        public void NoClassIsInTwoSlices() => Assert.Equal(run.Terms.Distinct(StringComparer.Ordinal).Count(), run.Terms.Count);
+
+        [Fact]
+        public void NoClassIsLeftOut() => Assert.Empty(run.ExpectedTerms.Except(run.Terms, StringComparer.Ordinal));
+
+        [Fact]
+        public void TheFilterNamesWholeClasses() => Assert.All(run.Terms, term => Assert.Matches(@"^[\w.]+[+.]$", term));
+
+        [Fact]
+        public void EveryRunMutatesTheWholeSource() =>
+            Assert.All(run.Harness.StartedConfigs(), config => Assert.False(config.TryGetProperty("mutate", out _)));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAllSlicesOfHost(ScenarioAllSlicesOfHost.Run run) : SplitSuiteFacts(run), IClassFixture<ScenarioAllSlicesOfHost.Run>
+    {
+        public sealed class Run() : AllSlices("GenWave.Host.Tests");
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAllSlicesOfVoiceOff(ScenarioAllSlicesOfVoiceOff.Run run) : SplitSuiteFacts(run), IClassFixture<ScenarioAllSlicesOfVoiceOff.Run>
+    {
+        public sealed class Run() : AllSlices("GenWave.VoiceOff.Tests");
+    }
+
+    const string TinySuite = "GenWave.Tiny.Tests";
+
+    /// <summary>Not written out in the samples: the script-trait guard would read them as classes of this file.</summary>
+    const string FactLine = "[Fact]";
+    const string ScriptLine = "[Trait(\"Category\", \"Script\")]";
+
+    static string TinyFile(string name) => $"tests/{TinySuite}/{name}.cs";
+
+    /// <summary>A test file with one class per scenario, laid out as the specs of this repository are.</summary>
+    static string TinyTests(string className, string scenarioAttribute = "") => $$"""
+        namespace Sample.Specs;
+
+        public static class {{className}}
+        {
+            {{scenarioAttribute}}
+            public sealed class ScenarioOne
+            {
+                {{FactLine}}
+                public void Method() { }
+            }
+        }
+        """;
+
+    /// <summary>A Script class in the given form, followed by a class with a plain test.</summary>
+    static string TinyScriptClassThenTests(string className, string scriptClass) => $$"""
+        namespace Sample.Specs;
+
+        public static class {{className}}
+        {
+            {{ScriptLine}}
+            {{scriptClass}}
+
+            public sealed class ScenarioPlain
+            {
+                {{FactLine}}
+                public void Method() { }
+            }
+        }
+        """;
+
+    /// <summary>Which slice ran each class of the made-up suite.</summary>
+    static Dictionary<string, int> SliceOfEachClass(MutationHarness harness) =>
+        harness.StartedConfigs().Zip(harness.SlicesRun())
+            .SelectMany(run => Regex.Matches(Filter(run.First), @"Sample\.Specs\.(\w+)\+").Select(match => (Class: match.Groups[1].Value, Slice: run.Second)))
+            .ToDictionary(found => found.Class, found => found.Slice, StringComparer.Ordinal);
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAnEmptySlice
+    {
+        readonly MutationHarness harness;
+
+        /// <summary>One test file split into three slices, so two of them are empty.</summary>
+        public ScenarioAnEmptySlice()
+        {
+            harness = new MutationHarness().SplitTinySuite(3).Write(TinyFile("Only"), TinyTests("FeatureOnly"));
+            harness.Run("--suite", TinySuite);
         }
 
         [Fact]
-        public void NoFileIsInTwo() => Assert.Equal(files.Distinct(StringComparer.Ordinal).Count(), files.Count);
+        public void StrykerRunsOnlyForTheSliceWithATestClass() => Assert.Single(harness.Configs());
 
         [Fact]
-        public void NoFileIsLeftOut() => Assert.Equal(sourceFiles, files.Count);
+        public void TheOtherSlicesHadNothingToCheck() => Assert.Equal(2, Regex.Count(harness.Summary(), "nothing to check"));
+
+        [Fact]
+        public void TheSliceThatRanIsOnlyCalledFinished() => Assert.Contains(": finished", harness.Summary(), StringComparison.Ordinal);
+
+        [Fact]
+        public void NoSliceHasAScore() => Assert.All(
+            Enumerable.Range(1, 3),
+            slice => Assert.Equal(JsonValueKind.Null, harness.Result(TinySuite, $"GenWave.TalkRules-{slice}").GetProperty("score").ValueKind));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioASliceWithNoTestToRun
+    {
+        readonly MutationHarness harness = new() { NoTestMatches = true };
+
+        public ScenarioASliceWithNoTestToRun() =>
+            harness.SplitTinySuite(2).Write(TinyFile("Only"), TinyTests("FeatureOnly")).Run("--suite", TinySuite);
+
+        [Fact]
+        public void HadNothingToCheck() => Assert.Contains("nothing to check (no test to run)", harness.Summary(), StringComparison.Ordinal);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioATestFileIsAdded
+    {
+        readonly Dictionary<string, int> before;
+        readonly Dictionary<string, int> after;
+
+        public ScenarioATestFileIsAdded()
+        {
+            before = SliceOfEachClass(Run(new MutationHarness()));
+            after = SliceOfEachClass(Run(new MutationHarness().Write(TinyFile("Added"), TinyTests("FeatureAdded"))));
+        }
+
+        static MutationHarness Run(MutationHarness harness)
+        {
+            harness.SplitTinySuite(3);
+            foreach (var name in (string[])["One", "Two", "Three", "Four"])
+                harness.Write(TinyFile(name), TinyTests($"Feature{name}"));
+            harness.Run("--suite", TinySuite);
+            return harness;
+        }
+
+        [Fact]
+        public void NoOtherFileMoves() => Assert.Equal(before, after.Where(entry => entry.Key != "FeatureAdded").ToDictionary());
+
+        [Fact]
+        public void TheNewFileIsInASlice() => Assert.Contains("FeatureAdded", after.Keys);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTestFilesWithScriptTests
+    {
+        readonly MutationHarness harness;
+
+        public ScenarioTestFilesWithScriptTests()
+        {
+            harness = new MutationHarness().SplitTinySuite(1)
+                .Write(TinyFile("Scripts"), TinyTests("FeatureScripts", ScriptLine))
+                .Write(TinyFile("Mixed"), TinyTests("FeatureScripted", ScriptLine) + "\n\n" + $$"""
+                    public static class FeaturePlain
+                    {
+                        public sealed class ScenarioOne
+                        {
+                            {{FactLine}}
+                            public void Method() { }
+                        }
+                    }
+                    """)
+                .Write(TinyFile("Unread"), $"class Loose\n{{\n    {FactLine}\n    void Method() {{ }}\n}}\n")
+                .Write(TinyFile("NoBody"), TinyScriptClassThenTests("FeatureNoBody", "public sealed class ScenarioScript() : Facts(\"x\");"))
+                .Write(TinyFile("EmptyBody"), TinyScriptClassThenTests("FeatureEmptyBody", "public sealed class ScenarioScript : Facts\n    { }"))
+                .Write(TinyFile("Inherits"), "namespace Sample.Specs;\n\npublic sealed class FeatureInherits : Facts;\n")
+                .Write(TinyFile("InheritsBelow"), "namespace Sample.Specs;\n\npublic sealed class FeatureInheritsBelow()\n    : Facts(\"x\");\n")
+                .Write(TinyFile("Qualified"), """
+                    namespace Sample.Specs;
+
+                    public static class FeatureQualified
+                    {
+                        [Xunit.Fact]
+                        public static void Method() { }
+                    }
+                    """);
+            // One slice in the map is an unsliced suite, so ask for two and let both run.
+            harness.SplitTinySuite(2).Run("--suite", TinySuite);
+        }
+
+        string Filters() => string.Concat(harness.StartedConfigs().Select(Filter));
+
+        [Fact]
+        public void AFileThatAlsoHoldsOtherTestsIsKept() => Assert.Contains("Sample.Specs.FeaturePlain+", Filters(), StringComparison.Ordinal);
+
+        [Fact]
+        public void AFileOfScriptTestsIsLeftOut() => Assert.DoesNotContain("FeatureScripts", Filters(), StringComparison.Ordinal);
+
+        [Fact]
+        public void TheSummaryCountsTheFileWithoutAReadableClass() =>
+            Assert.Matches(@"no readable namespace and class[^\n]*\b1\.", harness.Summary());
+
+        [Fact]
+        public void TestsAfterAScriptClassWithoutABodyAreKept() => Assert.Contains("Sample.Specs.FeatureNoBody+", Filters(), StringComparison.Ordinal);
+
+        [Fact]
+        public void TestsAfterAScriptClassClosedOnItsOwnLineAreKept() =>
+            Assert.Contains("Sample.Specs.FeatureEmptyBody+", Filters(), StringComparison.Ordinal);
+
+        [Fact]
+        public void AClassThatOnlyInheritsItsTestsIsKept() => Assert.Contains("Sample.Specs.FeatureInherits.", Filters(), StringComparison.Ordinal);
+
+        [Fact]
+        public void ABaseClassOnTheNextLineCounts() => Assert.Contains("Sample.Specs.FeatureInheritsBelow.", Filters(), StringComparison.Ordinal);
+
+        [Fact]
+        public void AFactNamedInFullIsSeen() => Assert.Contains("Sample.Specs.FeatureQualified.", Filters(), StringComparison.Ordinal);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioASuiteSplitForOneSourceOnly
+    {
+        readonly MutationHarness harness = new();
+
+        public ScenarioASuiteSplitForOneSourceOnly()
+        {
+            harness.Write("tools/mutation/suites.json",
+                """{"suites":[{"tests":"GenWave.Tiny.Tests","sources":[{"project":"src/GenWave.TalkRules","slices":2,"minutes":1},{"project":"src/GenWave.Core","slices":1,"minutes":1}]}]}""");
+            // "Five" falls in the last slice, so its class is the one that would be left over.
+            foreach (var name in (string[])["One", "Five"])
+                harness.Write(TinyFile(name), TinyTests($"Feature{name}"));
+            harness.Run("--suite", TinySuite);
+        }
+
+        [Fact]
+        public void TheUnslicedSourceRunsEveryTest() => Assert.DoesNotContain(
+            "FullyQualifiedName",
+            Filter(harness.StartedConfigs().Single(config => config.GetProperty("project").GetString() == "GenWave.Core.csproj")),
+            StringComparison.Ordinal);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioOneSlice
+    {
+        readonly MutationHarness harness = new();
+
+        public ScenarioOneSlice() =>
+            harness.SplitTinySuite(2).Write(TinyFile("Only"), TinyTests("FeatureOnly")).Run("--suite", TinySuite, "--slice", "1");
+
+        [Fact]
+        public void TheSummarySaysTheOtherSlicesWereNotRun() =>
+            Assert.Contains("The tests of other slices were not run", harness.Summary(), StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------------
+    // A THROWAWAY HOME
+    // ---------------------------------------------------------------------
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAThrowawayHome
+    {
+        readonly MutationHarness harness = new();
+        readonly int exitCode;
+
+        public ScenarioAThrowawayHome() => exitCode = harness.Run("--suite", TalkRules).ExitCode;
+
+        [Fact]
+        public void IsNotTheCallersHome() => Assert.DoesNotContain(harness.CallersHome, harness.Homes().Select(run => run.Home));
+
+        [Fact]
+        public void IsEmpty() => Assert.All(harness.Homes(), run => Assert.Equal(0, run.Entries));
+
+        [Fact]
+        public void IsNewForEachRun() => Assert.Equal(harness.Configs().Count, harness.Homes().Select(run => run.Home).Distinct().Count());
+
+        [Fact]
+        public void IsGoneBeforeTheNextRun() => Assert.All(harness.Homes(), run => Assert.Equal(0, run.EarlierHomesLeft));
+
+        [Fact]
+        public void IsGoneAfterwardsThoughAFolderWasClosed() => Assert.All(harness.Homes(), run => Assert.False(Directory.Exists(run.Home)));
+
+        [Fact]
+        public void RemovingItDoesNotFailTheRun() => Assert.Equal(0, exitCode);
+
+        [Fact]
+        public void HidesTheCallersXdgFolders() => Assert.All(harness.Homes(), run => Assert.Empty(run.XdgFolders));
+
+        [Fact]
+        public void LeavesTheNuGetPackagesWhereTheyAre() => Assert.All(
+            harness.Homes(), run => Assert.Equal(Path.Combine(harness.CallersHome, ".nuget", "packages"), run.NuGetPackages));
+
+        [Fact]
+        public void KeepsTheDotnetSettingsOutOfTheCallersHome() => Assert.All(
+            harness.Homes(), run => Assert.DoesNotContain(harness.CallersHome, run.DotnetCliHome, StringComparison.Ordinal));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheHomeOfACrashedRun
+    {
+        readonly MutationHarness harness = new() { StrykerExitCode = "1" };
+
+        public ScenarioTheHomeOfACrashedRun() => harness.Run("--suite", TalkRules);
+
+        [Fact]
+        public void IsGone() => Assert.All(harness.Homes(), run => Assert.False(Directory.Exists(run.Home)));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheHomeOfARunOutOfTime
+    {
+        readonly MutationHarness harness = new() { RunsOutOfTime = true };
+
+        public ScenarioTheHomeOfARunOutOfTime() => harness.Run("--suite", TalkRules);
+
+        [Fact]
+        public void IsGoneBeforeTheNextRun() => Assert.All(harness.Homes(), run => Assert.Equal(0, run.EarlierHomesLeft));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioNoHomeCanBeMade
+    {
+        readonly MutationHarness harness = new() { NoHomeCanBeMade = true };
+        readonly (int ExitCode, string StdOut, string StdErr) run;
+
+        public ScenarioNoHomeCanBeMade() => run = harness.Run("--suite", TalkRules);
+
+        [Fact]
+        public void StrykerNeverStarts() => Assert.Empty(harness.Configs());
+
+        [Fact]
+        public void ExitsOne() => Assert.Equal(1, run.ExitCode);
+
+        [Fact]
+        public void SaysWhy() => Assert.Contains("Could not make a home folder", run.StdErr, StringComparison.Ordinal);
+
+        [Fact]
+        public void TheSummaryNamesTheFailedRun() =>
+            Assert.Contains("src/GenWave.TalkRules: Stryker failed", harness.Summary(), StringComparison.Ordinal);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioStoppedAgainWhileCleaningUp
+    {
+        readonly MutationHarness harness = new() { StoppedWhileCleaningUp = true };
+
+        public ScenarioStoppedAgainWhileCleaningUp() => harness.Run("--suite", TalkRules);
+
+        [Fact]
+        public void TheWorkFolderIsStillRemoved() => Assert.False(Directory.Exists(
+            Path.GetDirectoryName(harness.Paths().First(path => Path.GetFileName(path) == "config.json"))));
     }
 
     [Trait("Category", "Script")]
@@ -198,25 +558,18 @@ public static class FeatureOneCommandRunsMutationTesting
     }
 
     [Trait("Category", "Script")]
-    public sealed class ScenarioAnEmptySlice
+    public sealed class ScenarioTheHomeOfAStoppedRun
     {
-        const string Suite = "GenWave.Tiny.Tests";
+        readonly MutationHarness harness = new() { StoppedWhileRunning = true };
+        readonly int exitCode;
 
-        /// <summary>One source file split into three slices, so two of them are empty.</summary>
-        readonly MutationHarness harness;
-
-        public ScenarioAnEmptySlice()
-        {
-            harness = new MutationHarness();
-            File.WriteAllText(Path.Combine(harness.Checkout, "tools", "mutation", "suites.json"),
-                """{"suites":[{"tests":"GenWave.Tiny.Tests","sources":[{"project":"src/GenWave.Tiny","slices":3,"minutes":1}]}]}""");
-            var source = Directory.CreateDirectory(Path.Combine(harness.Checkout, "src", "GenWave.Tiny")).FullName;
-            File.WriteAllText(Path.Combine(source, "Only.cs"), "");
-            harness.Run("--suite", Suite);
-        }
+        public ScenarioTheHomeOfAStoppedRun() => exitCode = harness.Run("--suite", TalkRules).ExitCode;
 
         [Fact]
-        public void StrykerRunsOnlyForTheSliceWithAFile() => Assert.Single(harness.Configs());
+        public void TheScriptStops() => Assert.Equal(130, exitCode);
+
+        [Fact]
+        public void IsGone() => Assert.All(harness.Homes(), run => Assert.False(Directory.Exists(run.Home)));
     }
 
     [Trait("Category", "Script")]
@@ -268,7 +621,7 @@ public static class FeatureOneCommandRunsMutationTesting
 
         [Fact]
         public void TheSummarySaysTheRestWasNotRun() =>
-            Assert.Contains("Other sources or slices, if any, were not run", harness.Summary(), StringComparison.Ordinal);
+            Assert.Contains("Other sources, if any, were not run", harness.Summary(), StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------
@@ -367,8 +720,15 @@ public static class FeatureOneCommandRunsMutationTesting
         [Theory]
         [InlineData("first")]
         [InlineData("0")]
-        [InlineData("8")]
         public void ABadSliceExitsTwo(string slice) => Assert.Equal(2, ExitCodeOf("--suite", "GenWave.Host.Tests", "--slice", slice));
+
+        [Fact]
+        public void ASliceBeyondTheMapExitsTwo()
+        {
+            var slices = MutationHarness.Pairs().Single(pair => pair.Suite == "GenWave.Host.Tests").Slices;
+
+            Assert.Equal(2, ExitCodeOf("--suite", "GenWave.Host.Tests", "--slice", $"{slices + 1}"));
+        }
 
         [Fact]
         public void AnUnknownSourceExitsTwo() => Assert.Equal(2, ExitCodeOf("--suite", TalkRules, "--source", "src/GenWave.Nope"));

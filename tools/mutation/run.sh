@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # run.sh (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--out <dir>]
-# — SPEC F223.3–.5, F223.11–.13, F223.19 / STORY-588, STORY-591 / PLAN T843, T845.
+# — SPEC F223.3–.5, F223.11–.13, F223.16, F223.19 / STORY-588, STORY-591 / PLAN T843, T843c, T845.
 #
 # The only way CI or a person starts Stryker. Runs the (test project, source) pairs of
 # suites.json one after another, at low priority, each under its time limit. Writes
 # <out>/<suite>/<source>[-<slice>]/result.json beside Stryker's reports, and <out>/summary.md.
+# A slice runs only the test classes of its share of the test files, against the whole source project.
+# Every Stryker run gets an empty home folder: mutated code can send a test to a real path.
 # --changed runs only the test classes changed since the common commit of <base> (origin/main) and
 # HEAD, unsliced, and only against code changed since then or reached by those tests. Unchanged code
 # that runs once at start-up, such as a static list, is skipped even when those tests reach it.
 # It needs the full history back to <base>, and the main checkout or a clone: not a linked git worktree.
 # Exit 2: bad arguments. Exit 1: Stryker or verdicts.sh failed. Running out of time exits 0.
+# Another tool that fails, such as jq, stops the script with its own exit code.
 # Needs `jq`, `dotnet` and the tool pinned in .config/dotnet-tools.json; --changed needs `git`.
 
 set -euo pipefail
@@ -23,6 +26,8 @@ map="$tools/suites.json"
 # Integration tests need Docker, and script tests don't run the mutated code.
 category_filter='Category!=Integration&Category!=Script'
 
+# shellcheck source-path=SCRIPTDIR source=testclasses.sh
+source "$tools/testclasses.sh"
 # shellcheck source-path=SCRIPTDIR source=changed.sh
 source "$tools/changed.sh"
 
@@ -100,17 +105,6 @@ resolve_out() {
 
 # ---- One Stryker run ----
 
-# The mutate list of one slice. A file's slice comes from its path alone, so adding a file moves no other.
-slice_files() { # source slice slices
-  (cd -- "$root/$1" && find . \( -path ./bin -o -path ./obj \) -prune -o -type f -name '*.cs' -print0) |
-    jq -R -s -c --argjson slice "$2" --argjson slices "$3" '
-      def slice_of: reduce explode[] as $char (0; (. * 31 + $char) % 1000003) % $slices + 1;
-      split("\u0000") | map(select(. != "") | ltrimstr("./"))
-      | if any(.[]; test("[*?{}\\[\\]\\\\]|^!"))
-        then error("a source file name holds a character Stryker reads as a pattern") else . end
-      | sort | map(select(slice_of == $slice))'
-}
-
 worker_cap() {
   local workers=$(( $(nproc) / 2 ))
   (( workers <= 8 )) || workers=8
@@ -118,13 +112,12 @@ worker_cap() {
   echo "$workers"
 }
 
-# Without a mutate list Stryker mutates the whole project.
 # Mixing mutants in one test session makes the killedBy lists differ between identical runs.
 # The class terms arrive in a file: a large change wouldn't fit in one argument.
-write_config() { # source mutate  (uses the current run's suite)
-  local classes=/dev/null
-  [[ -z $changed ]] || classes="$work/classes/$run_suite"
-  jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" --argjson mutate "$2" \
+write_config() { # source classes-file  (uses the current run's suite)
+  local classes="$2"
+  [[ -f $classes ]] || classes=/dev/null
+  jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" \
     --rawfile classes "$classes" --arg target "$target" --arg filter "$category_filter" '
     ($classes | split("\n") | map(select(. != "")) | unique | join("|")) as $terms
     | {"stryker-config": ({
@@ -134,17 +127,32 @@ write_config() { # source mutate  (uses the current run's suite)
       "disable-bail": true,
       "disable-mix-mutants": true,
       reporters: ["json", "html"]
-    } + (if $mutate == null then {} else {mutate: $mutate} end)
-      + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
+    } + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
+}
+
+# A mutant may leave read-only files and closed folders behind, or a link in place of the folder.
+# rm follows no link, and neither does chmod -R below $1; it would follow $1 itself.
+remove_folder() { # folder
+  [[ -L $1 ]] || chmod -R u+rwX -- "$1" 2> /dev/null || true
+  rm -rf -- "$1" || echo "$prog: Could not remove $1" >&2
 }
 
 # In the background, so a signal to this script can stop it at once.
+# The XDG folders are unset so that they, too, fall inside the new home.
 run_stryker() { # test-folder out-folder seconds
-  local status=0
-  (cd -- "$1" && exec nice timeout -k 30 "$3" dotnet stryker -f "$work/config.json" -O "$2") > "$2/stryker.log" 2>&1 &
+  local status=0 home
+  # The caller's || turns set -e off in here. Without HOME, .NET uses the real home folder.
+  home="$(mktemp -d "$work/home.XXXXXX")" || {
+    echo "$prog: Could not make a home folder for Stryker, so it was not started." > "$2/stryker.log"
+    return 1
+  }
+  (cd -- "$1" && exec env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME \
+    -u XDG_RUNTIME_DIR HOME="$home" nice timeout -k 30 "$3" dotnet stryker -f "$work/config.json" -O "$2") \
+    > "$2/stryker.log" 2>&1 &
   child=$!
   wait "$child" || status=$?
   child=""
+  remove_folder "$home"
   return "$status"
 }
 
@@ -183,13 +191,15 @@ no_verdicts='{"caught": [], "nothing": [], "notChecked": []}'
 
 report_failure() { # label log
   echo "$prog: Stryker failed: $1" >&2
-  tail -n 30 -- "$2" >&2
+  [[ ! -f $2 ]] || tail -n 30 -- "$2" >&2
 }
 
 run_one() { # suite source slice slices minutes
   run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4"
-  local seconds=$(( $5 * 60 )) name="${2##*/}" label="$1 / $2" mutate=null
+  local seconds=$(( $5 * 60 )) name="${2##*/}" label="$1 / $2" filtered=""
+  [[ -z $changed ]] || filtered=1
   if (( run_slices > 1 )); then
+    filtered=1
     name+="-$run_slice"
     label+=" (slice $run_slice of $run_slices)"
   fi
@@ -199,14 +209,15 @@ run_one() { # suite source slice slices minutes
   rm -f -- "$folder/result.json" "$report" "$log"
 
   if (( run_slices > 1 )); then
-    mutate="$(slice_files "$run_source" "$run_slice" "$run_slices")"
-    if [[ $mutate == "[]" ]]; then
+    collect_slice "$run_suite" "$run_slice" "$run_slices"
+    if [[ ! -f $work/classes/$run_suite ]]; then
       write_result "$folder" true null <<< "$no_verdicts"
-      notes+=("$label: nothing to mutate")
+      notes+=("$label: nothing to check")
       return
     fi
   fi
-  write_config "$run_source" "$mutate"
+  # An unfiltered run must not pick up the classes an earlier slice of this suite left.
+  write_config "$run_source" "${filtered:+$work/classes/$run_suite}"
 
   echo "Running $label"
   local status=0 started=$SECONDS verdicts score
@@ -220,9 +231,9 @@ run_one() { # suite source slice slices minutes
     write_result "$folder" false null <<< "$no_verdicts"
     notes+=("$label: did not finish")
     unfinished=1
-  # Stryker 5.2.0 fails when it finds no test: the filter matches none, as for a changed file of
+  # Stryker 5.2.0 fails when it finds no test: the filter matches none, as for a file of
   # Integration tests, or the test setup is broken. Only the suite's own list tells them apart.
-  elif [[ -n $changed ]] && (( status != 0 )) && grep -q 'No test cases matched .test-case-filter.' "$log" &&
+  elif [[ -n $filtered ]] && (( status != 0 )) && grep -q 'No test cases matched .test-case-filter.' "$log" &&
     suite_lists_tests "$seconds" "$log"; then
     write_result "$folder" true null <<< "$no_verdicts"
     notes+=("$label: nothing to check (no test to run)")
@@ -230,7 +241,7 @@ run_one() { # suite source slice slices minutes
     score="$(score_of "$report" 2>> "$log")"; then
     local outcome="score ${score/null/none}"
     # Only some tests ran, so a score would mean nothing.
-    [[ -z $changed ]] || score=null outcome="finished"
+    [[ -z $filtered ]] || score=null outcome="finished"
     write_result "$folder" true "$score" <<< "$verdicts"
     reports+=("$report")
     notes+=("$label: $outcome")
@@ -261,8 +272,16 @@ write_summary() {
       printf -- '- %s\n' "${notes[@]}"
     fi
     [[ -z $changed ]] || changed_notes
-    if [[ -n $source$slice ]]; then
-      printf '\nThis run was limited by --source or --slice. Other sources or slices, if any, were not run, so a test listed as catching nothing may still catch something there.\n'
+    if (( unread > 0 )); then
+      local kind="Test"
+      [[ -z $changed ]] || kind="Changed test"
+      printf '\n%s files with no readable namespace and class, and so left out: %s.\n' "$kind" "$unread"
+    fi
+    if [[ -n $source ]]; then
+      printf '\nThis run was limited by --source. Other sources, if any, were not run, so a test listed as catching nothing may still catch something there.\n'
+    fi
+    if [[ -n $slice ]]; then
+      printf '\nThis run was limited by --slice. The tests of other slices were not run.\n'
     fi
     if [[ -n $unfinished ]]; then
       printf '\nSome runs gave no report, so a test listed as catching nothing may have caught something in them.\n'
@@ -272,17 +291,28 @@ write_summary() {
 
 # ---- Main ----
 
+# Once clean-up has begun, a second signal must not cut it short.
 clean_up() {
+  trap '' INT TERM
   [[ -z $test_folder ]] || restore_originals "$test_folder"
-  [[ -z $work ]] || rm -rf -- "$work"
+  [[ -z $work ]] || remove_folder "$work"
 }
 
 stop() {
+  trap '' INT TERM
   if [[ -n $child ]]; then
     kill -TERM "$child" 2> /dev/null || true
     wait "$child" || true
   fi
   exit 130
+}
+
+# The NuGet packages, and an SDK installed in the home folder (found through PATH), are still read from
+# the real one. The dotnet settings folder is always new: a caller's may be its home, and a test could
+# delete there.
+keep_dotnet_working() {
+  export NUGET_PACKAGES="${NUGET_PACKAGES:-${HOME-}/.nuget/packages}"
+  export DOTNET_CLI_HOME="$work/dotnet-home"
 }
 
 restore_tools() {
@@ -305,6 +335,8 @@ reports=() notes=() suites=() untracked=0 unread=0
 trap clean_up EXIT
 trap stop INT TERM
 work="$(mktemp -d)"
+mkdir -- "$work/classes"
+keep_dotnet_working
 today="$(date -u +%F)"
 
 [[ -z $changed ]] || collect_changed
