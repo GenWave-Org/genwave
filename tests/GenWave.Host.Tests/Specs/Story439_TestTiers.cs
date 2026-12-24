@@ -2,7 +2,7 @@
 //
 // BDD specification — xUnit. AC1–AC3 drive TierTraitConventionGuard.FindViolations (Support) over
 // hand-built sample types — private nested classes, so xunit v2 never discovers them as tests and
-// nothing here ever starts a Kokoro. AC4–AC7 are text pins over ci.yml, CONTRIBUTING.md and the
+// nothing here ever starts a Kokoro. AC4–AC7 are text pins over ci.yml, tools/ci-tests.sh, CONTRIBUTING.md and the
 // MediaLibrary guard (Story107's repo-root grep-assert idiom).
 //
 // Was red at plan time (the guard was a throwing skeleton, ci.yml said integration runs
@@ -58,9 +58,34 @@ public static class FeatureTestTiersNamedPinnedAndGuarded
     {
         readonly string ci = ReadRepoFile(".github", "workflows", "ci.yml");
 
+        readonly string script = ReadRepoFile("tools", "ci-tests.sh");
+
         [Fact]
-        public void TheTestStepFiltersOutIntegration() =>
-            Assert.Contains("--filter \"Category!=Integration\"", ci, StringComparison.Ordinal);
+        public void TheTestStepRunsTheSplitScript() =>
+            Assert.Contains("run: ./tools/ci-tests.sh ${{ matrix.part }}", ci, StringComparison.Ordinal);
+
+        [Fact]
+        public void EveryTestRunFiltersOutIntegration() =>
+            Assert.All(
+                script.Split('\n').Where(line => line.Contains("dotnet test ", StringComparison.Ordinal) && !line.StartsWith('#')),
+                line => Assert.Contains("--filter \"$tier1&", line, StringComparison.Ordinal));
+
+        [Fact]
+        public void TierOneIsEverythingButIntegration() =>
+            Assert.Contains("tier1=\"Category!=Integration\"", script, StringComparison.Ordinal);
+
+        [Fact]
+        public void EveryPartOfTheSplitIsInTheMatrix()
+        {
+            var parts = script.Split('\n').Single(line => line.TrimStart().StartsWith("--list)", StringComparison.Ordinal))
+                .Split("'%s\\n' ")[1].Replace(";;", "").Trim().Replace(" ", ", ");
+
+            Assert.Contains($"part: [{parts}]", ci, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TheRequiredCheckRunsEvenWhenAPartFails() =>
+            Assert.Contains("  build-test:\n    if: always()\n    needs: tests\n", ci, StringComparison.Ordinal);
 
         [Fact]
         public void NoLineSaysIntegrationRunsOnADevBox() =>
