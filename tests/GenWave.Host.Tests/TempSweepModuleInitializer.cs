@@ -17,7 +17,7 @@ namespace GenWave.Host.Tests;
 /// developer's parallel `dotnet test` invocation, the copies a mutation run starts) may own
 /// directories under those same prefixes, and this sweep must never delete out from under a suite
 /// that is still running — only directories old enough to belong to a run that has already finished
-/// are fair game. A Host mutation run may last two hours, so the age sits above the longest limit in
+/// are fair game. A mutation run may last for hours, so the age sits above the longest limit in
 /// tools/mutation/suites.json (PLAN T843b).
 ///
 /// Wrapped in a swallow-everything try/catch: a sweep is best-effort housekeeping, never a test
@@ -26,7 +26,7 @@ namespace GenWave.Host.Tests;
 /// </summary>
 static class TempSweepModuleInitializer
 {
-    internal static readonly TimeSpan SweepAge = TimeSpan.FromHours(4);
+    internal static readonly TimeSpan SweepAge = TimeSpan.FromHours(7);
 
     [ModuleInitializer]
     internal static void Initialize()

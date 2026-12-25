@@ -23,7 +23,7 @@
     {
       "tests": "GenWave.Host.Tests",
       "sources": [
-        { "project": "src/GenWave.Host", "slices": 48, "minutes": 120, "ignore": ["string"] }
+        { "project": "src/GenWave.Host", "slices": 48, "minutes": 330, "ignore": ["string"] }
       ]
     },
     {
@@ -64,17 +64,17 @@
     {
       "tests": "GenWave.Tts.Tests",
       "sources": [
-        { "project": "src/GenWave.Tts", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Tts", "slices": 1, "minutes": 100 },
         { "project": "src/GenWave.Core", "slices": 1, "minutes": 30 },
         { "project": "src/GenWave.TalkRules", "slices": 1, "minutes": 30 },
-        { "project": "src/GenWave.Memory", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Memory", "slices": 1, "minutes": 90 },
         { "project": "src/GenWave.Loudness", "slices": 1, "minutes": 30 }
       ]
     },
     {
       "tests": "GenWave.VoiceOff.Tests",
       "sources": [
-        { "project": "tools/VoiceOff", "slices": 8, "minutes": 120 }
+        { "project": "tools/VoiceOff", "slices": 8, "minutes": 210 }
       ]
     }
   ],
