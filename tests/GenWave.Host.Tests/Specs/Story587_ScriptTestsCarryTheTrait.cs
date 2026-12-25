@@ -9,6 +9,7 @@ namespace GenWave.Host.Tests.Specs;
 public static class FeatureScriptTestsCarryTheTrait
 {
     static string Repo => RepoRootLocator.Find(AppContext.BaseDirectory);
+    static string ReadRepoFile(params string[] parts) => File.ReadAllText(Path.Combine([Repo, .. parts]));
 
     /// <summary>
     /// Reads the Specs folders only: no test class outside them starts a script today.
@@ -48,12 +49,21 @@ public static class FeatureScriptTestsCarryTheTrait
                 .Select(name => $"{Path.GetFileName(file)}: {name}")));
 
         [Fact]
-        public void PullRequestsStillRunThem() =>
-            Assert.Contains("--filter \"Category!=Integration\"", File.ReadAllText(Path.Combine(Repo, ".github", "workflows", "ci.yml")), StringComparison.Ordinal);
+        public void ContributingNamesTheTrait() =>
+            Assert.Contains("`Category=Script`", ReadRepoFile("CONTRIBUTING.md"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Story439 holds the links from ci.yml to tools/ci-tests.sh and the script's tier 1 filter.</summary>
+    public sealed class ScenarioAPullRequest
+    {
+        readonly string script = ReadRepoFile("tools", "ci-tests.sh");
 
         [Fact]
-        public void ContributingNamesTheTrait() =>
-            Assert.Contains("`Category=Script`", File.ReadAllText(Path.Combine(Repo, "CONTRIBUTING.md")), StringComparison.Ordinal);
+        public void PullRequestsStillRunThem() =>
+            Assert.Matches("(?m)^tier1=\"Category!=Integration\"$", script);
+
+        [Fact]
+        public void NoRunLeavesThemOut() => Assert.DoesNotMatch(@"(?i)category\s*![=~]\s*script", script);
     }
 
     public sealed class ScenarioAMarkedClass

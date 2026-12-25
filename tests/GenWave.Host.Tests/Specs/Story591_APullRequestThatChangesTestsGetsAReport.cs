@@ -239,8 +239,12 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
         [Fact(Skip = PendingWorkflow)]
         public void ThePrJobWritesTheJobSummary() => Assert.Contains("GITHUB_STEP_SUMMARY", Job("pr"), StringComparison.Ordinal);
 
-        [Fact(Skip = PendingWorkflow)]
-        public void CiDoesNotStartStryker() => Assert.DoesNotContain("tools/mutation", WorkflowFile("ci.yml"), StringComparison.Ordinal);
+        [Theory(Skip = PendingWorkflow)]
+        [InlineData(".github/workflows/ci.yml")]
+        [InlineData(".github/workflows/tests.yml")]
+        [InlineData("tools/ci-tests.sh")]
+        public void CiDoesNotStartStryker(string file) =>
+            Assert.DoesNotMatch("(?i)stryker|tools/mutation", File.ReadAllText(Path.Combine(MutationHarness.Repo, file)));
     }
 
     [Trait("Category", "Script")]

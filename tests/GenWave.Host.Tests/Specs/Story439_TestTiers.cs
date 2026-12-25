@@ -63,7 +63,7 @@ public static class FeatureTestTiersNamedPinnedAndGuarded
 
         [Fact]
         public void TheTestStepRunsTheSplitScript() =>
-            Assert.Contains("run: ./tools/ci-tests.sh ${{ matrix.part }}", tests, StringComparison.Ordinal);
+            Assert.Matches(@"(?m)^        run: \./tools/ci-tests\.sh \$\{\{ matrix\.part \}\}$", tests);
 
         [Fact]
         public void EveryTestRunFiltersOutIntegration() =>
@@ -73,7 +73,7 @@ public static class FeatureTestTiersNamedPinnedAndGuarded
 
         [Fact]
         public void TierOneIsEverythingButIntegration() =>
-            Assert.Contains("tier1=\"Category!=Integration\"", script, StringComparison.Ordinal);
+            Assert.Matches("(?m)^tier1=\"Category!=Integration\"$", script);
 
         [Fact]
         public void EveryPartOfTheSplitIsInTheMatrix()
