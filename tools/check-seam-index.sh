@@ -19,7 +19,7 @@
 # tests/GenWave.Host.Tests/Support/SeamCompositionSnapshot.cs explain the mechanism). This script
 # must therefore be built and run in the SAME job, SAME workspace checkout that built it — a
 # cached-artifact restore or a second CI job (fresh checkout, different runner) is not guaranteed
-# to resolve the content root. ci.yml runs this between the Build and Test steps of the build-test
+# to resolve the content root. tests.yml runs this between the Build and Test steps of its projects
 # job — before Test, specifically, because Story294's own byte-diff fact (no Category trait) runs
 # inside the suite too and would abort the job on a stale SEAMS.md before this step ever got a
 # chance to run.

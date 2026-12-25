@@ -2,7 +2,7 @@
 //
 // BDD specification — xUnit. AC1–AC3 drive TierTraitConventionGuard.FindViolations (Support) over
 // hand-built sample types — private nested classes, so xunit v2 never discovers them as tests and
-// nothing here ever starts a Kokoro. AC4–AC7 are text pins over ci.yml, CONTRIBUTING.md and the
+// nothing here ever starts a Kokoro. AC4–AC7 are text pins over ci.yml, tests.yml, tools/ci-tests.sh, CONTRIBUTING.md and the
 // MediaLibrary guard (Story107's repo-root grep-assert idiom).
 //
 // Was red at plan time (the guard was a throwing skeleton, ci.yml said integration runs
@@ -58,17 +58,56 @@ public static class FeatureTestTiersNamedPinnedAndGuarded
     {
         readonly string ci = ReadRepoFile(".github", "workflows", "ci.yml");
 
+        readonly string tests = ReadRepoFile(".github", "workflows", "tests.yml");
+        readonly string script = ReadRepoFile("tools", "ci-tests.sh");
+
         [Fact]
-        public void TheTestStepFiltersOutIntegration() =>
-            Assert.Contains("--filter \"Category!=Integration\"", ci, StringComparison.Ordinal);
+        public void TheTestStepRunsTheSplitScript() =>
+            Assert.Contains("run: ./tools/ci-tests.sh ${{ matrix.part }}", tests, StringComparison.Ordinal);
+
+        [Fact]
+        public void EveryTestRunFiltersOutIntegration() =>
+            Assert.All(
+                script.Split('\n').Where(line => line.Contains("dotnet test ", StringComparison.Ordinal) && !line.StartsWith('#')),
+                line => Assert.Contains("--filter \"$tier1&", line, StringComparison.Ordinal));
+
+        [Fact]
+        public void TierOneIsEverythingButIntegration() =>
+            Assert.Contains("tier1=\"Category!=Integration\"", script, StringComparison.Ordinal);
+
+        [Fact]
+        public void EveryPartOfTheSplitIsInTheMatrix()
+        {
+            var parts = script.Split('\n').Single(line => line.TrimStart().StartsWith("--list)", StringComparison.Ordinal))
+                .Split("'%s\\n' ")[1].Replace(";;", "").Trim().Replace(" ", ", ");
+
+            Assert.Contains($"part: [{parts}]", tests, StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("ci.yml", "tests")]
+        [InlineData("release.yml", "build-test")]
+        [InlineData("publish-nuget.yml", "build-test")]
+        public void PullRequestsAndReleasesRunTheSameTests(string workflow, string job) =>
+            Assert.Matches($@"(?m)^  {job}:\n(?:    .*\n)*?    uses: \./\.github/workflows/tests\.yml$", ReadRepoFile(".github", "workflows", workflow));
+
+        [Theory]
+        [InlineData("release.yml", "build-images")]
+        [InlineData("publish-nuget.yml", "pack-publish")]
+        public void NothingIsPublishedBeforeTheTestsPass(string workflow, string job) =>
+            Assert.Contains($"  {job}:\n    needs: build-test\n", ReadRepoFile(".github", "workflows", workflow), StringComparison.Ordinal);
+
+        [Fact]
+        public void TheRequiredCheckRunsEvenWhenAPartFails() =>
+            Assert.Contains("  build-test:\n    if: always()\n    needs: tests\n", ci, StringComparison.Ordinal);
 
         [Fact]
         public void NoLineSaysIntegrationRunsOnADevBox() =>
-            Assert.DoesNotContain("on-demand on a dev box", ci, StringComparison.Ordinal);
+            Assert.DoesNotContain("on-demand on a dev box", tests, StringComparison.Ordinal);
 
         [Fact]
         public void OneLineNamesTierTwoNightly() =>
-            Assert.Single(ci.Split('\n'), line => line.Contains("tier 2 (nightly)", StringComparison.Ordinal));
+            Assert.Single(tests.Split('\n'), line => line.Contains("tier 2 (nightly)", StringComparison.Ordinal));
     }
 
     public sealed class ScenarioContributingStatesTheThreeTiers

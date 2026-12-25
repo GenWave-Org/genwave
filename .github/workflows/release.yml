@@ -40,31 +40,7 @@ permissions:
 
 jobs:
   build-test:
-    runs-on: ubuntu-latest
-    # gh-#581 N1: same job shape as ci.yml's build-test, same ffmpeg retry-loop ceiling
-    # (~19 min worst case) on top of restore/build/test; observed healthy total 2-3 min.
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-      - name: Restore
-        run: dotnet restore GenWave.sln
-      - name: Build (warnings are errors)
-        run: dotnet build GenWave.sln --no-restore --configuration Release
-      # Test tiers (SPEC F177.1): same tier-1 filter as ci.yml's build-test job — see that job's
-      # comment for the full tier 1/2/3 breakdown.
-      # ffmpeg: the F88 artwork specs (Story222) drive the REAL binary (gh-#105) — same step
-      # as ci.yml's build-test; this gate runs its own test pass and needs it too.
-      # gh-#588: the retry loop itself lives in .github/actions/install-apt-packages (was
-      # inlined identically here, in ci.yml, and in publish-nuget.yml).
-      - name: Install ffmpeg (artwork specs drive the real binary)
-        uses: ./.github/actions/install-apt-packages
-        with:
-          packages: ffmpeg
-      - name: Test
-        run: dotnet test GenWave.sln --no-build --configuration Release --filter "Category!=Integration"
+    uses: ./.github/workflows/tests.yml
 
   # One job per (image, platform): each arch builds natively and pushes an UNTAGGED image by
   # digest; merge-manifests below is the only place tags are written, so a half-released tag
