@@ -2,8 +2,10 @@
 //
 // BDD specification — xUnit. AC1, AC2 and the sad paths drive `run.sh --changed` over a real scratch
 // git repository with a scripted `dotnet`; AC3–AC5 are text pins over .github/workflows/mutation.yml.
-// The real PR (AC6) is T849. A scenario's run is shared by its facts (IClassFixture).
+// The scripts of the steps that start a run by hand and show the summary are also run. The real PR (AC6)
+// is T849. A scenario's run is shared by its facts (IClassFixture).
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GenWave.Host.Tests.Support;
@@ -12,16 +14,29 @@ namespace GenWave.Host.Tests.Specs;
 
 public static class FeatureAPullRequestThatChangesTestsGetsAReport
 {
-    const string PendingWorkflow = "pending: T848";
-
     static string WorkflowFile(string name) => File.ReadAllText(Path.Combine(MutationHarness.Repo, ".github", "workflows", name));
-    static string Workflow => WorkflowFile("mutation.yml");
+
+    /// <summary>mutation.yml without its comments and blank lines, so a check can't match a line that is switched off.</summary>
+    static string Workflow => Regex.Replace(
+        Regex.Replace(WorkflowFile("mutation.yml"), @"(?m)^[ \t]*(#.*)?\n", ""), @"(?m)[ \t]+#.*$", "");
 
     static string Job(string name)
     {
         var match = Regex.Match(Workflow, $@"^  {Regex.Escape(name)}:\n(.*?)(?=^  [a-z-]+:\n|\z)", RegexOptions.Multiline | RegexOptions.Singleline);
         return match.Success ? match.Groups[1].Value : throw new InvalidOperationException($"mutation.yml has no job named {name}");
     }
+
+    /// <summary>The script of a step's <c>run: |</c> block.</summary>
+    static string Script(string job, string step)
+    {
+        var lines = Regex.Match(Job(job), $@"- name: {step}\n(?:        .*\n)*?        run: \|\n((?:          .*\n)+)").Groups[1].Value;
+        return lines.Length > 0 ? lines : throw new InvalidOperationException($"the job {job} has no script named {step}");
+    }
+
+    /// <summary>Every <c>run:</c> of the workflow, with the lines indented below it.</summary>
+    static IReadOnlyList<string> RunBlocks() =>
+        Regex.Matches(Workflow, @"(?m)^(?<indent>[ ]*)(?<dash>- )?run:.*\n(?:\k<indent>(?(dash)  ) .*\n)*")
+            .Select(match => match.Value).ToList();
 
     static string Filter(MutationHarness harness) => harness.StartedConfigs()[0].GetProperty("test-case-filter").GetString() ?? "";
 
@@ -230,16 +245,39 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
     [Trait("Category", "Script")]
     public sealed class ScenarioItsOwnWorkflow
     {
-        [Fact(Skip = PendingWorkflow)]
+        [Fact]
         public void RunsOnPullRequests() => Assert.Matches(@"(?m)^  pull_request:", Workflow);
 
-        [Fact(Skip = PendingWorkflow)]
-        public void ThePrJobCallsTheRunner() => Assert.Contains("tools/mutation/run.sh --changed", Job("pr"), StringComparison.Ordinal);
+        [Fact]
+        public void ThePrJobCallsTheRunner() => Assert.Matches(
+            @"(?m)^        run: tools/mutation/run\.sh --changed --base HEAD\^1 --minutes 320 --out ""\$RUNNER_TEMP/mutation""$", Job("pr"));
 
-        [Fact(Skip = PendingWorkflow)]
+        [Fact]
+        public void ThePrJobRunsOnPullRequests() => Assert.Matches(@"(?m)^    if: github\.event_name == 'pull_request'$", Job("pr"));
+
+        [Fact]
+        public void TheOtherJobRunsWhenStartedByHand() =>
+            Assert.Matches(@"(?m)^    if: github\.event_name == 'workflow_dispatch'$", Job("by-hand"));
+
+        /// <summary>HEAD^1, the base of the pull request, is only there with the history.</summary>
+        [Fact]
+        public void ThePrJobChecksOutTheHistory() => Assert.Matches(@"(?m)^          fetch-depth: 0$", Job("pr"));
+
+        [Theory]
+        [InlineData("pr", "Show the summary")]
+        [InlineData("pr", "Upload the reports")]
+        [InlineData("by-hand", "Show the summary")]
+        [InlineData("by-hand", "Upload the reports")]
+        public void ReportsEvenWhenTheRunFails(string job, string step) =>
+            Assert.Matches($@"(?m)^      - name: {step}\n        if: always\(\)$", Job(job));
+
+        [Fact]
+        public void NoFailureIsLetThrough() => Assert.DoesNotContain("continue-on-error", Workflow, StringComparison.Ordinal);
+
+        [Fact]
         public void ThePrJobWritesTheJobSummary() => Assert.Contains("GITHUB_STEP_SUMMARY", Job("pr"), StringComparison.Ordinal);
 
-        [Theory(Skip = PendingWorkflow)]
+        [Theory]
         [InlineData(".github/workflows/ci.yml")]
         [InlineData(".github/workflows/tests.yml")]
         [InlineData("tools/ci-tests.sh")]
@@ -250,14 +288,25 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
     [Trait("Category", "Script")]
     public sealed class ScenarioSafeForForks
     {
-        [Fact(Skip = PendingWorkflow)]
+        [Fact]
         public void TheWorkflowOnlyReadsByDefault() => Assert.Matches(@"(?m)^permissions:\n  contents: read\n(?!  )", Workflow);
 
-        [Fact(Skip = PendingWorkflow)]
-        public void ThePrJobAsksForNoMore() => Assert.DoesNotContain("permissions:", Job("pr"), StringComparison.Ordinal);
+        [Theory]
+        [InlineData("pr")]
+        [InlineData("by-hand")]
+        public void TheJobAsksForNoMore(string job) => Assert.DoesNotContain("permissions:", Job(job), StringComparison.Ordinal);
 
-        [Fact(Skip = PendingWorkflow)]
-        public void ThePrJobUsesNoSecrets() => Assert.DoesNotContain("secrets.", Job("pr"), StringComparison.Ordinal);
+        [Fact]
+        public void UsesNoSecrets() => Assert.DoesNotContain("secrets", Workflow, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>That trigger runs a fork's pull request with the rights of this repository.</summary>
+        [Fact]
+        public void NeverRunsAsTheTargetRepository() => Assert.DoesNotContain("pull_request_target", Workflow, StringComparison.Ordinal);
+
+        /// <summary>A value pasted into a script can run as part of it, so it goes through <c>env:</c>.</summary>
+        [Fact]
+        public void PastesNoValueIntoAScript() =>
+            Assert.All(RunBlocks(), block => Assert.DoesNotContain("${{", block, StringComparison.Ordinal));
     }
 
     [Trait("Category", "Script")]
@@ -265,11 +314,117 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
     {
         static string Inputs => Regex.Match(Workflow, @"(?ms)^  workflow_dispatch:\n(.*?)(?=^\S|^  \S)").Groups[1].Value;
 
-        [Theory(Skip = PendingWorkflow)]
+        [Theory]
         [InlineData("suite")]
         [InlineData("source")]
         [InlineData("slice")]
         public void TakesTheInput(string name) => Assert.Matches($@"(?m)^      {name}:", Inputs);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheRunEndsBeforeTheJob
+    {
+        static int NumberIn(string job, string pattern) =>
+            int.Parse(Regex.Match(Job(job), pattern, RegexOptions.Multiline).Groups[1].Value, CultureInfo.InvariantCulture);
+
+        /// <summary>The margin is for the steps before the run (25 minutes at worst) and after it.</summary>
+        [Theory]
+        [InlineData("pr")]
+        [InlineData("by-hand")]
+        public void TheRunsLimitLeavesTheJobTimeToReport(string job)
+        {
+            var timeout = NumberIn(job, @"^    timeout-minutes: (\d+)$");
+
+            // GitHub ends a job at 360, whatever it asks for.
+            Assert.InRange(timeout, 1, 360);
+            Assert.InRange(timeout - NumberIn(job, @"tools/mutation/run\.sh .*--minutes (\d+)"), 30, 360);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // THE SCRIPTS, run as GitHub runs a run: block that names no shell: bash -e.
+    // ---------------------------------------------------------------------
+
+    /// <summary>Runs a step's script in <paramref name="temp"/>, which is also its <c>RUNNER_TEMP</c>.</summary>
+    static int RunScript(string job, string step, string temp, params (string Name, string Value)[] environment)
+    {
+        var file = Path.Combine(temp, "step.sh");
+        File.WriteAllText(file, $"set -e\ncd '{temp}'\n{Script(job, step)}");
+
+        var variables = environment.ToDictionary(pair => pair.Name, pair => pair.Value);
+        variables["RUNNER_TEMP"] = temp;
+        return ScriptProcess.RunWithEmptyEnvironment(file, ScriptProcess.MakeBinDir(), variables).ExitCode;
+    }
+
+    /// <summary>Runs the by-hand job's run step over a stub <c>run.sh</c> that notes its arguments.</summary>
+    static (int ExitCode, string[] Arguments, string RunnerTemp) StartByHand(string source, string slice, int runnerExit = 0)
+    {
+        var temp = TempDir.CreateForProcessLifetime();
+        Directory.CreateDirectory(Path.Combine(temp, "tools", "mutation"));
+        ScriptProcess.AddStub(Path.Combine(temp, "tools", "mutation"), "run.sh", $"printf '%s\\n' \"$@\" > arguments\nexit {runnerExit}");
+
+        var exitCode = RunScript("by-hand", "Run the suite", temp, ("SUITE", "A.Tests"), ("SOURCE", source), ("SLICE", slice));
+        return (exitCode, File.ReadAllLines(Path.Combine(temp, "arguments")), temp);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheRunStartedByHand
+    {
+        [Fact]
+        public void PassesTheSuiteAlone()
+        {
+            var run = StartByHand(source: "", slice: "");
+
+            Assert.Equal(["--suite", "A.Tests", "--minutes", "320", "--out", $"{run.RunnerTemp}/mutation"], run.Arguments);
+        }
+
+        [Fact]
+        public void PassesTheSourceAndTheSlice()
+        {
+            var run = StartByHand(source: "src/A", slice: "3");
+
+            Assert.Equal(
+                ["--suite", "A.Tests", "--source", "src/A", "--slice", "3", "--minutes", "320", "--out", $"{run.RunnerTemp}/mutation"],
+                run.Arguments);
+        }
+
+        [Fact]
+        public void KeepsTheRunnersExitCode() => Assert.Equal(7, StartByHand(source: "", slice: "", runnerExit: 7).ExitCode);
+    }
+
+    /// <summary>Runs the summary step of a job over a <c>summary.md</c> of that content, or none.</summary>
+    static (int ExitCode, string Shown) ShowSummary(string job, string? summary)
+    {
+        var temp = TempDir.CreateForProcessLifetime();
+        var shown = Path.Combine(temp, "shown.md");
+        if (summary is not null)
+        {
+            Directory.CreateDirectory(Path.Combine(temp, "mutation"));
+            File.WriteAllText(Path.Combine(temp, "mutation", "summary.md"), summary);
+        }
+
+        var exitCode = RunScript(job, "Show the summary", temp, ("GITHUB_STEP_SUMMARY", shown));
+        return (exitCode, File.ReadAllText(shown));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheSummaryStep
+    {
+        [Theory]
+        [InlineData("pr")]
+        [InlineData("by-hand")]
+        public void ShowsTheWholeSummary(string job) => Assert.Equal("# Report\n", ShowSummary(job, "# Report\n").Shown);
+
+        [Theory]
+        [InlineData("pr")]
+        [InlineData("by-hand")]
+        public void SaysSoWhenThereIsNone(string job) =>
+            Assert.Contains("No summary was written", ShowSummary(job, null).Shown, StringComparison.Ordinal);
+
+        [Theory]
+        [InlineData("pr")]
+        [InlineData("by-hand")]
+        public void DoesNotFail(string job) => Assert.Equal(0, ShowSummary(job, "# Report\n").ExitCode);
     }
 
     // ---------------------------------------------------------------------

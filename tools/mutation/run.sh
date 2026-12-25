@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# run.sh (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--out <dir>]
+# run.sh (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--minutes <n>] [--out <dir>]
 # — SPEC F223.3–.5, F223.11–.13, F223.16, F223.16a, F223.19
-# / STORY-588, STORY-591 / PLAN T843, T843c, T845, T847a.
+# / STORY-588, STORY-591 / PLAN T843, T843c, T845, T847a, T848.
 #
 # The only way CI or a person starts Stryker. Runs the (test project, source) pairs of
 # suites.json one after another, at low priority, each under its time limit. Writes
 # <out>/<suite>/<source>[-<slice>]/result.json beside Stryker's reports, and <out>/summary.md.
 # A slice runs only the test classes of its share of the test files, against the whole source project.
+# --minutes limits the Stryker runs and listings of the whole call, counted from its start, not the tool
+# restore, clean-up or verdicts. Each run gets the smaller of its pair's limit and what is left; a pair
+# with nothing left isn't started and did not finish.
 # A pair's "ignore" list names kinds of change Stryker leaves out; --changed leaves out none.
 # Every Stryker run gets an empty home folder: mutated code can send a test to a real path.
 # --changed runs only the test classes changed since the common commit of <base> (origin/main) and
@@ -20,6 +23,7 @@
 set -euo pipefail
 # Without this a jq that fails inside $(...) is carried on from, and reads as a bad argument.
 shopt -s inherit_errexit
+started_at="$(date +%s)"
 
 prog="${0##*/}"
 tools="$(cd -- "$(dirname -- "$0")" && pwd -P)"
@@ -40,17 +44,17 @@ export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=false UseSharedCo
 
 usage_error() {
   echo "$prog: $1" >&2
-  echo "usage: $prog (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--out <dir>]" >&2
+  echo "usage: $prog (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--minutes <n>] [--out <dir>]" >&2
   exit 2
 }
 
 parse_args() {
-  all="" changed="" base="" suite="" source="" slice="" out=""
+  all="" changed="" base="" suite="" source="" slice="" minutes="" out=""
   while (( $# > 0 )); do
     case "$1" in
       --all) all=1; shift; continue ;;
       --changed) changed=1; shift; continue ;;
-      --base | --suite | --source | --slice | --out) ;;
+      --base | --suite | --source | --slice | --minutes | --out) ;;
       *) usage_error "Unknown flag: $1" ;;
     esac
     [[ -n ${2-} && ${2-} != -* ]] || usage_error "Missing value for $1"
@@ -59,6 +63,7 @@ parse_args() {
       --suite) suite="$2" ;;
       --source) source="$2" ;;
       --slice) slice="$2" ;;
+      --minutes) minutes="$2" ;;
       --out) out="$2" ;;
     esac
     shift 2
@@ -70,6 +75,7 @@ parse_args() {
   [[ -z $all || -z $suite$source$slice ]] || usage_error "--all takes no --suite, --source or --slice"
   [[ -n $suite || -z $source$slice ]] || usage_error "--source and --slice need --suite"
   [[ -z $slice || $slice =~ ^[1-9][0-9]{0,3}$ ]] || usage_error "Not a slice number: $slice"
+  [[ -z $minutes || $minutes =~ ^[1-9][0-9]{0,3}$ ]] || usage_error "Not a number of minutes: $minutes"
 }
 
 # One line per run: suite, source, slice, slices, minutes and, not for --changed, the kinds to ignore.
@@ -132,6 +138,23 @@ write_config() { # source classes-file  (uses the current run's suite and kinds 
       reporters: ["json", "html"]
     } + (if $ignore == [] then {} else {"ignore-mutations": $ignore} end)
       + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
+}
+
+# The smaller of <seconds> and what is left of --minutes. 0 means nothing is left: never give it to
+# timeout, where it means no limit.
+capped_seconds() { # seconds
+  local left="$1"
+  if [[ -n $minutes ]]; then
+    left=$(( minutes * 60 - ($(date +%s) - started_at) ))
+    (( left <= $1 )) || left="$1"
+    (( left >= 0 )) || left=0
+  fi
+  echo "$left"
+}
+
+# 124 is the time limit; 137 is too when the command had to be killed, but not before it.
+timed_out() { # status started seconds
+  (( $1 == 124 || ($1 == 137 && SECONDS - $2 >= $3) ))
 }
 
 # A mutant may leave read-only files and closed folders behind, or a link in place of the folder.
@@ -200,7 +223,7 @@ report_failure() { # label log
 
 run_one() { # suite source slice slices minutes [ignore]
   run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4" run_ignore="${6:-[]}"
-  local seconds=$(( $5 * 60 )) name="${2##*/}" label="$1 / $2" filtered=""
+  local limit=$(( $5 * 60 )) seconds name="${2##*/}" label="$1 / $2" filtered=""
   [[ -z $changed ]] || filtered=1
   if (( run_slices > 1 )); then
     filtered=1
@@ -223,22 +246,33 @@ run_one() { # suite source slice slices minutes [ignore]
   # An unfiltered run must not pick up the classes an earlier slice of this suite left.
   write_config "$run_source" "${filtered:+$work/classes/$run_suite}"
 
-  echo "Running $label"
-  local status=0 started=$SECONDS verdicts score
-  discard_old_backups "$root/tests/$run_suite"
+  local status=0 started=$SECONDS listed="" verdicts score
   test_folder="$root/tests/$run_suite"
-  run_stryker "$test_folder" "$folder" "$seconds" || status=$?
-  restore_originals "$test_folder"
+  seconds="$(capped_seconds "$limit")"
+  # A pair with nothing left of --minutes ends as one that ran out of time.
+  if (( seconds == 0 )); then
+    status=124
+  else
+    echo "Running $label"
+    discard_old_backups "$test_folder"
+    run_stryker "$test_folder" "$folder" "$seconds" || status=$?
+    restore_originals "$test_folder"
+    ! timed_out "$status" "$started" "$seconds" || status=124
+  fi
 
-  # 124 is the time limit; 137 is too when Stryker had to be killed, but not before it.
-  if (( status == 124 || (status == 137 && SECONDS - started >= seconds) )); then
+  # Stryker 5.2.0 fails when it finds no test: the filter matches none, as for a file of
+  # Integration tests, or the test setup is broken. Only the suite's own list tells them apart.
+  if [[ -n $filtered ]] && (( status != 0 && status != 124 )) && grep -q 'No test cases matched .test-case-filter.' "$log"; then
+    listed=0
+    suite_lists_tests "$limit" "$log" || listed=$?
+    (( listed != 124 )) || status=124
+  fi
+
+  if (( status == 124 )); then
     write_result "$folder" false null <<< "$no_verdicts"
     notes+=("$label: did not finish")
     unfinished=1
-  # Stryker 5.2.0 fails when it finds no test: the filter matches none, as for a file of
-  # Integration tests, or the test setup is broken. Only the suite's own list tells them apart.
-  elif [[ -n $filtered ]] && (( status != 0 )) && grep -q 'No test cases matched .test-case-filter.' "$log" &&
-    suite_lists_tests "$seconds" "$log"; then
+  elif [[ $listed == 0 ]]; then
     write_result "$folder" true null <<< "$no_verdicts"
     notes+=("$label: nothing to check (no test to run)")
   elif (( status == 0 )) && [[ -f $report ]] && verdicts="$("$tools/verdicts.sh" "$report" 2>> "$log")" &&

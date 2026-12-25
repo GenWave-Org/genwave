@@ -687,6 +687,133 @@ public static class FeatureOneCommandRunsMutationTesting
         public void TheResultSaysItDidNotFinish() => Assert.False(harness.Result(TalkRules, TalkRulesRun).GetProperty("finished").GetBoolean());
     }
 
+    // ---------------------------------------------------------------------
+    // ONE TIME LIMIT FOR THE WHOLE CALL (--minutes). A run of TalkRules has two pairs of 30 minutes.
+    // ---------------------------------------------------------------------
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioMinutesShorterThanThePairsOwn
+    {
+        readonly MutationHarness harness = new() { SetupTakesSeconds = 100, RunTakesSeconds = 200 };
+
+        public ScenarioMinutesShorterThanThePairsOwn() => harness.Run("--suite", TalkRules, "--minutes", "10");
+
+        /// <summary>600 seconds, less the 100 before the first run and then the 200 it took.</summary>
+        [Fact]
+        public void EachRunGetsWhatIsLeft() => Assert.Equal([500, 300], harness.Limits());
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioMinutesLongerThanThePairsOwn
+    {
+        readonly MutationHarness harness = new() { RunTakesSeconds = 200 };
+
+        public ScenarioMinutesLongerThanThePairsOwn() => harness.Run("--suite", TalkRules, "--minutes", "100");
+
+        [Fact]
+        public void EachRunKeepsItsPairsLimit() => Assert.Equal([1800, 1800], harness.Limits());
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioNoMinutes
+    {
+        readonly MutationHarness harness = new() { SetupTakesSeconds = 5000, RunTakesSeconds = 5000 };
+
+        public ScenarioNoMinutes() => harness.Run("--suite", TalkRules);
+
+        [Fact]
+        public void EachRunKeepsItsPairsLimit() => Assert.Equal([1800, 1800], harness.Limits());
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioMinutesSpentBeforeTheSecondPair(ScenarioMinutesSpentBeforeTheSecondPair.Run run) : IClassFixture<ScenarioMinutesSpentBeforeTheSecondPair.Run>
+    {
+        public sealed class Run
+        {
+            // Longer than the whole limit, so the time left would be below zero.
+            internal MutationHarness Harness { get; } = new() { RunTakesSeconds = 90 };
+            internal int ExitCode { get; }
+
+            public Run() => ExitCode = Harness.Run("--suite", TalkRules, "--minutes", "1").ExitCode;
+        }
+
+        [Fact]
+        public void TheSecondPairIsNotStarted() => Assert.Single(run.Harness.Configs());
+
+        [Fact]
+        public void ExitsZero() => Assert.Equal(0, run.ExitCode);
+
+        [Fact]
+        public void TheSummaryNamesIt() =>
+            Assert.Contains("src/GenWave.Core: did not finish", run.Harness.Summary(), StringComparison.Ordinal);
+
+        [Fact]
+        public void ItsResultSaysItDidNotFinish() =>
+            Assert.False(run.Harness.Result(TalkRules, "GenWave.Core").GetProperty("finished").GetBoolean());
+
+        [Fact]
+        public void TheSummaryWarnsThatRunsAreMissing() =>
+            Assert.Contains("Some runs gave no report", run.Harness.Summary(), StringComparison.Ordinal);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioMinutesSpentWithEmptySlices
+    {
+        readonly MutationHarness harness = new() { SetupTakesSeconds = 60 };
+
+        public ScenarioMinutesSpentWithEmptySlices() =>
+            harness.SplitTinySuite(3).Write(TinyFile("Only"), TinyTests("FeatureOnly")).Run("--suite", TinySuite, "--minutes", "1");
+
+        [Fact]
+        public void TheEmptySlicesStillHadNothingToCheck() => Assert.Equal(2, Regex.Count(harness.Summary(), "nothing to check"));
+
+        [Fact]
+        public void TheOtherSliceDidNotFinish() => Assert.Equal(1, Regex.Count(harness.Summary(), ": did not finish"));
+    }
+
+    /// <summary>The first run leaves 20 of the 60 seconds to list the suite; the second leaves none.</summary>
+    [Trait("Category", "Script")]
+    public sealed class ScenarioMinutesAndASuiteToList(ScenarioMinutesAndASuiteToList.Run run) : IClassFixture<ScenarioMinutesAndASuiteToList.Run>
+    {
+        public sealed class Run
+        {
+            internal MutationHarness Harness { get; } = new()
+            {
+                ChangedFiles = "tests/GenWave.TalkRules.Tests/Specs/Story569_ChatAndAdRulesMoved.cs\n",
+                NoTestMatches = true,
+                RunTakesSeconds = 40,
+            };
+            internal int ExitCode { get; }
+
+            public Run() => ExitCode = Harness.Run("--changed", "--minutes", "1").ExitCode;
+        }
+
+        [Fact]
+        public void TheListingGetsWhatIsLeft() => Assert.Equal([20], run.Harness.ListingLimits());
+
+        [Fact]
+        public void APairWithNoTimeToListDidNotFinish() =>
+            Assert.Contains("src/GenWave.Core: did not finish", run.Harness.Summary(), StringComparison.Ordinal);
+
+        [Fact]
+        public void ExitsZero() => Assert.Equal(0, run.ExitCode);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAListingCutShortByMinutes
+    {
+        readonly MutationHarness harness = new() { SetupTakesSeconds = 1, NoTestMatches = true, ListingTimesOut = true };
+        readonly int exitCode;
+
+        public ScenarioAListingCutShortByMinutes() =>
+            exitCode = harness.SplitTinySuite(2).Write(TinyFile("Only"), TinyTests("FeatureOnly"))
+                .Run("--suite", TinySuite, "--minutes", "1").ExitCode;
+
+        /// <summary>The pair's own limit is one minute too; the second spent before the run makes --minutes the shorter.</summary>
+        [Fact]
+        public void IsNotAFailure() => Assert.Equal(0, exitCode);
+    }
+
     [Trait("Category", "Script")]
     public sealed class ScenarioABackupLeftByAnEarlierRun
     {
@@ -761,6 +888,16 @@ public static class FeatureOneCommandRunsMutationTesting
 
         [Fact]
         public void AnUnknownSourceExitsTwo() => Assert.Equal(2, ExitCodeOf("--suite", TalkRules, "--source", "src/GenWave.Nope"));
+
+        [Theory]
+        [InlineData("0")]
+        [InlineData("05")]
+        [InlineData("-1")]
+        [InlineData("1.5")]
+        [InlineData("soon")]
+        [InlineData("10000")]
+        [InlineData("")]
+        public void ABadNumberOfMinutesExitsTwo(string minutes) => Assert.Equal(2, ExitCodeOf("--suite", TalkRules, "--minutes", minutes));
 
         [Fact]
         public void AnUnknownFlagExitsTwo() => Assert.Equal(2, ExitCodeOf("--all", "--fast"));

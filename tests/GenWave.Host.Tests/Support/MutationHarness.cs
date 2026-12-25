@@ -14,7 +14,9 @@ namespace GenWave.Host.Tests.Support;
 internal sealed class MutationHarness
 {
     const string DotnetStub = """
-        [ "${1-} ${2-}" != "tool restore" ] || { nice > "$MUTATION_STUB_DIR/niceness-script"; exit 0; }
+        # Moves the fake clock on; see ClockStub.
+        pass() { echo $(( $(cat "$MUTATION_STUB_DIR/clock" 2>/dev/null || echo 0) + ${1:-0} )) > "$MUTATION_STUB_DIR/clock"; }
+        [ "${1-} ${2-}" != "tool restore" ] || { nice > "$MUTATION_STUB_DIR/niceness-script"; pass "${MUTATION_STUB_SETUP_SECONDS:-}"; exit 0; }
         if [ "${1-}" = test ]; then
           printf '%s\n' "$*" >> "$MUTATION_STUB_DIR/list.log"
           if [ -n "${MUTATION_STUB_STOPPED_WHILE_LISTING:-}" ]; then
@@ -33,6 +35,7 @@ internal sealed class MutationHarness
           exit 0
         fi
         nice > "$MUTATION_STUB_DIR/niceness-stryker"
+        pass "${MUTATION_STUB_RUN_SECONDS:-}"
         # As a mutant might: a closed folder in the home. Only ever in a home the script made itself.
         case "$HOME" in
           "$TMPDIR"*/home.*) mkdir -p "$HOME/closed/inside" && : > "$HOME/closed/inside/file" && chmod 000 "$HOME/closed" ;;
@@ -68,10 +71,15 @@ internal sealed class MutationHarness
         cat "$report" > "$out/reports/mutation-report.json"
         """;
 
-    /// <summary><c>timeout</c> reports 124 when the limit passes; every other call runs the command.</summary>
+    /// <summary><c>timeout</c> reports 124 when the limit passes; every other call runs the command.
+    /// It notes the seconds it was given: its arguments are <c>-k 30 &lt;seconds&gt; &lt;command&gt;</c>.</summary>
     const string TimeoutStub = """
         case " $* " in
+          *" test "*)
+            echo "$3" >> "$MUTATION_STUB_DIR/listing-limits.log"
+            [ -z "${MUTATION_STUB_LISTING_TIMES_OUT:-}" ] || exit 124 ;;
           *" stryker "*)
+            echo "$3" >> "$MUTATION_STUB_DIR/limits.log"
             left=0
             for old in $(cut -f1 "$MUTATION_STUB_DIR/home.log" 2>/dev/null); do [ ! -e "$old" ] || left=$((left + 1)); done
             printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$HOME" "$(find "$HOME" -mindepth 1 | wc -l)" "$left" \
@@ -81,6 +89,12 @@ internal sealed class MutationHarness
         while [ $# -gt 0 ]; do case "$1" in -k|-s) shift 2 ;; -*) shift ;; *) break ;; esac; done
         shift
         exec "$@"
+        """;
+
+    /// <summary><c>date +%s</c> reads a clock that only the fake <c>dotnet</c> moves; every other call works.</summary>
+    const string ClockStub = """
+        [ "$*" != +%s ] || { cat "$MUTATION_STUB_DIR/clock" 2>/dev/null || echo 0; exit 0; }
+        exec /usr/bin/date "$@"
         """;
 
     /// <summary><c>mktemp</c> that cannot make a home folder; every other call works.</summary>
@@ -117,6 +131,15 @@ internal sealed class MutationHarness
     public string CrashesOn { get; init; } = "";
     public string? StrykerExitCode { get; init; }
     public bool RunsOutOfTime { get; init; }
+
+    /// <summary>How long the tool restore, before the first run, takes on a fake clock.</summary>
+    public int? SetupTakesSeconds { get; init; }
+
+    /// <summary>How long each fake Stryker run takes on a fake clock.</summary>
+    public int? RunTakesSeconds { get; init; }
+
+    /// <summary>The <c>dotnet test --list-tests</c> of the fake suite runs into its time limit.</summary>
+    public bool ListingTimesOut { get; init; }
 
     /// <summary>The files changed since <see cref="BaseCommit"/>, one path per line. Those under
     /// <c>tests/</c> that the real repository has are copied into the checkout; any other file
@@ -190,6 +213,8 @@ internal sealed class MutationHarness
             ScriptProcess.AddStub(bin, "nproc", $"echo {cores}");
         ScriptProcess.AddStub(bin, "dotnet", DotnetStub);
         ScriptProcess.AddStub(bin, "timeout", TimeoutStub);
+        if (SetupTakesSeconds is not null || RunTakesSeconds is not null)
+            ReplaceTool(bin, "date", ClockStub);
         if (NoHomeCanBeMade)
             ReplaceTool(bin, "mktemp", NoHomeMktempStub);
         if (StoppedWhileCleaningUp)
@@ -209,7 +234,11 @@ internal sealed class MutationHarness
             ["MUTATION_STUB_CRASHES_ON"] = CrashesOn,
             ["MUTATION_STUB_MUTATES"] = Mutates,
             ["MUTATION_STUB_LAST_WORDS"] = LastWords,
+            ["MUTATION_STUB_SETUP_SECONDS"] = $"{SetupTakesSeconds}",
+            ["MUTATION_STUB_RUN_SECONDS"] = $"{RunTakesSeconds}",
         };
+        if (ListingTimesOut)
+            env["MUTATION_STUB_LISTING_TIMES_OUT"] = "1";
         if (SuiteListsNothing)
             env["MUTATION_STUB_LISTS_NOTHING"] = "1";
         if (ListingFails)
@@ -269,6 +298,18 @@ internal sealed class MutationHarness
 
     /// <summary>Whether the signal reached the listing before it ended by itself.</summary>
     public bool ListingWasStopped => File.Exists(Path.Combine(stubDir, "listing-stopped"));
+
+    /// <summary>The time limit, in seconds, of each Stryker run that started, in order.</summary>
+    public IReadOnlyList<int> Limits() => SecondsIn("limits.log");
+
+    /// <summary>The time limit, in seconds, of each listing that started, in order.</summary>
+    public IReadOnlyList<int> ListingLimits() => SecondsIn("listing-limits.log");
+
+    IReadOnlyList<int> SecondsIn(string log)
+    {
+        var path = Path.Combine(stubDir, log);
+        return File.Exists(path) ? File.ReadAllLines(path).Select(line => int.Parse(line, CultureInfo.InvariantCulture)).ToList() : [];
+    }
 
     /// <summary>Whether <c>dotnet tool restore</c> ran.</summary>
     public bool RestoredTools => File.Exists(Path.Combine(stubDir, "niceness-script"));

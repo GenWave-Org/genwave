@@ -1,0 +1,132 @@
+# Mutation testing (SPEC F223): which of the changed tests catch a change to the code they test.
+# A report only. It is never a required check, and a test that catches nothing leaves it green.
+name: mutation
+
+# No paths filter: with no test class changed, run.sh says there was nothing to check.
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: A test project in tools/mutation/suites.json, such as GenWave.TalkRules.Tests
+        required: true
+        type: string
+      source:
+        description: One source project of that suite, such as src/GenWave.TalkRules (empty means all)
+        type: string
+      slice:
+        description: One slice of a split suite (empty means all)
+        type: string
+
+# Read only and no secrets, so a pull request from a fork behaves the same.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Each run started by hand has a group of its own.
+concurrency:
+  group: mutation-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# Time in minutes, for both jobs. GitHub ends a job at 360, and run.sh has to end before that so the
+# summary and the reports are kept:
+#   before run.sh: ffmpeg at worst 19, plus checkout, .NET and restore about 6 = 25
+#   run.sh:        --minutes 320 (the slowest Host slice measured took 257)
+#   after run.sh:  15 left for the summary and the upload
+jobs:
+  pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      # GitHub checks out the merge of the pull request into its base, so HEAD^1 is the base's tip.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore GenWave.sln
+      - name: Install ffmpeg (some specs drive the real binary)
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: ffmpeg
+      - name: Run the changed test classes
+        run: tools/mutation/run.sh --changed --base HEAD^1 --minutes 320 --out "$RUNNER_TEMP/mutation"
+      - name: Show the summary
+        if: always()
+        run: |
+          summary="$RUNNER_TEMP/mutation/summary.md"
+          # verdicts.jq caps its lists, which keeps the file under GitHub's 1 MiB limit for a step summary.
+          if [[ -f $summary ]]; then
+            cat "$summary"
+          else
+            echo 'No summary was written. See the log of the run.'
+          fi >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-reports
+          path: |
+            ${{ runner.temp }}/mutation/**/result.json
+            ${{ runner.temp }}/mutation/**/summary.md
+            ${{ runner.temp }}/mutation/**/stryker.log
+            ${{ runner.temp }}/mutation/**/mutation-report.json
+            ${{ runner.temp }}/mutation/**/mutation-report.html
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+
+  by-hand:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore GenWave.sln
+      - name: Install ffmpeg (some specs drive the real binary)
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: ffmpeg
+      - name: Run the suite
+        env:
+          SUITE: ${{ inputs.suite }}
+          SOURCE: ${{ inputs.source }}
+          SLICE: ${{ inputs.slice }}
+        run: |
+          args=(--suite "$SUITE")
+          [[ -z $SOURCE ]] || args+=(--source "$SOURCE")
+          [[ -z $SLICE ]] || args+=(--slice "$SLICE")
+          tools/mutation/run.sh "${args[@]}" --minutes 320 --out "$RUNNER_TEMP/mutation"
+      - name: Show the summary
+        if: always()
+        run: |
+          summary="$RUNNER_TEMP/mutation/summary.md"
+          # verdicts.jq caps its lists, which keeps the file under GitHub's 1 MiB limit for a step summary.
+          if [[ -f $summary ]]; then
+            cat "$summary"
+          else
+            echo 'No summary was written. See the log of the run.'
+          fi >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-reports
+          path: |
+            ${{ runner.temp }}/mutation/**/result.json
+            ${{ runner.temp }}/mutation/**/summary.md
+            ${{ runner.temp }}/mutation/**/stryker.log
+            ${{ runner.temp }}/mutation/**/mutation-report.json
+            ${{ runner.temp }}/mutation/**/mutation-report.html
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
