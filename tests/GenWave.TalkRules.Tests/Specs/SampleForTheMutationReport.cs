@@ -24,4 +24,18 @@ public static class FeatureSampleForTheMutationReport
             Assert.NotEmpty(Line);
         }
     }
+
+    // Describe only returns text, so no change to it can crash.
+    public sealed class ScenarioTheRuleDescribesItself
+    {
+        [Fact]
+        public void UsefulTheNameIsChecked() => Assert.Equal("Leaves the next song to the intro", new NextSongRule().Describe().Name);
+
+        [Fact]
+        public void UselessTheDescriptionIsIgnored()
+        {
+            new NextSongRule().Describe();
+            Assert.NotEmpty(Line);
+        }
+    }
 }
