@@ -23,7 +23,7 @@
     {
       "tests": "GenWave.Host.Tests",
       "sources": [
-        { "project": "src/GenWave.Host", "slices": 48, "minutes": 120 }
+        { "project": "src/GenWave.Host", "slices": 48, "minutes": 120, "ignore": ["string"] }
       ]
     },
     {

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # run.sh (--all | --suite <name> [--source <path>] [--slice <n>] | --changed [--base <commit>]) [--out <dir>]
-# — SPEC F223.3–.5, F223.11–.13, F223.16, F223.19 / STORY-588, STORY-591 / PLAN T843, T843c, T845.
+# — SPEC F223.3–.5, F223.11–.13, F223.16, F223.16a, F223.19
+# / STORY-588, STORY-591 / PLAN T843, T843c, T845, T847a.
 #
 # The only way CI or a person starts Stryker. Runs the (test project, source) pairs of
 # suites.json one after another, at low priority, each under its time limit. Writes
 # <out>/<suite>/<source>[-<slice>]/result.json beside Stryker's reports, and <out>/summary.md.
 # A slice runs only the test classes of its share of the test files, against the whole source project.
+# A pair's "ignore" list names kinds of change Stryker leaves out; --changed leaves out none.
 # Every Stryker run gets an empty home folder: mutated code can send a test to a real path.
 # --changed runs only the test classes changed since the common commit of <base> (origin/main) and
 # HEAD, unsliced, and only against code changed since then or reached by those tests. Unchanged code
@@ -70,7 +72,7 @@ parse_args() {
   [[ -z $slice || $slice =~ ^[1-9][0-9]{0,3}$ ]] || usage_error "Not a slice number: $slice"
 }
 
-# One line per run: suite, source, slice, slices, minutes.
+# One line per run: suite, source, slice, slices, minutes and, not for --changed, the kinds to ignore.
 select_runs() {
   if [[ -n $changed ]]; then
     changed_runs
@@ -86,7 +88,7 @@ select_runs() {
     | .sources[] | select($source == "" or .project == $source)
     | . as $pair
     | (if $slice == "" then range(1; .slices + 1) else ($slice | tonumber) | select(. <= $pair.slices) end)
-    | [$tests, $pair.project, ., $pair.slices, $pair.minutes] | @tsv
+    | [$tests, $pair.project, ., $pair.slices, $pair.minutes, ($pair.ignore // [] | tojson)] | @tsv
   ' "$map")"
 
   if [[ -z $runs ]]; then
@@ -114,11 +116,12 @@ worker_cap() {
 
 # Mixing mutants in one test session makes the killedBy lists differ between identical runs.
 # The class terms arrive in a file: a large change wouldn't fit in one argument.
-write_config() { # source classes-file  (uses the current run's suite)
+write_config() { # source classes-file  (uses the current run's suite and kinds to ignore)
   local classes="$2"
   [[ -f $classes ]] || classes=/dev/null
   jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" \
-    --rawfile classes "$classes" --arg target "$target" --arg filter "$category_filter" '
+    --rawfile classes "$classes" --arg target "$target" --arg filter "$category_filter" \
+    --argjson ignore "$run_ignore" '
     ($classes | split("\n") | map(select(. != "")) | unique | join("|")) as $terms
     | {"stryker-config": ({
       project: $project,
@@ -127,7 +130,8 @@ write_config() { # source classes-file  (uses the current run's suite)
       "disable-bail": true,
       "disable-mix-mutants": true,
       reporters: ["json", "html"]
-    } + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
+    } + (if $ignore == [] then {} else {"ignore-mutations": $ignore} end)
+      + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
 }
 
 # A mutant may leave read-only files and closed folders behind, or a link in place of the folder.
@@ -194,8 +198,8 @@ report_failure() { # label log
   [[ ! -f $2 ]] || tail -n 30 -- "$2" >&2
 }
 
-run_one() { # suite source slice slices minutes
-  run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4"
+run_one() { # suite source slice slices minutes [ignore]
+  run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4" run_ignore="${6:-[]}"
   local seconds=$(( $5 * 60 )) name="${2##*/}" label="$1 / $2" filtered=""
   [[ -z $changed ]] || filtered=1
   if (( run_slices > 1 )); then

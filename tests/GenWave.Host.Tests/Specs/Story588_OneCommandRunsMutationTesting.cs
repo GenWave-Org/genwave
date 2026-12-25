@@ -1,4 +1,4 @@
-// STORY-588 — One command runs mutation testing (SPEC F223.3–.5, F223.13, F223.16, F223.19 · PLAN T843, T843c)
+// STORY-588 — One command runs mutation testing (SPEC F223.3–.5, F223.13, F223.16, F223.16a, F223.19 · PLAN T843, T843c, T847a)
 //
 // BDD specification — xUnit. Drives tools/mutation/run.sh with a scripted `dotnet`; the real run is
 // T843's and T843c's own acceptance.
@@ -67,6 +67,35 @@ public static class FeatureOneCommandRunsMutationTesting
         [Fact]
         public void TheSummaryNamesTheTestThatCaughtNothing() =>
             Assert.Contains("CatchesNothing", harness.Summary(), StringComparison.Ordinal);
+    }
+
+    /// <summary>One suite with two sources: one pair lists kinds of change to leave out, the other doesn't.</summary>
+    [Trait("Category", "Script")]
+    public sealed class ScenarioKindsOfChangeLeftOut(ScenarioKindsOfChangeLeftOut.Run run) : IClassFixture<ScenarioKindsOfChangeLeftOut.Run>
+    {
+        public sealed class Run
+        {
+            internal MutationHarness Harness { get; } = new();
+
+            public Run()
+            {
+                Harness.Write("tools/mutation/suites.json",
+                    """{"suites":[{"tests":"GenWave.Tiny.Tests","sources":[{"project":"src/GenWave.TalkRules","slices":1,"minutes":1,"ignore":["string","linq"]},{"project":"src/GenWave.Core","slices":1,"minutes":1}]}]}""");
+                Harness.Run("--suite", TinySuite);
+            }
+        }
+
+        JsonElement ConfigOf(string project) =>
+            run.Harness.StartedConfigs().Single(config => config.GetProperty("project").GetString() == project);
+
+        [Fact]
+        public void ThePairsListIsPassedToStryker() => Assert.Equal(
+            ["string", "linq"],
+            ConfigOf("GenWave.TalkRules.csproj").GetProperty("ignore-mutations").EnumerateArray().Select(kind => kind.GetString()));
+
+        [Fact]
+        public void APairWithoutAListSendsNone() =>
+            Assert.False(ConfigOf("GenWave.Core.csproj").TryGetProperty("ignore-mutations", out _));
     }
 
     [Trait("Category", "Script")]

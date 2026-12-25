@@ -1,4 +1,4 @@
-// STORY-591 — A PR that changes tests gets a report (SPEC F223.10–.14 · PLAN T845/T848)
+// STORY-591 — A PR that changes tests gets a report (SPEC F223.10–.14, F223.16a · PLAN T845/T848, T847a)
 //
 // BDD specification — xUnit. AC1, AC2 and the sad paths drive `run.sh --changed` over a real scratch
 // git repository with a scripted `dotnet`; AC3–AC5 are text pins over .github/workflows/mutation.yml.
@@ -189,6 +189,11 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
 
         [Fact]
         public void OneRunCoversTheWholeProject() => Assert.False(Assert.Single(run.Harness.Configs()).TryGetProperty("mutate", out _));
+
+        /// <summary>The map lists kinds to leave out for Host; a new test may only check wording.</summary>
+        [Fact]
+        public void NoKindOfChangeIsLeftOut() =>
+            Assert.False(run.Harness.StartedConfigs()[0].TryGetProperty("ignore-mutations", out _));
     }
 
     [Trait("Category", "Script")]

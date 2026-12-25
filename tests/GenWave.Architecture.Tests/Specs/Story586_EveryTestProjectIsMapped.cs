@@ -1,4 +1,4 @@
-// STORY-586 — Every test project is mapped for mutation testing (SPEC F223.1, F223.2 · PLAN T841)
+// STORY-586 — Every test project is mapped for mutation testing (SPEC F223.1, F223.2, F223.16a · PLAN T841, T847a)
 //
 // BDD specification — xUnit. Reads the two files that ship: the tool manifest and the suite map.
 
@@ -45,6 +45,14 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
         where !references.Contains(Path.GetFullPath(source, Root))
         select $"{tests} -> {source}";
 
+    static IEnumerable<string> IgnoreLists() =>
+        from suite in Map().GetProperty("suites").EnumerateArray()
+        let tests = suite.GetProperty("tests").GetString() ?? ""
+        from pair in suite.GetProperty("sources").EnumerateArray()
+        where pair.TryGetProperty("ignore", out _)
+        let kinds = pair.GetProperty("ignore").EnumerateArray().Select(kind => kind.GetString())
+        select $"{tests} -> {pair.GetProperty("project").GetString()}: {string.Join(", ", kinds)}";
+
     // ---------------------------------------------------------------------
     // HAPPY PATH
     // ---------------------------------------------------------------------
@@ -90,6 +98,10 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
         [Fact]
         public void EveryPairHasATimeLimit() =>
             Assert.DoesNotContain(Pairs(), pair => pair.GetProperty("minutes").GetInt32() < 1);
+
+        [Fact]
+        public void OnlyHostLeavesOutKindsOfChangeAndOnlyText() =>
+            Assert.Equal(["GenWave.Host.Tests -> src/GenWave.Host: string"], IgnoreLists());
     }
 
     // ---------------------------------------------------------------------
