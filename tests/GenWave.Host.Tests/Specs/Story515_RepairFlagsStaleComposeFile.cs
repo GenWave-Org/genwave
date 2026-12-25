@@ -30,6 +30,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         return (envFile, HomeSetupHarness.WriteDockerStub(composeArgs));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheStaleElementIsAFinding
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run = new(() =>
@@ -60,6 +61,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioAPathQualifiedElementIsDropped
     {
         static readonly Lazy<(int ExitCode, string StdOut, string EnvAfter)> Run = new(() =>
@@ -82,6 +84,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheFileDecidesNotTheProcessEnvironment
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> StaleFileCleanExport = new(() =>
@@ -116,6 +119,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioYesRewritesTheKey
     {
         static readonly Lazy<(int ExitCode, string EnvAfter)> Run = new(() =>
@@ -144,6 +148,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathACleanComposeFileRaisesNothing
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run = new(() =>
@@ -165,6 +170,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheRewriteKeepsTheFileSecret
     {
         static readonly Lazy<UnixFileMode?> ModeAfter = new(() =>
@@ -185,6 +191,7 @@ public static class FeatureRepairFlagsStaleComposeFile
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioAnOverlayOnlyListOnTheLastLine
     {
         static readonly Lazy<(int ExitCode, string StdOut, string EnvAfter)> Run = new(() =>

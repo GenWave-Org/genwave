@@ -52,6 +52,7 @@ namespace GenWave.Host.Tests.Specs;
 
 public static class FeatureVersionMarkers
 {
+    [Trait("Category", "Script")]
     public sealed class ScenarioStatusOnAMatchedStation(MatchedStationArc arc) : IClassFixture<MatchedStationArc>
     {
         // Given: IAppVersion "5.14.0+abc1234"; fake journal Applied == SchemaVersion.Expected; GET /api/status
@@ -102,6 +103,7 @@ public static class FeatureVersionMarkers
         public void NoWarn() => Assert.Empty(arc.Warnings);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioEngineConfig(EngineConfigArc arc) : IClassFixture<EngineConfigArc>
     {
         // Given: IAppVersion "5.14.0+abc1234"; GET /internal/engine-config
@@ -115,6 +117,7 @@ public static class FeatureVersionMarkers
         public void CarriesTheVersion() => Assert.Equal("GW_APP_VERSION=v5.14.0", arc.Lines[^1]);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheEngineEntrypoint(EntrypointArc arc) : IClassFixture<EntrypointArc>
     {
         // Given: engine/entrypoint.sh run against a stub engine-config serving GW_APP_VERSION=v5.14.0,
@@ -168,6 +171,7 @@ public static class FeatureVersionMarkers
     // bash; the image's `sh` is dash, whose bracket matching was checked by hand to agree
     // (byte-for-byte, so a raw CR/ESC is simply "not in the class").
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioForgedCarriageReturn(ForgedCrEntrypointArc arc) : IClassFixture<ForgedCrEntrypointArc>
     {
         // Given: engine-config serves GW_APP_VERSION=v1.0<CR>[engine-entrypoint] forged — an
@@ -185,6 +189,7 @@ public static class FeatureVersionMarkers
                 arc.StdErrLines);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnsiEscapeSequence(AnsiEscapeEntrypointArc arc) : IClassFixture<AnsiEscapeEntrypointArc>
     {
         // Given: engine-config serves GW_APP_VERSION=v1.0<ESC>[31mred — the other classic
@@ -203,6 +208,7 @@ public static class FeatureVersionMarkers
     // SAD PATH
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioSchemaBehind(SchemaBehindArc arc) : IClassFixture<SchemaBehindArc>
     {
         // Given: fake journal Applied == SchemaVersion.Expected - 2; api boot; GET /api/status
@@ -227,6 +233,7 @@ public static class FeatureVersionMarkers
             Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (arc.StatusCode, arc.HealthCode));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioEmptyJournal(EmptyJournalArc arc) : IClassFixture<EmptyJournalArc>
     {
         // Given: fake journal Applied null; api boot; GET /api/status
@@ -249,6 +256,7 @@ public static class FeatureVersionMarkers
         }
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioJournalThrows(JournalThrowsArc arc) : IClassFixture<JournalThrowsArc>
     {
         // Given: fake journal GetAppliedAsync throws; api boot; GET /api/status

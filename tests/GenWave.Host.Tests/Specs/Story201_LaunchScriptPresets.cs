@@ -33,6 +33,7 @@ public static class FeatureLaunchScriptPresets
     static string[] PlanLines(string stdOut) =>
         stdOut.Split('\n').Where(l => l.StartsWith("plan> ", StringComparison.Ordinal)).ToArray();
 
+    [Trait("Category", "Script")]
     public static class ScenarioDevFlowPlan
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -73,6 +74,7 @@ public static class FeatureLaunchScriptPresets
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioHomePresetFlowPlan
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -106,6 +108,7 @@ public static class FeatureLaunchScriptPresets
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioProfileMergePlan
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -137,6 +140,7 @@ public static class FeatureLaunchScriptPresets
             ?? throw new InvalidOperationException($"no plan-profiles line in:\n{Run.Value.StdOut}");
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioPresetsCompose
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -156,6 +160,7 @@ public static class FeatureLaunchScriptPresets
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioHelpIsPlain
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -170,6 +175,7 @@ public static class FeatureLaunchScriptPresets
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathBuildUnderHome
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =

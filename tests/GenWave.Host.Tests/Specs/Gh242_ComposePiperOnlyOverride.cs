@@ -57,6 +57,7 @@ public static class FeatureComposePiperOnlyOverride
     static string[] DependsOnNames(JsonDocument render, string service) =>
         ComposeConfigRender.DependsOnNames(render, service);
 
+    [Trait("Category", "Script")]
     public static class ScenarioDefaultExperienceUnchanged
     {
         static readonly Lazy<JsonDocument> Base = new(() => RenderConfig(piperOnlyOverlay: false));
@@ -105,6 +106,7 @@ public static class FeatureComposePiperOnlyOverride
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioPiperOnlyRender
     {
         static readonly Lazy<JsonDocument> BasePiperOnly = new(() => RenderConfig(piperOnlyOverlay: true));
@@ -206,6 +208,7 @@ public static class FeatureComposePiperOnlyOverride
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioLaunchScriptFlag
     {
         // --dry-run only, driving the real toolchain on the developer's own PATH, not a scratch

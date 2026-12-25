@@ -29,6 +29,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
     // HAPPY PATH — both scenarios pass against a clean stream
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioACleanStreamPassesBothScenarios : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6) };
@@ -72,6 +73,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
     // ---------------------------------------------------------------------
 
     // AC2 — any silence during the outage fails (SPEC F178.8(a): zero silence events).
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnyOutageSilenceFails : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6, withGap: true) };
@@ -99,6 +101,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
 
     // The api-down window's own capture carries the one gap; the post-restart capture gets a clean
     // stream via GATE_STUB_STREAM_AFTER_RESTART, isolating the red to the api-down facts alone.
+    [Trait("Category", "Script")]
     public sealed class ScenarioAStaleOutageBoundIsIgnored : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6, withGap: true) };
@@ -135,6 +138,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
             Assert.Equal(1, run.ReportJson?.RootElement.GetProperty("chaos").GetProperty("api_down_silence_events").GetInt32());
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioSlowRecoveryFails : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6) };
@@ -153,6 +157,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
         public void ApiDownRecoveryIsTheFirstFailingAssertion() => Assert.Equal("api-down recovery", run.FirstFailure);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioChaosWithoutCaptureIsUsage : IDisposable
     {
         readonly FakeStation station = new();
@@ -170,6 +175,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
     // SAD PATH — the engine-reconnect scenario
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioNoFrameAfterTheRestartFails : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6) };
@@ -187,6 +193,7 @@ public static class FeatureTheStreamSurvivesAnApiOutageAndAnEngineRestart
         public void EngineReconnectOnAirIsTheFirstFailingAssertion() => Assert.Equal("engine-reconnect on-air", run.FirstFailure);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioADirtyPostRestartCaptureFails : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6) };
