@@ -12,10 +12,10 @@
 // exhibits that genuinely need the SERVICE running unattended: every OTHER hosted service is removed,
 // but the real GardenerService registration is captured BY NAME (Story297_ContextTickerWire.cs's own
 // "capture the descriptor, RemoveAll, re-add" idiom, one step further — GardenerService's own type
-// cannot be named here at all) and re-added, so it ticks for real against a live PeriodicTimer.
-// Gardener:IntervalMinutes and Library:ScanIntervalSeconds (GardenerService's own honest first-tick
-// test seam — never a direct pass call) are both overridden small so these facts stay fast without
-// ever pretending the loop away.
+// cannot be named here at all) and re-added, so it ticks on its own PeriodicTimer. AC5's two arcs
+// drive that timer through a FakeTimeProvider; AC6 stays on the system clock, the one exhibit of the
+// real timing. Gardener:IntervalMinutes and Library:ScanIntervalSeconds (GardenerService's own
+// first-tick test seam — never a direct pass call) are both overridden small.
 
 using System.Net;
 using System.Net.Http.Json;
@@ -27,6 +27,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using GenWave.Core.Abstractions;
 using GenWave.Core.Domain;
@@ -167,6 +168,13 @@ public static class FeatureTheGardenerTendsAQueue
         {
             var matches = arc.CapturedWarnings.Where(m => m.Contains(ThrowingGardenerPass.KindText, StringComparison.OrdinalIgnoreCase)).ToList();
             Assert.Single(matches);
+        }
+
+        [Fact]
+        public void TheNextTickWaitsForTheInterval()
+        {
+            // Exactly one: zero would mean the pass never ran, two that the tick came early.
+            Assert.Equal(1, arc.InvocationCountShortOfTheInterval);
         }
 
         [Fact]
@@ -648,14 +656,15 @@ public sealed class GardenerFindingsArc : IAsyncLifetime
 /// <see cref="SucceedingDeadFileGardenerPass"/> standing in for "some other pass in the loop" —
 /// so the resilience loop under test composes ONLY test doubles, never a real pass whose own
 /// behaviour could shift under a future task. One seeded failed row proves the stand-in still
-/// opened its finding, exactly one captured WARN names the fake pass's own kind, and waiting past
-/// a second tick proves the fake pass ran again (the loop never gives up on a repeatedly-failing
-/// pass).
+/// opened its finding, exactly one captured WARN names the fake pass's own kind, the fake pass has
+/// not run again with the clock short of the interval, and moving the clock past it proves the pass
+/// ran again (the loop never gives up on a repeatedly-failing pass).
 /// </summary>
 public sealed class ThrowingPassArc : IAsyncLifetime
 {
     public bool DeadFileFindingAppeared { get; private set; }
     public IReadOnlyList<string> CapturedWarnings { get; private set; } = [];
+    public int InvocationCountShortOfTheInterval { get; private set; }
     public int InvocationCountAfterWaiting { get; private set; }
 
     public async Task InitializeAsync()
@@ -664,13 +673,14 @@ public sealed class ThrowingPassArc : IAsyncLifetime
         // file-local (CS9051, the identical reason Story367's own arcs give); every value this arc
         // exposes is captured into a property below BEFORE either is torn down at the end of this
         // method (the same "await using var ... = ..." shape every other arc in this suite uses) —
-        // the real GardenerService keeps ticking for the FULL duration of the waits below, since
-        // both waits are awaited here, inside this very block, before the factory ever disposes.
+        // the real GardenerService keeps running for the FULL duration of the waits below, since
+        // they are awaited here, inside this very block, before the factory ever disposes.
         await using var database = await Story372GardenerDatabase.StartAsync();
         var mediaId = await GardenerRotFixtures.InsertMediaRowAsync(database.LibraryConnectionString, "/test/t372-throwing-pass.flac", "failed");
 
         var fakePass = new ThrowingGardenerPass();
         var logs = new CapturingWarningLoggerProvider();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
 
         var settings = new Dictionary<string, string?>
         {
@@ -688,29 +698,57 @@ public sealed class ThrowingPassArc : IAsyncLifetime
                 sp => new SucceedingDeadFileGardenerPass(sp.GetRequiredService<IRotFindingStore>(), mediaId));
             services.AddSingleton<IGardenerPass>(fakePass);
             services.AddSingleton<ILoggerProvider>(logs);
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
         });
 
         // Touching Services triggers ConfigureWebHost + the real host start (Story297's own
-        // "touching Services is what triggers the callback" precedent) — GardenerService's real
-        // PeriodicTimer starts running here.
+        // "touching Services is what triggers the callback" precedent) — GardenerService starts
+        // here, waiting on the fake clock.
         _ = factory.Services;
+
+        // Small steps, stopped at the first invocation: the startup delay is two fake seconds. The
+        // 30 fake-second limit stays under a step's one-minute budget, so the clock cannot expire one
+        // while real database work runs.
+        await GardenerRotFixtures.AdvanceUntilAsync(
+            clock,
+            TimeSpan.FromMilliseconds(100),
+            fakeLimit: TimeSpan.FromSeconds(30),
+            () => fakePass.InvocationCount >= 1,
+            realTimeout: TimeSpan.FromSeconds(30));
 
         DeadFileFindingAppeared = await GardenerRotFixtures.WaitForFindingAsync(
             database.LibraryConnectionString, mediaId, "dead_file", TimeSpan.FromSeconds(30));
 
         // Snapshot the WARN log right after the FIRST tick (STORY-374 AC5: "one WARN names the
-        // failed pass" is a per-tick fact) — captured BEFORE waiting for the second tick below,
-        // which would otherwise add a second, entirely expected WARN of its own and make a
+        // failed pass" is a per-tick fact) — captured BEFORE moving the clock to the second tick
+        // below, which would otherwise add a second, entirely expected WARN of its own and make a
         // "the log has exactly one warning ever" assertion fail for the wrong reason.
         // Waits for the WARN itself, not the invocation (gh-#875 sweep): the fake counts on entry and throws, and
         // GardenerService logs only after its catch, so snapshotting on InvocationCount >= 1 could land between the
-        // two and read an empty log (CI 2026-11-14). The next tick is a minute away, so this can't see two.
+        // two and read an empty log (CI 2026-11-14). The clock is stopped, so this can't see two.
         await GardenerRotFixtures.WaitUntilAsync(
             () => logs.Messages.Any(m => m.Contains(ThrowingGardenerPass.KindText, StringComparison.OrdinalIgnoreCase)),
             TimeSpan.FromSeconds(30));
         CapturedWarnings = logs.Messages;
 
-        await GardenerRotFixtures.WaitUntilAsync(() => fakePass.InvocationCount >= 2, TimeSpan.FromSeconds(100));
+        // The service re-arms its timer just after the WARN, with nothing to observe. Give it a moment:
+        // a clock moved first would push the next tick past the limit below.
+        await Task.Delay(TimeSpan.FromSeconds(1));
+
+        // Short of the one-minute interval. A timer that fired early gets two real seconds to show it.
+        var shortOfTheInterval = TimeSpan.FromSeconds(50);
+        clock.Advance(shortOfTheInterval);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        InvocationCountShortOfTheInterval = fakePass.InvocationCount;
+
+        // The second invocation gets 100 fake seconds in all, the 50 above included.
+        await GardenerRotFixtures.AdvanceUntilAsync(
+            clock,
+            TimeSpan.FromSeconds(1),
+            fakeLimit: TimeSpan.FromSeconds(100) - shortOfTheInterval,
+            () => fakePass.InvocationCount >= 2,
+            realTimeout: TimeSpan.FromSeconds(30));
         InvocationCountAfterWaiting = fakePass.InvocationCount;
     }
 
@@ -724,9 +762,9 @@ public sealed class ThrowingPassArc : IAsyncLifetime
 /// T375 review MED-2: the SAME <c>RemoveAll&lt;IGardenerPass&gt;()</c> + <see cref="SucceedingDeadFileGardenerPass"/>
 /// stand-in <see cref="ThrowingPassArc"/>'s own remarks explain — this arc's real, ticking
 /// <c>GardenerService</c> also composes ONLY test doubles, never a real pass. One WARN names the
-/// hanging pass after the current interval elapses, the stand-in still opens its own finding in the
-/// SAME tick, and a SECOND invocation (proven by waiting past a second tick) is the direct evidence
-/// tick 1's own hang never wedged tick 2.
+/// hanging pass once the fake clock passes the current interval, the stand-in still opens its own
+/// finding in the SAME tick, and a SECOND invocation is the direct evidence tick 1's own hang never
+/// wedged tick 2.
 /// </summary>
 public sealed class HangingPassArc : IAsyncLifetime
 {
@@ -741,6 +779,7 @@ public sealed class HangingPassArc : IAsyncLifetime
 
         var fakePass = new HangingGardenerPass();
         var logs = new CapturingWarningLoggerProvider();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
 
         var settings = new Dictionary<string, string?>
         {
@@ -757,26 +796,43 @@ public sealed class HangingPassArc : IAsyncLifetime
                 sp => new SucceedingDeadFileGardenerPass(sp.GetRequiredService<IRotFindingStore>(), mediaId));
             services.AddSingleton<IGardenerPass>(fakePass);
             services.AddSingleton<ILoggerProvider>(logs);
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
         });
 
         _ = factory.Services;
+
+        // See ThrowingPassArc: stop the clock at the first invocation, within 30 fake seconds.
+        await GardenerRotFixtures.AdvanceUntilAsync(
+            clock,
+            TimeSpan.FromMilliseconds(100),
+            fakeLimit: TimeSpan.FromSeconds(30),
+            () => fakePass.InvocationCount >= 1,
+            realTimeout: TimeSpan.FromSeconds(30));
 
         DeadFileFindingAppeared = await GardenerRotFixtures.WaitForFindingAsync(
             database.LibraryConnectionString, mediaId, "dead_file", TimeSpan.FromSeconds(30));
 
         // Tick 1's own timeout WARN — the hanging pass's budget is the CURRENT interval
-        // (Gardener:IntervalMinutes floored at 60s). Snapshot right after the first invocation is
-        // observed AND its WARN has landed, before waiting for a second tick (the SAME "capture
-        // before the next tick adds its own WARN" discipline ThrowingPassArc's own remarks explain).
-        await GardenerRotFixtures.WaitUntilAsync(
-            () => fakePass.InvocationCount >= 1
-                && logs.Messages.Any(m => m.Contains(HangingGardenerPass.KindText, StringComparison.OrdinalIgnoreCase)),
-            TimeSpan.FromSeconds(90));
+        // (Gardener:IntervalMinutes floored at 60s). Snapshot as soon as that WARN has landed: the
+        // next tick's own WARN needs another minute of fake time (the SAME "capture before the next
+        // tick adds its own WARN" discipline ThrowingPassArc's own remarks explain).
+        await GardenerRotFixtures.AdvanceUntilAsync(
+            clock,
+            TimeSpan.FromSeconds(1),
+            fakeLimit: TimeSpan.FromSeconds(90),
+            () => logs.Messages.Any(m => m.Contains(HangingGardenerPass.KindText, StringComparison.OrdinalIgnoreCase)),
+            realTimeout: TimeSpan.FromSeconds(20));
         CapturedWarnings = logs.Messages;
 
         // Tick 2 reaching the hanging pass again is the direct proof tick 1's own hang never wedged
         // the loop.
-        await GardenerRotFixtures.WaitUntilAsync(() => fakePass.InvocationCount >= 2, TimeSpan.FromSeconds(100));
+        await GardenerRotFixtures.AdvanceUntilAsync(
+            clock,
+            TimeSpan.FromSeconds(1),
+            fakeLimit: TimeSpan.FromSeconds(100),
+            () => fakePass.InvocationCount >= 2,
+            realTimeout: TimeSpan.FromSeconds(30));
         InvocationCountAfterWaiting = fakePass.InvocationCount;
     }
 
@@ -1122,6 +1178,27 @@ public static class GardenerRotFixtures
         {
             if (condition()) return;
             await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    /// <summary>Moves <paramref name="clock"/> on by <paramref name="step"/> until
+    /// <paramref name="condition"/> holds. The clock moves at most <paramref name="fakeLimit"/> in all,
+    /// so a wait that comes too late fails; it then stands still while the condition is still checked,
+    /// until <paramref name="realTimeout"/> of real time has passed, so a slow machine can catch up.
+    /// Stepping, not one jump: a single advance made before the service has registered its wait
+    /// does nothing for that wait.</summary>
+    public static async Task AdvanceUntilAsync(
+        FakeTimeProvider clock, TimeSpan step, TimeSpan fakeLimit, Func<bool> condition, TimeSpan realTimeout)
+    {
+        var deadline = DateTimeOffset.UtcNow + realTimeout;
+        var remaining = fakeLimit;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (condition()) return;
+            var advance = step < remaining ? step : remaining;
+            clock.Advance(advance);
+            remaining -= advance;
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
         }
     }
 
