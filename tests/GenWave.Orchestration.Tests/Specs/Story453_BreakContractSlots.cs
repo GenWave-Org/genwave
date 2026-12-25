@@ -131,9 +131,10 @@ public static partial class FeatureBreakContract
         }
     }
 
-    public sealed class ScenarioACeremonyOnlyUnit : IAsyncLifetime
+    public sealed class ScenarioACeremonyOnlyUnit : IAsyncLifetime, IDisposable
     {
         readonly FakeTtsSegmentSource tts = new();
+        readonly string assetPath = Path.Combine(Path.GetTempPath(), $"genwave-story453-ac15-crosstalk-{Guid.NewGuid():n}.wav");
         FakeMediaCatalog? catalog;
         MediaItem? item;
 
@@ -141,7 +142,6 @@ public static partial class FeatureBreakContract
         public async Task InitializeAsync()
         {
             var cadence = Cadence(leadIn: true, backAnnounce: false, stationIdEvery: 0);
-            var assetPath = Path.Combine(Path.GetTempPath(), "genwave-story453-ac15-crosstalk.wav");
             var (chain, planner, resolvedCatalog) = BuildCrosstalkChain(cadence, tts);
             catalog = resolvedCatalog;
             StockReadyExchange(planner, assetPath);
@@ -152,6 +152,9 @@ public static partial class FeatureBreakContract
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
+
+        // Dispose, not DisposeAsync: xUnit skips DisposeAsync when InitializeAsync throws.
+        public void Dispose() => File.Delete(assetPath);
 
         /// <summary>AC15 — it buffers no crosstalk</summary>
         [Fact]

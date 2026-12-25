@@ -7,9 +7,9 @@
 // Every AC1–AC17 scenario is arranged through OrchestratorBuilder/OrchestratorChain exactly as
 // Story452_BreakCharacterisationReplay.cs is (that file stays FROZEN — nothing here copies its pinned
 // tables, each fact below arranges only what its own Given names). Deterministic: FakeTimeProvider
-// only, no Guid/temp-random names in media ids — the one exception is the crosstalk asset, which
-// Story452's own idiom already established: a FIXED, unique-per-fact temp path, not
-// Path.GetTempFileName().
+// only, no Guid/temp-random names in media ids — the one exception is the crosstalk asset: its temp
+// path is random per test (so copies of a test never share the file), and so is the media id made
+// from it (tts:crosstalk:{file name}). No fact in this file checks that id.
 
 using GenWave.Core.Domain;
 using GenWave.Orchestration.Tests.Fakes;
@@ -136,15 +136,18 @@ public static partial class FeatureBreakContract
         }
     }
 
-    public sealed class ScenarioAVendableCrosstalk
+    public sealed class ScenarioAVendableCrosstalk : IDisposable
     {
+        readonly string assetPath = Path.Combine(Path.GetTempPath(), $"genwave-story453-ac3-crosstalk-{Guid.NewGuid():n}.wav");
+
+        public void Dispose() => File.Delete(assetPath);
+
         // Given: a crosstalk vend, a next track, no drainAsOf, no ceremony due
         /// <summary>AC3 — the crosstalk file sits after the back-announce</summary>
         [Fact]
         public async Task FollowsTheBackAnnounce()
         {
             var cadence = Cadence(leadIn: false, backAnnounce: true, stationIdEvery: 0);
-            var assetPath = Path.Combine(Path.GetTempPath(), "genwave-story453-ac3-crosstalk.wav");
             var (chain, planner, _) = BuildCrosstalkChain(cadence);
 
             await PullAsync(chain.Orchestrator); // primes the previous track
@@ -158,15 +161,18 @@ public static partial class FeatureBreakContract
         }
     }
 
-    public sealed class ScenarioACrosstalkAndADueSignOff
+    public sealed class ScenarioACrosstalkAndADueSignOff : IDisposable
     {
+        readonly string assetPath = Path.Combine(Path.GetTempPath(), $"genwave-story453-ac4-crosstalk-{Guid.NewGuid():n}.wav");
+
+        public void Dispose() => File.Delete(assetPath);
+
         // Given: a vendable crosstalk with a SignOff due now
         /// <summary>AC4 — a drained ceremony excludes crosstalk</summary>
         [Fact]
         public async Task BuffersNoCrosstalk()
         {
             var cadence = Cadence(leadIn: false, backAnnounce: false, stationIdEvery: 0);
-            var assetPath = Path.Combine(Path.GetTempPath(), "genwave-story453-ac4-crosstalk.wav");
             var (chain, planner, _) = BuildCrosstalkChain(cadence);
             StockReadyExchange(planner, assetPath);
 

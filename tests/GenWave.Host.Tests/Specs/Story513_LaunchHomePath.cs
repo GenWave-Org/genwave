@@ -29,6 +29,7 @@ public static class FeatureLaunchHomePath
     static string[] PlanLines(string stdOut) =>
         stdOut.Split('\n').Where(l => l.StartsWith("plan> ", StringComparison.Ordinal)).ToArray();
 
+    [Trait("Category", "Script")]
     public static class ScenarioPinnedIsRefusedNamingTheReplacement
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -59,6 +60,7 @@ public static class FeatureLaunchHomePath
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheHomePresetPlansBasePlusPinnedOnly
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -91,6 +93,7 @@ public static class FeatureLaunchHomePath
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioThePlanNeverNamesTheDeletedServices
     {
         static readonly Lazy<string> Home =
@@ -124,6 +127,7 @@ public static class FeatureLaunchHomePath
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheOtherShapesAreUntouched
     {
         [Fact]
@@ -151,6 +155,7 @@ public static class FeatureLaunchHomePath
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathBuildUnderTheHomePreset
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =

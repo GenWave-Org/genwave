@@ -40,6 +40,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
     // HAPPY PATH — the synthesised media
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheSynthesisedTracksHitTheirTargets : IDisposable
     {
         readonly TempDir outDir = new();
@@ -62,6 +63,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
             Assert.InRange(IntegratedLufs(Path.Combine(outDir.Path, "tone-quiet.mp3")), -31, -29);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheCommittedClipsAreSmallAndSourced
     {
         readonly string[] audio = Directory.Exists(MediaDir)
@@ -89,6 +91,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
     // HAPPY PATH — measure_audio.sh
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioContinuousAudioAtTargetPasses
     {
         readonly int exitCode = Measure(MakeWav(-14, seconds: 30), -14).ExitCode;
@@ -97,6 +100,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
         public void ExitIsZero() => Assert.Equal(0, exitCode);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheToleranceIsAVariable
     {
         readonly int exitCode = Measure(MakeWav(-22, seconds: 10), -14, new Dictionary<string, string> { ["TOL_LU"] = "9" }).ExitCode;
@@ -109,6 +113,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
     // HAPPY PATH — the capture leg
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAPassingCaptureReportsEveryMeasurement : IDisposable
     {
         readonly FakeStation station = new() { LoudnessTargetLufs = -16, StreamWav = MakeWav(-16, seconds: 6) };
@@ -140,6 +145,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
     // SAD PATH — measure_audio.sh
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioASilenceGapFailsTheMeasure
     {
         readonly (int ExitCode, string StdOut, string StdErr) result = Measure(MakeWav(-14, seconds: 10, withGap: true), -14);
@@ -151,6 +157,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
         public void OneSilenceEventIsNamed() => Assert.Contains("silence_events=1", result.StdOut, StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioALevelMissFails
     {
         readonly (int ExitCode, string StdOut, string StdErr) result = Measure(MakeWav(-22, seconds: 10), -14, new Dictionary<string, string> { ["TOL_LU"] = "5" });
@@ -166,6 +173,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
     // SAD PATH — the capture leg
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioCaptureWithoutFreshIsUsage : IDisposable
     {
         readonly FakeStation station = new();
@@ -182,6 +190,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
         public void StderrSaysCaptureRequiresFresh() => Assert.Contains("--capture requires --fresh", run.StdErr, StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioSpeechMustHaveAired : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-14, seconds: 6) };
@@ -199,6 +208,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
         public void BoothLogIsTheFailingAssertion() => Assert.Equal("booth_log", run.FirstFailure);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnOffLevelCaptureFails : IDisposable
     {
         readonly FakeStation station = new() { LoudnessTargetLufs = -16, StreamWav = MakeWav(-30, seconds: 6) };
@@ -220,6 +230,7 @@ public static class FeatureCapturedAudioProvesNoDeadAirAndLevel
         public void TheMeasuredLoudnessIsStillListed() => Assert.Matches(@"integrated: -?\d+(\.\d+)? LUFS", run.ReportMd);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioASilentGapInTheCaptureFails : IDisposable
     {
         readonly FakeStation station = new() { StreamWav = MakeWav(-16, seconds: 6, withGap: true) };

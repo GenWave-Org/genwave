@@ -56,6 +56,7 @@ public static class FeatureTheUpgradeLegMigratesThePreviousReleaseForward
     // HAPPY PATH
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioThePreviousReleaseIsTheNewestOtherOne : IDisposable
     {
         readonly FakeStation station = new();
@@ -92,6 +93,7 @@ public static class FeatureTheUpgradeLegMigratesThePreviousReleaseForward
         public void TheBoundaryRowIsOk() => Assert.Contains("role boundary | ok", run.ReportMd, StringComparison.Ordinal);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioFromOverridesThePreviousRelease : IDisposable
     {
         readonly FakeStation station = new();
@@ -112,6 +114,7 @@ public static class FeatureTheUpgradeLegMigratesThePreviousReleaseForward
     // SAD PATH
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAFailedMigrationFailsTheLeg : IDisposable
     {
         readonly FakeStation station = new();
@@ -132,6 +135,7 @@ public static class FeatureTheUpgradeLegMigratesThePreviousReleaseForward
         public void TheWorktreeIsStillRemoved() => Assert.Contains(run.Calls, c => c.StartsWith("git worktree remove", StringComparison.Ordinal));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioARowCountAcrossTheBoundaryFails : IDisposable
     {
         readonly FakeStation station = new();

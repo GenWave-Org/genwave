@@ -8,6 +8,7 @@ namespace GenWave.Host.Tests.Specs;
 /// chased for days as a power supply, NVMe and load problem.
 /// </summary>
 [Trait("Category", "Integration")]
+[Trait("Category", "Script")]
 public static class FeaturePreflightPiOverclock
 {
     const string Script = "set -euo pipefail; . tools/preflight.sh; preflight_pi_overclock";

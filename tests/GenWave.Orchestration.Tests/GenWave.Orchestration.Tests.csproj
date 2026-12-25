@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\GenWave.Orchestration\GenWave.Orchestration.csproj" />
     <ProjectReference Include="..\GenWave.TestSupport\GenWave.TestSupport.csproj" />
+    <ProjectReference Include="..\..\src\GenWave.Core\GenWave.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -23,6 +23,7 @@ public static class FeatureComposeHardeningGuard
             extraEnv: new Dictionary<string, string> { ["COMPOSE_PROFILES"] = "" },
             args: args);
 
+    [Trait("Category", "Script")]
     public static class ScenarioCurrentConfigPasses
     {
         [Fact]
@@ -38,6 +39,7 @@ public static class FeatureComposeHardeningGuard
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathRegressions
     {
         const string Hardened = "\"security_opt\": [\"no-new-privileges:true\"], \"cap_drop\": [\"ALL\"]";

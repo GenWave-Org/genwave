@@ -4,7 +4,7 @@
 // story adds. AC11's byte-identity half is a global invariant over one generated file, deliberately
 // NOT re-asserted here: it is owned by Story294_SeamIndex.cs's
 // TheCommittedSeamsFileMatchesAFreshGenerationByteForByte (no Category trait, so it runs in the PR
-// tier) and by tools/check-seam-index.sh at ci.yml:39. Those two are what forbid hand-editing
+// tier) and by tools/check-seam-index.sh in tests.yml. Those two are what forbid hand-editing
 // SEAMS.md, and that is what makes the Contains facts below load-bearing — a third copy here would
 // buy no coverage and cost three WebApplicationFactory<Program> builds (the T528 round-1 finding).
 

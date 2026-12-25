@@ -45,6 +45,7 @@ public static class FeatureScriptPreflight
     // Docker preflight (launch.sh)
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioDockerPreflight
     {
         [Fact]
@@ -115,6 +116,7 @@ public static class FeatureScriptPreflight
     // .env preflight (launch.sh; docker stubbed healthy so env is the first failing check)
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioEnvSecretsPreflight
     {
         static string HealthyDockerBin()
@@ -180,6 +182,7 @@ public static class FeatureScriptPreflight
     // build.sh preflight
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioBuildScriptPreflight
     {
         [Fact]

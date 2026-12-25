@@ -14,6 +14,7 @@ public static class FeaturePreflightHasNoDemoAxis
 
     static readonly Lazy<string> Script = new(() => File.ReadAllText(Path.Combine(Root, "tools", "preflight.sh")));
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheDemoKnobIsGone
     {
         [Fact]
@@ -29,6 +30,7 @@ public static class FeaturePreflightHasNoDemoAxis
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheWordingIsGone
     {
         [Fact]
@@ -38,6 +40,7 @@ public static class FeaturePreflightHasNoDemoAxis
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioThePortSetIsTheHomeSet
     {
         static readonly string RealPath = Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin";
