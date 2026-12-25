@@ -50,15 +50,15 @@ internal abstract class EphemeralStationDatabase : IAsyncDisposable
 
     /// <summary>Compose-up + host-port discovery — everything a subclass's own <c>StartAsync</c>
     /// needs before it can construct itself and call <see cref="WaitForSchemaAsync"/>.
-    /// <paramref name="projectPrefix"/> is the one axis callers vary (so two concurrent test runs'
-    /// ephemeral Postgres instances never collide on a compose project name); the compose file
+    /// <paramref name="projectPrefix"/> is the one axis callers vary: it names the caller, and the random
+    /// part from <see cref="ComposeProcess.ProjectName"/> keeps two runs of one test apart. The compose file
     /// location, the wait, and the port-parsing are identical machinery either way. Synchronous, not
     /// <c>async</c>: every step here is a blocking <c>docker compose</c> process call
     /// (<see cref="ComposeProcess.RunCapture"/>'s own <c>Process.WaitForExit()</c>) — there is no genuine
     /// asynchronous work to await until <see cref="WaitForSchemaAsync"/>'s own connection retries.</summary>
     protected static (string Project, string ComposeFile, string Library, string Station) Provision(string projectPrefix)
     {
-        var project = $"{projectPrefix}-{Guid.NewGuid():N}"[..24];
+        var project = ComposeProcess.ProjectName(projectPrefix);
         var composeFile = LocateComposeFile();
         TestNetwork.Ensure();
         ComposeProcess.Compose(project, composeFile, "up", "-d", "--wait");

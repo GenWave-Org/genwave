@@ -341,6 +341,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheHappyPath
     {
         [Fact]
@@ -398,6 +399,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioANonHappyInstallStatus
     {
         [Theory]
@@ -431,6 +433,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheAdminSurfaceIsOff
     {
         [Fact]
@@ -464,6 +467,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioOfflineFlag
     {
         [Fact]
@@ -495,6 +499,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioCurlIsAbsent
     {
         [Fact]
@@ -528,6 +533,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAdoptionMode
     {
         [Fact]
@@ -559,6 +565,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioThePasswordNeverAppearsOnCurlsArgv
     {
         [Fact]
@@ -603,6 +610,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnAmbientProxyNeverInterceptsTheLoopbackCalls
     {
         [Fact]
@@ -644,6 +652,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioNoWritableTempDirForThePackInstallStep
     {
         [Fact]
@@ -684,6 +693,7 @@ public static class FeatureTheWizardInstallsTheFirstBeds
     // SAD PATH (j) — round-2 review F5: -h/--help actually names --offline
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioHelpOutput
     {
         [Fact]

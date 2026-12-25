@@ -34,6 +34,7 @@ public static class FeatureChatterboxPreflightChecksTheVoiceCpus
         });
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioANonNumberIsRefused
     {
         readonly (int ExitCode, string StdOut, string StdErr) result = RunCheck("chatterbox", "lots");
@@ -42,6 +43,7 @@ public static class FeatureChatterboxPreflightChecksTheVoiceCpus
         public void PreflightExitsWithCode3() => Assert.Equal(3, result.ExitCode);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioMoreCoresThanTheMachineHas
     {
         readonly (int ExitCode, string StdOut, string StdErr) result = RunCheck("chatterbox", (StubbedCores + 1).ToString());
@@ -50,6 +52,7 @@ public static class FeatureChatterboxPreflightChecksTheVoiceCpus
         public void PreflightExitsWithCode3() => Assert.Equal(3, result.ExitCode);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioACountTheMachineHas
     {
         readonly (int ExitCode, string StdOut, string StdErr) result = RunCheck("chatterbox", StubbedCores.ToString());
@@ -58,6 +61,7 @@ public static class FeatureChatterboxPreflightChecksTheVoiceCpus
         public void PreflightPasses() => Assert.Contains("PASS  Voice CPUs", result.StdOut);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnotherTopology
     {
         readonly (int ExitCode, string StdOut, string StdErr) result = RunCheck("full", "lots");
