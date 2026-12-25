@@ -542,6 +542,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheWizardWrapsLaunch
     {
         [Fact]
@@ -597,6 +598,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheClockInstrument
     {
         [Fact]
@@ -750,6 +752,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheStaleMountGate
     {
         [Fact]
@@ -803,6 +806,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheHandoffScreen
     {
         static (string StdOut, string EnvContent) RunHappyPath(string topologyAnswer)
@@ -999,6 +1003,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAHostnameThatCannotReportItsLanAddress
     {
         [Fact]
@@ -1108,6 +1113,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioLaunchDegradedButAiring
     {
         static (int ExitCode, string StdOut) RunDegraded(string topologyAnswer, string adminAnswer = "y")
@@ -1247,6 +1253,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioLaunchFailsOutright
     {
         const int FailureExitCode = 7;   // any code other than 0/4 — an arbitrary launch.sh crash
@@ -1330,6 +1337,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioOperatorAbortsMidLaunch
     {
         [Fact]
@@ -1389,6 +1397,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheMountNeverServes
     {
         [Fact]
@@ -1453,6 +1462,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioNoProberAvailable
     {
         [Fact]
@@ -1489,6 +1499,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAGarbageOnAirTimeout
     {
         [Fact]
@@ -1524,6 +1535,7 @@ public static class FeatureSetupLaunchClockHandoff
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioThePreflightSummaryPrintsExactlyOnce
     {
         [Fact]

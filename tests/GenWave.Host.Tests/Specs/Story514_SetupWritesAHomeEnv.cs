@@ -19,6 +19,7 @@ public static partial class FeatureSetupWritesAHomeEnv
     [GeneratedRegex(@"SPEC F\d|STORY-\d|gh-#\d")]
     private static partial Regex PlanningIds();
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheWizardEnvHasNoPublicStationLines
     {
         static readonly Lazy<string> EnvContent = new(() =>
@@ -58,6 +59,7 @@ public static partial class FeatureSetupWritesAHomeEnv
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioVerifyPrintsNoPlanningIds
     {
         const string ComposeFile = "compose.yaml:compose.pinned.yaml";
@@ -87,6 +89,7 @@ public static partial class FeatureSetupWritesAHomeEnv
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioAWizardWrittenEnvVerifiesGreen
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run = new(() =>

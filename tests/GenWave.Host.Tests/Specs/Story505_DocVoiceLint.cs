@@ -22,6 +22,7 @@ public static class FeatureDocVoiceLint
         return ScriptProcess.Run(Script, RealPath, args: file);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioACitationInProseFails
     {
         [Fact]
@@ -37,6 +38,7 @@ public static class FeatureDocVoiceLint
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioEveryForbiddenTokenIsCaught
     {
         [Theory]
@@ -54,6 +56,7 @@ public static class FeatureDocVoiceLint
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioCodeIsExempt
     {
         [Fact]
@@ -69,6 +72,7 @@ public static class FeatureDocVoiceLint
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioLookalikesPass
     {
         [Fact]
@@ -80,6 +84,7 @@ public static class FeatureDocVoiceLint
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioCiRunsIt
     {
         [Fact]

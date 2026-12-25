@@ -26,6 +26,7 @@ namespace GenWave.Host.Tests.Specs;
 
 public static class FeatureEngineSettingsOnFreshUp
 {
+    [Trait("Category", "Script")]
     public sealed class ScenarioComposeRender
     {
         // Given: `docker compose config` of compose.yaml, and of compose.yaml + compose.piper-only.yaml
@@ -65,6 +66,7 @@ public static class FeatureEngineSettingsOnFreshUp
                     ?? throw new InvalidOperationException("engine healthcheck has no start_period")));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioASlowApi(SlowApiEntrypointArc arc) : IClassFixture<SlowApiEntrypointArc>
     {
         // Given: stub curl fails 4 times, answers GW_XFADE_MIN=3 GW_XFADE_MAX=9 GW_SAFE_GAP_SECONDS=4 on the 5th;
@@ -81,6 +83,7 @@ public static class FeatureEngineSettingsOnFreshUp
             Assert.DoesNotContain(arc.StdErrLines, l => l.Contains("api unreachable", StringComparison.Ordinal));
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioAnImmediateAnswer(ImmediateAnswerEntrypointArc arc)
         : IClassFixture<ImmediateAnswerEntrypointArc>
     {
@@ -99,6 +102,7 @@ public static class FeatureEngineSettingsOnFreshUp
     // SAD PATH
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheApiNeverAnswers(ApiNeverAnswersEntrypointArc arc)
         : IClassFixture<ApiNeverAnswersEntrypointArc>
     {
@@ -134,6 +138,7 @@ public static class FeatureEngineSettingsOnFreshUp
         public void TheEngineAlwaysBoots() => Assert.Equal(0, arc.ExitCode);
     }
 
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheApiRefusesInstantly(ApiRefusesInstantlyEntrypointArc arc)
         : IClassFixture<ApiRefusesInstantlyEntrypointArc>
     {

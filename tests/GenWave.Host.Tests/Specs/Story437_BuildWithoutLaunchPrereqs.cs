@@ -176,6 +176,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
     // HAPPY PATH — a fresh clone builds
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioAFreshCloneWithNoEnvFileAndAHeldPort
     {
         static readonly Lazy<Run> Build = new(() => RunScript("build.sh", MakeBinDir()));
@@ -239,6 +240,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
             => Assert.Equal("/build-only", Build.Value.EnvSeenBy("docker", "compose").GetValueOrDefault("MEDIA_DIR"));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheParentShellAlreadyHasARealValue
     {
         static readonly Lazy<Run> Build = new(() => RunScript("build.sh", MakeBinDir(),
@@ -257,6 +259,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
             => Assert.Equal("/build-only", Build.Value.EnvSeenBy("docker", "compose").GetValueOrDefault("MEDIA_DIR"));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheBuildIsRunWithPreflightSkipped
     {
         // A CI runner or a hurried developer exports SKIP_PREFLIGHT=1 for build.sh itself; the
@@ -278,6 +281,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
             => Assert.False(Build.Value.EnvSeenBy("dotnet", "test").ContainsKey("SKIP_TESTS"));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheBuildPreflightIsTheDockerSubsetOnly
     {
         static readonly Lazy<Run> Call = new(() => CallPreflight("preflight_docker_build", MakeBinDir()));
@@ -291,6 +295,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
             => Assert.DoesNotContain("Port", Call.Value.StdOut + Call.Value.StdErr);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheLaunchPreflightStillChecksPorts
     {
         // The full set stays on the launch path: the port 8080 the build ignores is still a
@@ -311,6 +316,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
     // SAD PATH — the build preflight is a subset, not a bypass
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheBuildPreflightRejectsAMachineWithoutDocker
     {
         static readonly Lazy<Run> Call = new(() => CallPreflight("preflight_docker_build", MakeBinDir(withDocker: false)));
@@ -324,6 +330,7 @@ public static class FeatureBuildWithoutLaunchPrerequisites
             => Assert.Contains("Docker is not installed", Call.Value.StdErr);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheBuildPreflightRejectsAnOldComposePlugin
     {
         static readonly Lazy<Run> Call = new(() => CallPreflight("preflight_docker_build", MakeBinDir(DockerStubOldCompose)));

@@ -34,6 +34,7 @@ public static class FeatureComposeHostPublishGuard
             extraEnv: new Dictionary<string, string> { ["COMPOSE_PROFILES"] = "" },
             args: args);
 
+    [Trait("Category", "Script")]
     public static class ScenarioCurrentOverlayPasses
     {
         [Fact]
@@ -50,6 +51,7 @@ public static class FeatureComposeHostPublishGuard
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathRegression
     {
         [Fact]

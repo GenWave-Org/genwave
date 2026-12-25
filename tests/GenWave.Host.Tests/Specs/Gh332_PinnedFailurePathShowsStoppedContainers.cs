@@ -84,6 +84,7 @@ public static class FeaturePinnedFailurePathShowsStoppedContainers
 
     static readonly Lazy<Run> PartialUp = new(RunPinnedLaunch);
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheFullUpFailsUnderPinned
     {
         [Fact]

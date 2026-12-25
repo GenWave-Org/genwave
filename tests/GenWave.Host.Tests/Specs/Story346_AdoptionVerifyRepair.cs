@@ -470,6 +470,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioVerifyReportsEachDriftClass
     {
         [Fact]
@@ -645,6 +646,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioAWizardWrittenEnvVerifiesGreen
     {
         [Fact]
@@ -696,6 +698,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioComposeInterpolatesFromTheSameEnvFileSetupShReads
     {
         [Fact]
@@ -775,6 +778,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioEnvCompletenessReadsTheFileNotProcessEnv
     {
         [Fact]
@@ -832,6 +836,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioRepairConfirmsPerItem
     {
         [Fact]
@@ -990,6 +995,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioDeliberateDivergenceIsInfo
     {
         [Fact]
@@ -1037,6 +1043,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioGreenBoxZeroChanges
     {
         [Fact]
@@ -1129,6 +1136,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioRepairOnAVirginBox
     {
         [Fact]
@@ -1158,6 +1166,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioRealPostgresProbe
     {
         [Fact]
@@ -1252,6 +1261,7 @@ public static class FeatureAdoptionVerifyRepair
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioMigrationMarkerDerivation
     {
         [Fact]

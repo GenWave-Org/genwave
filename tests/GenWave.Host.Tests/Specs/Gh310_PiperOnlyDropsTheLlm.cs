@@ -74,6 +74,7 @@ public static class FeatureComposePiperOnlyDropsTheLlm
     static bool HasService(JsonDocument render, string name) =>
         render.RootElement.GetProperty("services").TryGetProperty(name, out _);
 
+    [Trait("Category", "Script")]
     public static class ScenarioThePiperOnlyOverlayRendersOnTheBase
     {
         static readonly Lazy<JsonDocument> PiperOnly = new(() => RenderConfig(piperOnlyOverlay: true));
@@ -100,6 +101,7 @@ public static class FeatureComposePiperOnlyDropsTheLlm
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioBareComposeCommandsMatchTheLaunch
     {
         // --dry-run only, driving the real toolchain on the developer's own PATH, not a scratch

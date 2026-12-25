@@ -120,6 +120,7 @@ public static class FeatureScriptSpecsDoNotInheritTheDevelopersShell
     // HAPPY PATH — the helper strips, keeps, and overrides exactly as ruled
     // ---------------------------------------------------------------------
 
+    [Trait("Category", "Script")]
     public static class ScenarioAParentShellsScriptVariablesDoNotReachTheChild
     {
         static readonly Lazy<(Run Run, string Bin)> Probe = new(() =>
@@ -157,6 +158,7 @@ public static class FeatureScriptSpecsDoNotInheritTheDevelopersShell
             => Assert.Equal(Probe.Value.Bin, Probe.Value.Run.Vars.GetValueOrDefault("PATH"));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheStripRuleNamesTheLaunchSeams
     {
         [Fact]
@@ -216,6 +218,7 @@ public static class FeatureScriptSpecsDoNotInheritTheDevelopersShell
             => Assert.False(IsStripped("TMPDIR"));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioAnExplicitOverrideStillFlowsThrough
     {
         static readonly string EnvFile = Path.Combine(TempDir.CreateForProcessLifetime(), "test.env");
@@ -236,6 +239,7 @@ public static class FeatureScriptSpecsDoNotInheritTheDevelopersShell
             => Assert.Equal(EnvFile, Probe.Value.Vars.GetValueOrDefault("GW_ENV_FILE"));
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioTheLaunchScriptUnderTheHelperRunsItsPreflight
     {
         // The deployed entry point: ./launch.sh through the helper, with no env file and no
@@ -270,6 +274,7 @@ public static class FeatureScriptSpecsDoNotInheritTheDevelopersShell
             => Assert.Contains("No .env file found", Launch.Value.StdErr);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioEverySpecStartsScriptsThroughTheHelper
     {
         static readonly Lazy<string[]> FilesConstructingBash = new(() =>

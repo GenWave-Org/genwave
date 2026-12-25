@@ -37,7 +37,7 @@ internal sealed class MigrateShDatabase : IAsyncDisposable
     {
         var repoRoot = RepoRootLocator.Find(AppContext.BaseDirectory);
         var composeFile = Path.Combine(repoRoot, "tests", "GenWave.MediaLibrary.Tests", "migrate-compose.yaml");
-        var project = $"genwave-migratetest-{Guid.NewGuid():N}"[..24];
+        var project = ComposeProcess.ProjectName("genwave-migratetest");
 
         TestNetwork.Ensure();
         try
