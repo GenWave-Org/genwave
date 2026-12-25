@@ -42,6 +42,7 @@ public static class FeatureChatterboxShipsWithTheStation
     }
 
     // AC1 — compose.yaml read as text
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheComposeService
     {
         readonly string chatterbox;
@@ -72,6 +73,7 @@ public static class FeatureChatterboxShipsWithTheStation
     }
 
     // AC2 — ./launch.sh --chatterbox dry-run
+    [Trait("Category", "Script")]
     public sealed class ScenarioLaunch
     {
         static readonly Lazy<IReadOnlySet<string>> Services = new(() => LaunchServiceList("--chatterbox"));
@@ -89,6 +91,7 @@ public static class FeatureChatterboxShipsWithTheStation
 
     // Sad path
     // AC4 — ./launch.sh with no flag
+    [Trait("Category", "Script")]
     public sealed class ScenarioOldPresets
     {
         [Fact]

@@ -62,6 +62,7 @@ public static class FeatureComposeStatsSidecar
         return JsonDocument.Parse(stdOut);
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioSidecarShape
     {
         static readonly Lazy<JsonDocument> Base = new(() => RenderConfig());
@@ -129,6 +130,7 @@ public static class FeatureComposeStatsSidecar
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathSocketGuardCoversTheSidecar
     {
         const string SocketSource = "/var/run/docker.sock";

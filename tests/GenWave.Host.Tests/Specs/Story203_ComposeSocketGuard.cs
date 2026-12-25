@@ -31,6 +31,7 @@ public static class FeatureComposeSocketGuard
             extraEnv: new Dictionary<string, string> { ["COMPOSE_PROFILES"] = "" },
             args: args);
 
+    [Trait("Category", "Script")]
     public static class ScenarioCurrentConfigPasses
     {
         [Fact]
@@ -48,6 +49,7 @@ public static class FeatureComposeSocketGuard
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathRegressions
     {
         const string SocketSource = "/var/run/docker.sock";

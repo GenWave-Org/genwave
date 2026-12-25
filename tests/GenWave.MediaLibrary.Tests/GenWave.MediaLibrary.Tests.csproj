@@ -46,4 +46,9 @@
     <Compile Include="..\GenWave.Host.Tests\Support\ComposeProcess.cs" Link="Support\ComposeProcess.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GenWave.Loudness\GenWave.Loudness.csproj" />
+    <ProjectReference Include="..\..\src\GenWave.Core\GenWave.Core.csproj" />
+  </ItemGroup>
+
 </Project>

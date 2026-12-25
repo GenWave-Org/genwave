@@ -107,6 +107,7 @@ public static class FeatureStagedStartup
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Unit")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioApiKokoroDependencyIsOptional
     {
         [Fact]
@@ -122,6 +123,7 @@ public static class FeatureStagedStartup
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioStagedDryRunPlansCoreBeforeHeavyweights
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -207,6 +209,7 @@ public static class FeatureStagedStartup
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioPiperOnlyHomePlanStaysUnstaged
     {
         // compose.piper-only.yaml profile-gates kokoro/ollama/ollama-init off unconditionally,
@@ -270,6 +273,7 @@ public static class FeatureStagedStartup
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioGwPresetAloneChoosesTheShape
     {
         // GW_ENV_FILE seam carries GW_PRESET=home-piper-only (vocabulary v2, SPEC F136.5);
@@ -292,6 +296,7 @@ public static class FeatureStagedStartup
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioGwPresetHomeAloneChoosesBasePlusPinnedWithoutDemo
     {
         // GW_ENV_FILE seam carries GW_PRESET=home; ./launch.sh --dry-run with no topology
@@ -317,6 +322,7 @@ public static class FeatureStagedStartup
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioExplicitFlagOverridesGwPreset
     {
         // GW_PRESET=home in the env file, but an explicit --piper-only flag is given — the
@@ -345,6 +351,7 @@ public static class FeatureStagedStartup
     // ---------------------------------------------------------------------
 
     [Trait("Category", "Unit")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioTheHashEpochsAreRepinned
     {
         [Fact]
@@ -359,6 +366,7 @@ public static class FeatureStagedStartup
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioUnknownGwPresetFailsLoud
     {
         [Fact]
@@ -374,6 +382,7 @@ public static class FeatureStagedStartup
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public sealed class ScenarioOldPinnedPresetValueIsRejected
     {
         // Pre-F136.5 spelling: `pinned` used to mean the base+demo pair; the pins/topology

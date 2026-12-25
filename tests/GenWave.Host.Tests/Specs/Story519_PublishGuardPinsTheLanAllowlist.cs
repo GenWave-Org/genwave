@@ -18,6 +18,7 @@ public static class FeaturePublishGuardPinsTheLanAllowlist
         ScriptProcess.Run(script, RealPath, args: args);
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public static class ScenarioTheRealRendersPass
     {
         static readonly Lazy<(int ExitCode, string StdOut, string StdErr)> Run =
@@ -40,6 +41,7 @@ public static class FeaturePublishGuardPinsTheLanAllowlist
         }
     }
 
+    [Trait("Category", "Script")]
     public static class SadPathAnythingElseIsRed
     {
         const string FixtureJson = """
@@ -81,6 +83,7 @@ public static class FeaturePublishGuardPinsTheLanAllowlist
     }
 
     [Trait("Category", "Integration")]
+    [Trait("Category", "Script")]
     public static class ScenarioTheSocketGuardPassesTheNewMatrix
     {
         [Fact]
@@ -92,6 +95,7 @@ public static class FeaturePublishGuardPinsTheLanAllowlist
         }
     }
 
+    [Trait("Category", "Script")]
     public static class ScenarioCiWatchesTheRightFiles
     {
         static readonly Lazy<string> Workflow = new(() =>

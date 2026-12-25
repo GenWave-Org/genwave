@@ -31,26 +31,32 @@ namespace GenWave.MediaLibrary.Garden;
 /// matching the boot-validated <c>[Range(1, 1440)]</c> on <see cref="GardenerOptions.IntervalMinutes"/>
 /// itself.
 /// </para>
+///
+/// <para>
+/// Every wait here (startup delay, tick timer, step budgets) runs on the injected
+/// <see cref="TimeProvider"/>, so a test can drive the clock by hand.
+/// </para>
 /// </summary>
 sealed class GardenerService(
     IEnumerable<IGardenerPass> passes,
     IThumbStore thumbStore,
     IOptionsMonitor<GardenerOptions> gardenerOptions,
     IOptionsMonitor<LibraryOptions> libraryOptions,
+    TimeProvider timeProvider,
     ILogger<GardenerService> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         try
         {
-            await Task.Delay(CurrentStartupDelay, ct);
+            await Task.Delay(CurrentStartupDelay, timeProvider, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return;
         }
 
-        using var timer = new PeriodicTimer(CurrentInterval);
+        using var timer = new PeriodicTimer(CurrentInterval, timeProvider);
         do
         {
             try
@@ -106,9 +112,7 @@ sealed class GardenerService(
         {
             try
             {
-                using var passCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                passCts.CancelAfter(tickBudget);
-                await pass.RunAsync(passCts.Token);
+                await RunBoundedAsync(pass.RunAsync, tickBudget, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -130,6 +134,17 @@ sealed class GardenerService(
         }
     }
 
+    /// <summary>Runs <paramref name="step"/> under a token that cancels on shutdown
+    /// (<paramref name="ct"/>) or once <paramref name="budget"/> has passed on the injected
+    /// <see cref="TimeProvider"/>; callers tell the two apart by checking <paramref name="ct"/>.
+    /// </summary>
+    async Task RunBoundedAsync(Func<CancellationToken, Task> step, TimeSpan budget, CancellationToken ct)
+    {
+        using var budgetCts = new CancellationTokenSource(budget, timeProvider);
+        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetCts.Token);
+        await step(stepCts.Token);
+    }
+
     /// <summary>Log-and-continue for one housekeeping step (SPEC F153.2's own "housekeeping first"
     /// ordering) — isolated exactly like a pass, so a thumb-store outage never blocks the passes that
     /// follow it in the same tick. Bounded by <paramref name="budget"/> the same way a pass is
@@ -139,9 +154,7 @@ sealed class GardenerService(
     {
         try
         {
-            using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            stepCts.CancelAfter(budget);
-            await step(stepCts.Token);
+            await RunBoundedAsync(step, budget, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -158,19 +171,22 @@ sealed class GardenerService(
     }
 
     /// <summary>The thumb retention sweep's own step (T372 review LOW-4): unlike
-    /// <see cref="RunStepAsync"/>'s generic <c>Func&lt;CancellationToken, Task&gt;</c> shape, this
-    /// one needs <see cref="IThumbStore.SweepAsync"/>'s own <c>Task&lt;int&gt;</c> result — the
-    /// deleted-row count — to log it, so it is its own small method rather than a generic-delegate
-    /// instantiation. Same bounded-CTS/log-and-continue posture as <see cref="RunStepAsync"/>.
+    /// <see cref="RunStepAsync"/>, it logs <see cref="IThumbStore.SweepAsync"/>'s deleted-row count
+    /// and has its own log templates, so it is its own small method. Same bounded/log-and-continue
+    /// posture as <see cref="RunStepAsync"/>.
     /// </summary>
     async Task RunSweepStepAsync(TimeSpan budget, CancellationToken ct)
     {
         try
         {
-            using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            stepCts.CancelAfter(budget);
-            var swept = await thumbStore.SweepAsync(stepCts.Token);
-            log.LogInformation("Gardener swept {Count} thumb rows past retention", swept);
+            await RunBoundedAsync(
+                async stepCt =>
+                {
+                    var swept = await thumbStore.SweepAsync(stepCt);
+                    log.LogInformation("Gardener swept {Count} thumb rows past retention", swept);
+                },
+                budget,
+                ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -1,11 +1,13 @@
 // STORY-441 — Test temp directories clean up after themselves (gh-#710 · SPEC F181.2 · PLAN T479/T480)
 //
 // BDD specification — xUnit. AC1–AC3 drive TempDir; AC5–AC7 drive TempSweep.Run over a scratch root
-// (never the real temp root); AC4 and AC8 are source pins over tests/GenWave.Host.Tests.
+// (never the real temp root); AC4 and AC8 are source pins over tests/GenWave.Host.Tests. PLAN T843b
+// adds one: the sweep age outlasts every mutation run in tools/mutation/suites.json.
 //
 // Was red at plan time (throwing skeletons, 28 files creating their own scratch directories);
 // green since T479/T480.
 
+using System.Text.Json;
 using GenWave.Host.Tests.Support;
 
 namespace GenWave.Host.Tests.Specs;
@@ -109,6 +111,29 @@ public static class FeatureTestTempDirectoriesCleanUpAfterThemselves
 
         [Fact]
         public void ExactlyOneInitializerCallsTheSweep() => Assert.Single(callers);
+    }
+
+    public sealed class ScenarioTheSweepSparesARunningMutationRun
+    {
+        // A mutation run owns its gw-* folders for as long as its limit in the map allows.
+        static TimeSpan LongestRunLimit()
+        {
+            var map = Path.Combine(RepoRootLocator.Find(AppContext.BaseDirectory), "tools", "mutation", "suites.json");
+            using var document = JsonDocument.Parse(File.ReadAllText(map));
+
+            return TimeSpan.FromMinutes(document.RootElement.GetProperty("suites").EnumerateArray()
+                .SelectMany(suite => suite.GetProperty("sources").EnumerateArray())
+                .Max(source => source.GetProperty("minutes").GetInt32()));
+        }
+
+        [Fact]
+        public void TheSweepAgeIsAboveTheLongestRunLimit()
+        {
+            var limit = LongestRunLimit();
+
+            Assert.True(TempSweepModuleInitializer.SweepAge > limit,
+                $"sweep age {TempSweepModuleInitializer.SweepAge} must be above the longest run limit {limit}");
+        }
     }
 
     public sealed class ScenarioNoSpecBypassesTempDir

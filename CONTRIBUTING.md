@@ -65,6 +65,8 @@ See the [README](README.md) for prerequisites and how to run the full stack.
 | 2 | Needs more than Postgres: a Kokoro container, an ffmpeg stream capture, or a full compose stack | `Category=Integration` | `nightly.yml`, and by hand on a dev box. Facts that also carry `Requires=DevStack` need your running `./launch.sh` stack, so the nightly leaves them out and they run only by hand |
 | 3 | `Skip="manual: …"` facts | `manual:` | By hand, checked by listening to the stream |
 
+Every test class in a file that runs a repo script (`launch.sh`, `setup.sh`, `migrate.sh` and the like) carries `Category=Script`. It doesn't change which tier a test runs in; it is there so mutation testing can leave these tests out. Database migrations loaded into a test Postgres don't count.
+
 ## ✅ Pull requests
 
 - One concern per PR; conventional-commit style messages (`feat:`, `fix:`, `docs:`, `chore:`).
