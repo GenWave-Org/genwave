@@ -1,13 +1,15 @@
-// STORY-593 — One issue with the current picture (SPEC F223.17, F223.18 · PLAN T851)
+// STORY-593 — One issue with the current picture (SPEC F223.17, F223.18 · PLAN T851, T852)
 //
-// BDD specification — xUnit. Drives tools/mutation/mutation_issue.sh with a scripted `gh`.
+// BDD specification — xUnit. Drives tools/mutation/mutation_issue.sh and fetch_results.sh with a scripted
+// `gh`, and pins the issue job of .github/workflows/mutation.yml.
 // Contract: `mutation_issue.sh <results dir>` reads every result.json below the folder, old and new:
 // {suite, source, slice, slices, date, finished, score, caught, nothing, notChecked}.
-// The slice counts come from the real tools/mutation/suites.json. The run on GitHub (AC7) is T852.
+// The slice counts come from the real tools/mutation/suites.json. The run on GitHub (AC7) is made by hand.
 
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using GenWave.Host.Tests.Support;
 
 namespace GenWave.Host.Tests.Specs;
@@ -590,6 +592,385 @@ public static class FeatureOneIssueWithTheCurrentPicture
 
             Assert.NotEqual(0, run.ExitCode);
             Assert.Equal(["gh issue list"], run.IssueCalls);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Fetching the results of recent runs (PLAN T852)
+    // ---------------------------------------------------------------------
+
+    const long ThisRun = 9000;
+
+    sealed record Artifact(string Name, int Minute = 0, bool Expired = false);
+
+    sealed record WorkflowRun(long Id, string Event, params Artifact[] Artifacts);
+
+    /// <summary>
+    /// Answers the two lists from files and, like gh, gives only the first page without --paginate, fails a
+    /// download that matches nothing, and gives each artifact a folder of its own. MUTATION_STUB_FAILS names
+    /// the start of one call that fails; MUTATION_STUB_CUT_OFF a part of one list that fails after page one.
+    /// </summary>
+    const string FetchStub = """
+        printf 'gh %s\n' "$*" >> "$MUTATION_STUB_DIR/gh.log"
+        if [ -n "${MUTATION_STUB_FAILS:-}" ]; then case "$*" in "$MUTATION_STUB_FAILS"*) exit 4 ;; esac; fi
+        answer() {
+          if [ -n "${MUTATION_STUB_CUT_OFF:-}" ]; then
+            case "$2" in *"$MUTATION_STUB_CUT_OFF"*) cat "$MUTATION_STUB_DIR/$1.1"; exit 4 ;; esac
+          fi
+          case " $2 " in *" --paginate "*) cat "$MUTATION_STUB_DIR/$1".* ;; *) cat "$MUTATION_STUB_DIR/$1.1" ;; esac
+        }
+        case "$1" in
+          api)
+            case "$*" in
+              *workflows/mutation.yml/runs*) answer runs "$*" ;;
+              *) all="$*"; id=${all#*actions/runs/}; answer "artifacts-${id%%/*}" "$all" ;;
+            esac ;;
+          run)
+            id=$3; shift 3
+            while [ $# -gt 0 ]; do
+              case "$1" in --pattern) pattern=$2 ;; --dir) dir=$2 ;; esac
+              shift
+            done
+            found=
+            for name in $(cat "$MUTATION_STUB_DIR/artifacts-$id".* | jq -r '.artifacts[] | select(.expired | not) | .name'); do
+              case "$name" in $pattern) ;; *) continue ;; esac
+              found=1
+              mkdir -p "$dir/$name/suite/source"
+              cp "$MUTATION_STUB_DIR/result-$id.json" "$dir/$name/suite/source/result.json"
+            done
+            [ -n "$found" ] || { echo 'no artifact matches any of the names or patterns provided' >&2; exit 1; } ;;
+        esac
+        """;
+
+    /// <summary>One run of fetch_results.sh as run <see cref="ThisRun"/> on the branch "main".</summary>
+    sealed class Fetch
+    {
+        readonly string stubDir = TempDir.CreateForProcessLifetime();
+
+        public string Folder { get; } = Path.Combine(TempDir.CreateForProcessLifetime(), "results");
+        public int ExitCode { get; }
+        public string[] Calls => File.Exists(Path.Combine(stubDir, "gh.log")) ? File.ReadAllLines(Path.Combine(stubDir, "gh.log")) : [];
+        public string[] Downloads => [.. Calls.Where(call => call.StartsWith("gh run download ", StringComparison.Ordinal))];
+
+        /// <summary>Each download as "run pattern", in the order they were made.</summary>
+        public string[] Fetched => [.. Downloads.Select(call => call.Split(' ')).Select(words => $"{words[3]} {words[Array.IndexOf(words, "--pattern") + 1]}")];
+
+        public string[] Files => Directory.Exists(Folder)
+            ? [.. Directory.GetFiles(Folder, "result.json", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(Folder, file)).Order(StringComparer.Ordinal)]
+            : [];
+
+        /// <param name="thisRun">The artifacts of the run that is fetching.</param>
+        /// <param name="pages">The pages of the list of runs, newest first as GitHub gives them.</param>
+        public Fetch(Artifact[] thisRun, WorkflowRun[][] pages, string? fails = null, IReadOnlyDictionary<string, string>? env = null,
+            string[]? args = null, string? runsAnswer = null, int artifactPageSize = 100)
+        {
+            var runNumber = 0;
+            foreach (var page in pages)
+                Write($"runs.{++runNumber}", runsAnswer ?? JsonSerializer.Serialize(new
+                {
+                    workflow_runs = page.Select(run => new Dictionary<string, object> { ["id"] = run.Id, ["event"] = run.Event }),
+                }));
+            foreach (var run in pages.SelectMany(page => page).Where(run => run.Id != ThisRun).Append(new WorkflowRun(ThisRun, "schedule", thisRun)))
+            {
+                var chunks = run.Artifacts.Chunk(artifactPageSize).DefaultIfEmpty([]).ToList();
+                for (var page = 0; page < chunks.Count; page++)
+                    Write($"artifacts-{run.Id}.{page + 1}", JsonSerializer.Serialize(new
+                    {
+                        artifacts = chunks[page].Select(artifact => new
+                        {
+                            name = artifact.Name,
+                            expired = artifact.Expired,
+                            created_at = $"2027-01-04T06:{artifact.Minute:D2}:00Z",
+                        }),
+                    }));
+                Write($"result-{run.Id}.json", Json(CoreResult("2027-01-04", run.Id == ThisRun ? 90 : 10)));
+            }
+
+            var bin = ScriptProcess.MakeBinDir("jq", "mkdir", "cp");
+            ScriptProcess.AddStub(bin, "gh", FetchStub);
+            var variables = new Dictionary<string, string>
+            {
+                ["MUTATION_STUB_DIR"] = stubDir, ["GITHUB_REPOSITORY"] = "GenWave-Org/genwave", ["GITHUB_REF_NAME"] = "main",
+                ["GITHUB_RUN_ID"] = ThisRun.ToString(CultureInfo.InvariantCulture),
+            };
+            foreach (var (name, value) in env ?? new Dictionary<string, string>())
+                variables[name] = value;
+            if (fails is not null)
+                variables["MUTATION_STUB_FAILS"] = fails;
+            (ExitCode, _, _) = ScriptProcess.Run(Path.Combine(MutationHarness.Repo, "tools", "mutation", "fetch_results.sh"),
+                bin, null, variables, args ?? [Folder]);
+        }
+
+        void Write(string name, string content) => File.WriteAllText(Path.Combine(stubDir, name), content);
+    }
+
+    static Artifact ResultArtifact(int index = 0, int minute = 0, bool expired = false) =>
+        new($"mutation-result-{Core}-{index}", minute, expired);
+
+    static Artifact Joined(int minute, bool expired = false) => new("mutation-joined", minute, expired);
+
+    static string RunFolder(long id) => id.ToString("D20", CultureInfo.InvariantCulture);
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheRunsToRead
+    {
+        readonly Fetch fetch = new([ResultArtifact()], [[
+            new(ThisRun, "schedule"),
+            new(8000, "pull_request", ResultArtifact()),
+            new(7000, "schedule", ResultArtifact()),
+            new(6000, "workflow_dispatch", ResultArtifact()),
+            new(5000, "push", ResultArtifact()),
+        ]]);
+
+        [Fact]
+        public void OnlyScheduledRunsStartsByHandAndThisRunAreRead() => Assert.Equal(
+            ["7000 mutation-result-*", "6000 mutation-result-*", "9000 mutation-result-*"], fetch.Fetched);
+
+        [Fact]
+        public void APullRequestsRunIsNotEvenAskedForItsFiles() =>
+            Assert.DoesNotContain(fetch.Calls, call => call.Contains("runs/8000/", StringComparison.Ordinal));
+
+        [Fact]
+        public void ThisRunIsFetchedOnce() => Assert.Single(fetch.Downloads, call => call.StartsWith("gh run download 9000 ", StringComparison.Ordinal));
+
+        [Fact]
+        public void EachRunHasAFolderOfItsOwn() => Assert.Equal(
+            new[] { 6000L, 7000, ThisRun }.Select(id => $"{RunFolder(id)}/mutation-result-{Core}-0/suite/source/result.json"), fetch.Files);
+
+        [Fact]
+        public void NamesTheRepository() => Assert.All(fetch.Downloads,
+            call => Assert.Contains(" --repo GenWave-Org/genwave ", call, StringComparison.Ordinal));
+
+        /// <summary>The day may change while the script runs, so either date is right.</summary>
+        [Fact]
+        public void AsksForTheRunsOfThisBranchInTheLast30Days()
+        {
+            var call = Assert.Single(fetch.Calls, call => call.Contains("workflows/mutation.yml/runs", StringComparison.Ordinal));
+            var today = DateTime.UtcNow;
+
+            Assert.Contains("-f branch=main ", call, StringComparison.Ordinal);
+            Assert.Contains(new[] { 30, 31 }, days =>
+                call.Contains($"-f created=>={today.AddDays(-days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} ", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void ExitsZero() => Assert.Equal(0, fetch.ExitCode);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioListsOfMoreThanOnePage
+    {
+        readonly Fetch fetch = new([ResultArtifact()], [[new(7000, "schedule", new Artifact("mutation-reports"), ResultArtifact(1))], [new(6000, "schedule", ResultArtifact())]],
+            artifactPageSize: 1);
+
+        [Fact]
+        public void EveryPageOfRunsAndArtifactsIsRead() => Assert.Equal(
+            ["7000 mutation-result-*", "6000 mutation-result-*", "9000 mutation-result-*"], fetch.Fetched);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioRunsWithNothingToRead
+    {
+        readonly Fetch fetch = new([], [[
+            new(7000, "workflow_dispatch", new Artifact("mutation-reports")),
+            new(6000, "schedule", ResultArtifact(expired: true), Joined(5, expired: true)),
+            new(5000, "schedule"),
+        ]]);
+
+        [Fact]
+        public void NothingIsDownloaded() => Assert.Empty(fetch.Downloads);
+
+        [Fact]
+        public void ExitsZero() => Assert.Equal(0, fetch.ExitCode);
+
+        [Fact]
+        public void TheFolderIsThereForTheNextStep() => Assert.True(Directory.Exists(fetch.Folder));
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAJoinedArtifact
+    {
+        readonly Fetch fetch = new([ResultArtifact(minute: 1), Joined(5)], [[
+            new(7000, "schedule", ResultArtifact(minute: 1), Joined(5)),
+            new(6000, "schedule", ResultArtifact(minute: 9), Joined(5)),
+            new(5000, "schedule", ResultArtifact(expired: true), Joined(5)),
+            new(4000, "schedule", ResultArtifact(minute: 1), Joined(5, expired: true)),
+            new(3000, "schedule", Joined(9), ResultArtifact(1, minute: 5), Joined(3), ResultArtifact(minute: 1)),
+        ]]);
+
+        [Fact]
+        public void IsReadInPlaceOfTheResultsItHolds() => Assert.Contains("7000 mutation-joined", fetch.Fetched);
+
+        /// <summary>A job run again after the join attaches a result the joined file doesn't hold.</summary>
+        [Fact]
+        public void IsPassedOverForAResultNewerThanIt() => Assert.Contains("6000 mutation-result-*", fetch.Fetched);
+
+        [Fact]
+        public void IsReadWhenTheResultsHaveExpired() => Assert.Contains("5000 mutation-joined", fetch.Fetched);
+
+        [Fact]
+        public void IsNotReadOnceItHasExpired() => Assert.Contains("4000 mutation-result-*", fetch.Fetched);
+
+        /// <summary>GitHub lists the newest first: the join made after the job ran again holds everything.</summary>
+        [Fact]
+        public void IsTheNewestOfSeveral() => Assert.Contains("3000 mutation-joined", fetch.Fetched);
+
+        /// <summary>One left by an earlier attempt, which the upload after this fetch replaces.</summary>
+        [Fact]
+        public void OfThisRunIsNeverRead() => Assert.Contains("9000 mutation-result-*", fetch.Fetched);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheFetchedResultsBecomeTheIssue
+    {
+        readonly Fetch fetch = new([ResultArtifact()], [[new(12000, "pull_request", ResultArtifact()), new(800, "schedule", ResultArtifact())]]);
+
+        /// <summary>Same pair and date: run 800 sorts after 9000 by its bare id, but not by its folder.</summary>
+        [Fact]
+        public void TheLaterRunWins() => Assert.Equal("90",
+            new IssueRun("77", [.. fetch.Files.Select(file => File.ReadAllText(Path.Combine(fetch.Folder, file)))]).Cells(Core)[3]);
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAFetchThatFails
+    {
+        static Fetch Failing(string call) => new([ResultArtifact()], [[new(7000, "schedule", ResultArtifact())]], fails: call);
+
+        [Theory]
+        [InlineData("api -X GET repos/GenWave-Org/genwave/actions/workflows/")]
+        [InlineData("api --paginate repos/GenWave-Org/genwave/actions/runs/7000/")]
+        [InlineData("api --paginate repos/GenWave-Org/genwave/actions/runs/9000/")]
+        [InlineData("run download 7000 ")]
+        [InlineData("run download 9000 ")]
+        public void FailsTheScript(string call) => Assert.NotEqual(0, Failing(call).ExitCode);
+
+        /// <summary>What did arrive reads as a complete, shorter list.</summary>
+        [Theory]
+        [InlineData("workflows/mutation.yml/runs")]
+        [InlineData("actions/runs/7000/artifacts")]
+        public void AListCutOffAfterItsFirstPageFailsBeforeAnyDownload(string list)
+        {
+            var fetch = new Fetch([ResultArtifact()], [[new(7000, "schedule", ResultArtifact())], [new(6000, "schedule", ResultArtifact())]],
+                env: new Dictionary<string, string> { ["MUTATION_STUB_CUT_OFF"] = list });
+
+            Assert.NotEqual(0, fetch.ExitCode);
+            Assert.Empty(fetch.Downloads);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("{}")]
+        [InlineData("""{"workflow_runs":[{"id":"--help","event":"schedule"}]}""")]
+        public void AnAnswerThatIsNoListOfRunsFailsTheScript(string answer)
+        {
+            var fetch = new Fetch([ResultArtifact()], [[]], runsAnswer: answer);
+
+            Assert.NotEqual(0, fetch.ExitCode);
+            Assert.Empty(fetch.Downloads);
+        }
+    }
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioFetchingWithBadArguments
+    {
+        [Theory]
+        [InlineData("GITHUB_REPOSITORY", "")]
+        [InlineData("GITHUB_REF_NAME", "")]
+        [InlineData("GITHUB_RUN_ID", "")]
+        [InlineData("GITHUB_RUN_ID", "12x")]
+        public void WithoutItsVariablesItExitsTwo(string name, string value)
+        {
+            var fetch = new Fetch([], [[]], env: new Dictionary<string, string> { [name] = value });
+
+            Assert.Equal(2, fetch.ExitCode);
+            Assert.Empty(fetch.Calls);
+        }
+
+        [Theory]
+        [InlineData()]
+        [InlineData("")]
+        [InlineData("a", "b")]
+        public void WithoutOneFolderItExitsTwo(params string[] args) => Assert.Equal(2, new Fetch([], [[]], args: args).ExitCode);
+    }
+
+    // ---------------------------------------------------------------------
+    // The issue job (PLAN T852)
+    // ---------------------------------------------------------------------
+
+    static string IssueJob => MutationWorkflow.Job("issue");
+
+    static string Step(string name) => Regex.Match(IssueJob, $@"(?m)^      - name: {name}\n(?:        .*(?:\n|\z))+").Value;
+
+    [Trait("Category", "Script")]
+    public sealed class ScenarioTheIssueJob
+    {
+        [Fact]
+        public void RunsAfterTheNightlyRuns() => Assert.Matches(@"(?m)^    needs: nightly$", IssueJob);
+
+        /// <summary>After a failed job too; never for a pull request, one suite, a failed plan or a cancelled run.</summary>
+        [Fact]
+        public void RunsWheneverTheNightlyRunsDid() => Assert.Matches(
+            @"(?m)^    if: \$\{\{ !cancelled\(\) && needs\.nightly\.result != 'skipped' \}\}$", IssueJob);
+
+        [Fact]
+        public void MayWriteIssuesAndReadTheRest() => Assert.Matches(
+            @"(?m)^    permissions:\n      contents: read\n      actions: read\n      issues: write\n(?!      )", IssueJob);
+
+        [Fact]
+        public void IsTheOnlyPlaceThatMayWrite() => Assert.Equal(["issues: write"],
+            Regex.Matches(MutationWorkflow.Text, @"[\w-]+: write(-all)?|write-all").Select(match => match.Value));
+
+        [Fact]
+        public void WritesOneAtATimeAndIsNeverCancelledForIt() => Assert.Matches(
+            @"(?m)^    concurrency:\n      group: mutation-issue\n      cancel-in-progress: false$", IssueJob);
+
+        [Fact]
+        public void EndsWithinAQuarterHour() => Assert.Matches(@"(?m)^    timeout-minutes: 15$", IssueJob);
+
+        [Fact]
+        public void ChecksOutWithoutKeepingTheToken() => Assert.Matches(
+            @"(?m)^      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false$", IssueJob);
+
+        [Fact]
+        public void FetchesThenKeepsThenWrites() => Assert.Equal(
+            ["uses: actions/checkout@v7", "name: Fetch the recent results", "name: Keep this run's results together", "name: Write the issue"],
+            Regex.Matches(IssueJob, @"(?m)^      - (.*)$").Select(match => match.Groups[1].Value));
+
+        [Theory]
+        [InlineData("Fetch the recent results", "fetch_results.sh")]
+        [InlineData("Write the issue", "mutation_issue.sh")]
+        public void EachScriptGetsTheTokenAndTheSameFolder(string step, string script)
+        {
+            Assert.Matches(@"(?m)^        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}$", Step(step));
+            Assert.Matches($@"(?m)^        run: tools/mutation/{Regex.Escape(script)} ""\$RUNNER_TEMP/results""$", Step(step));
+        }
+
+        /// <summary>A step condition could keep half a fetch, or write the issue from it.</summary>
+        [Fact]
+        public void NoStepRunsAfterAFailure() => Assert.DoesNotMatch(@"(?m)^        if:", IssueJob);
+
+        [Fact]
+        public void KeepsThisRunsFolderUnderTheNameTheScriptReads()
+        {
+            var step = Step("Keep this run's results together");
+
+            Assert.Matches(@"(?m)^        uses: actions/upload-artifact@v7$", step);
+            Assert.Matches(@"(?m)^          name: mutation-joined$", step);
+            Assert.Matches(@"(?m)^          path: \$\{\{ runner\.temp \}\}/results/\*\$\{\{ github\.run_id \}\}/\*\*/result\.json$", step);
+            Assert.Matches(@"(?m)^          overwrite: true$", step);
+            Assert.Matches(@"(?m)^          retention-days: 30$", step);
+            Assert.Matches(@"(?m)^          if-no-files-found: ignore$", step);
+        }
+
+        [Theory]
+        [InlineData("fetch_results.sh")]
+        [InlineData("mutation_issue.sh")]
+        public void CanRunItsScripts(string script)
+        {
+            // Always so here; the check is what lets the platform analyzer accept the call below.
+            if (!OperatingSystem.IsWindows())
+                Assert.True(File.GetUnixFileMode(Path.Combine(MutationHarness.Repo, "tools", "mutation", script))
+                    .HasFlag(UnixFileMode.UserExecute));
         }
     }
 }

@@ -1,5 +1,5 @@
 # Mutation testing (SPEC F223): which tests catch a change to the code they test. A pull request checks
-# its changed tests, a nightly run the whole list in turn.
+# its changed tests, a nightly run the whole list in turn and then rewrites one issue.
 # A report only. It is never a required check, and a test that catches nothing leaves it green.
 name: mutation
 
@@ -21,7 +21,8 @@ on:
         description: One slice of a split suite (empty means all)
         type: string
 
-# Read only and no secrets, so a pull request from a fork behaves the same.
+# Read only and no secrets, so a pull request from a fork behaves the same. The one exception is the
+# issue job, which a pull request never runs.
 permissions:
   contents: read
 
@@ -160,3 +161,42 @@ jobs:
         with:
           reports-name: mutation-reports-${{ matrix.suite }}-${{ strategy.job-index }}
           result-name: mutation-result-${{ matrix.suite }}-${{ strategy.job-index }}
+
+  # Rewrites the one issue from the results of this run and of earlier ones (F223.17).
+  issue:
+    needs: nightly
+    # Also when a nightly job failed: the others have results. A skipped nightly means this is not a
+    # nightly run (a pull request, one suite by hand) or that the list could not be made.
+    if: ${{ !cancelled() && needs.nightly.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    # One writer at a time, over all runs and branches.
+    concurrency:
+      group: mutation-issue
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch the recent results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/mutation/fetch_results.sh "$RUNNER_TEMP/results"
+      # One download for later nights in place of one per job (see fetch_results.sh). Only after a
+      # complete fetch, and the folder is this run's alone.
+      - name: Keep this run's results together
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-joined
+          path: ${{ runner.temp }}/results/*${{ github.run_id }}/**/result.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 30
+      - name: Write the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/mutation/mutation_issue.sh "$RUNNER_TEMP/results"
