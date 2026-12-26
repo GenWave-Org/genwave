@@ -1,4 +1,4 @@
-// STORY-586 — Every test project is mapped for mutation testing (SPEC F223.1, F223.2, F223.16a · PLAN T841, T847a)
+// STORY-586 — Every test project is mapped for mutation testing (SPEC F223.1, F223.2, F223.16a · PLAN T841, T847a, T850)
 //
 // BDD specification — xUnit. Reads the two files that ship: the tool manifest and the suite map.
 
@@ -98,6 +98,16 @@ public static class FeatureEveryTestProjectIsMappedForMutationTesting
         [Fact]
         public void EveryPairHasATimeLimit() =>
             Assert.DoesNotContain(Pairs(), pair => pair.GetProperty("minutes").GetInt32() < 1);
+
+        [Fact]
+        public void EverySplitPairSaysHowManySlicesANight() =>
+            Assert.DoesNotContain(Pairs().Where(pair => pair.GetProperty("slices").GetInt32() > 1), pair =>
+                !pair.TryGetProperty("perNight", out var perNight)
+                || perNight.GetInt32() < 1 || perNight.GetInt32() > pair.GetProperty("slices").GetInt32());
+
+        [Fact]
+        public void NoWholePairSaysHowManySlicesANight() =>
+            Assert.DoesNotContain(Pairs(), pair => pair.GetProperty("slices").GetInt32() == 1 && pair.TryGetProperty("perNight", out _));
 
         [Fact]
         public void OnlyHostLeavesOutKindsOfChangeAndOnlyText() =>
