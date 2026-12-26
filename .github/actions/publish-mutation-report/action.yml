@@ -1,0 +1,53 @@
+name: Publish the mutation report
+description: >-
+  Shows the summary of a tools/mutation/run.sh call and uploads its reports from
+  RUNNER_TEMP/mutation (SPEC F223). Every job of mutation.yml that calls run.sh ends with it.
+  Call it with `if: always()`; each step repeats that, so one that fails doesn't stop the next.
+
+inputs:
+  reports-name:
+    description: Name of the artifact with all the reports.
+    default: mutation-reports
+  result-name:
+    description: Name of a second artifact with result.json alone, kept longer. Empty means none.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Show the summary
+      if: always()
+      shell: bash
+      run: |
+        summary="$RUNNER_TEMP/mutation/summary.md"
+        # verdicts.jq caps its lists, which keeps the file under GitHub's 1 MiB limit for a step summary.
+        if [[ -f $summary ]]; then
+          cat "$summary"
+        else
+          echo 'No summary was written. See the log of the run.'
+        fi >> "$GITHUB_STEP_SUMMARY"
+    - name: Upload the reports
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.reports-name }}
+        path: |
+          ${{ runner.temp }}/mutation/**/result.json
+          ${{ runner.temp }}/mutation/**/summary.md
+          ${{ runner.temp }}/mutation/**/stryker.log
+          ${{ runner.temp }}/mutation/**/mutation-report.json
+          ${{ runner.temp }}/mutation/**/mutation-report.html
+        if-no-files-found: ignore
+        overwrite: true
+        retention-days: 7
+    # Small and kept longer: the nightly issue reads the results of earlier runs. The folders stay, so
+    # many downloaded results don't overwrite each other.
+    - name: Upload the result
+      if: always() && inputs.result-name != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.result-name }}
+        path: ${{ runner.temp }}/mutation/**/result.json
+        if-no-files-found: ignore
+        overwrite: true
+        retention-days: 30

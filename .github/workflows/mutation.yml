@@ -1,15 +1,18 @@
-# Mutation testing (SPEC F223): which of the changed tests catch a change to the code they test.
+# Mutation testing (SPEC F223): which tests catch a change to the code they test. A pull request checks
+# its changed tests, a nightly run the whole list in turn.
 # A report only. It is never a required check, and a test that catches nothing leaves it green.
 name: mutation
 
 # No paths filter: with no test class changed, run.sh says there was nothing to check.
 on:
   pull_request:
+  schedule:
+    # After nightly.yml, which starts at 03:00 UTC.
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       suite:
-        description: A test project in tools/mutation/suites.json, such as GenWave.TalkRules.Tests
-        required: true
+        description: A test project in tools/mutation/suites.json, such as GenWave.TalkRules.Tests (empty means the nightly list)
         type: string
       source:
         description: One source project of that suite, such as src/GenWave.TalkRules (empty means all)
@@ -22,13 +25,13 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its older run. Each run started by hand has a group of its own.
+# A new push to a pull request cancels its older run. Every other run has a group of its own.
 concurrency:
   group: mutation-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# Time in minutes, for both jobs. GitHub ends a job at 360, and run.sh has to end before that so the
-# summary and the reports are kept:
+# Time in minutes, for each job that calls run.sh. GitHub ends a job at 360, and run.sh has to end
+# before that so the summary and the reports are kept:
 #   before run.sh: ffmpeg at worst 19, plus checkout, .NET and restore about 6 = 25
 #   run.sh:        --minutes 320 (the slowest Host slice measured took 257)
 #   after run.sh:  15 left for the summary and the upload
@@ -54,33 +57,12 @@ jobs:
           packages: ffmpeg
       - name: Run the changed test classes
         run: tools/mutation/run.sh --changed --base HEAD^1 --minutes 320 --out "$RUNNER_TEMP/mutation"
-      - name: Show the summary
+      - name: Publish the report
         if: always()
-        run: |
-          summary="$RUNNER_TEMP/mutation/summary.md"
-          # verdicts.jq caps its lists, which keeps the file under GitHub's 1 MiB limit for a step summary.
-          if [[ -f $summary ]]; then
-            cat "$summary"
-          else
-            echo 'No summary was written. See the log of the run.'
-          fi >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mutation-reports
-          path: |
-            ${{ runner.temp }}/mutation/**/result.json
-            ${{ runner.temp }}/mutation/**/summary.md
-            ${{ runner.temp }}/mutation/**/stryker.log
-            ${{ runner.temp }}/mutation/**/mutation-report.json
-            ${{ runner.temp }}/mutation/**/mutation-report.html
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 7
+        uses: ./.github/actions/publish-mutation-report
 
   by-hand:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.suite != ''
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -106,27 +88,75 @@ jobs:
           [[ -z $SOURCE ]] || args+=(--source "$SOURCE")
           [[ -z $SLICE ]] || args+=(--slice "$SLICE")
           tools/mutation/run.sh "${args[@]}" --minutes 320 --out "$RUNNER_TEMP/mutation"
-      - name: Show the summary
+      - name: Publish the report
         if: always()
+        uses: ./.github/actions/publish-mutation-report
+
+  # The list of tonight's runs. Starting by hand with no suite runs it too, on any branch.
+  plan:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.suite == '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Refuse a source or a slice without a suite
+        env:
+          SOURCE: ${{ inputs.source }}
+          SLICE: ${{ inputs.slice }}
         run: |
-          summary="$RUNNER_TEMP/mutation/summary.md"
-          # verdicts.jq caps its lists, which keeps the file under GitHub's 1 MiB limit for a step summary.
-          if [[ -f $summary ]]; then
-            cat "$summary"
-          else
-            echo 'No summary was written. See the log of the run.'
-          fi >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the reports
-        if: always()
-        uses: actions/upload-artifact@v7
+          [[ -z $SOURCE$SLICE ]] || {
+            echo '::error::A source or a slice needs a suite. Leave all three empty to run the nightly list.'
+            exit 1
+          }
+      - uses: actions/checkout@v7
         with:
-          name: mutation-reports
-          path: |
-            ${{ runner.temp }}/mutation/**/result.json
-            ${{ runner.temp }}/mutation/**/summary.md
-            ${{ runner.temp }}/mutation/**/stryker.log
-            ${{ runner.temp }}/mutation/**/mutation-report.json
-            ${{ runner.temp }}/mutation/**/mutation-report.html
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 7
+          persist-credentials: false
+      # Assigned first: inside the echo a failing script would not fail the step.
+      - name: Take tonight's list
+        id: list
+        run: |
+          matrix="$(tools/mutation/nightly_matrix.sh "$(date -u +%F)")"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  nightly:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      # Leaves runners free for pull requests.
+      max-parallel: 10
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore GenWave.sln
+      - name: Install ffmpeg (some specs drive the real binary)
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: ffmpeg
+      # --slice is for split suites only: on any other the summary would say other slices were not run.
+      - name: Run the suite
+        env:
+          SUITE: ${{ matrix.suite }}
+          SOURCE: ${{ matrix.source }}
+          SLICE: ${{ matrix.slice }}
+          SLICES: ${{ matrix.slices }}
+        run: |
+          args=(--suite "$SUITE" --source "$SOURCE")
+          (( SLICES == 1 )) || args+=(--slice "$SLICE")
+          tools/mutation/run.sh "${args[@]}" --minutes 320 --out "$RUNNER_TEMP/mutation"
+      # A source holds a "/", which an artifact name may not, so the job's number tells them apart.
+      - name: Publish the report
+        if: always()
+        uses: ./.github/actions/publish-mutation-report
+        with:
+          reports-name: mutation-reports-${{ matrix.suite }}-${{ strategy.job-index }}
+          result-name: mutation-result-${{ matrix.suite }}-${{ strategy.job-index }}

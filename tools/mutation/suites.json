@@ -23,7 +23,7 @@
     {
       "tests": "GenWave.Host.Tests",
       "sources": [
-        { "project": "src/GenWave.Host", "slices": 48, "minutes": 330, "ignore": ["string"] }
+        { "project": "src/GenWave.Host", "slices": 48, "perNight": 7, "minutes": 330, "ignore": ["string"] }
       ]
     },
     {
@@ -74,7 +74,7 @@
     {
       "tests": "GenWave.VoiceOff.Tests",
       "sources": [
-        { "project": "tools/VoiceOff", "slices": 8, "minutes": 210 }
+        { "project": "tools/VoiceOff", "slices": 8, "perNight": 2, "minutes": 210 }
       ]
     }
   ],
