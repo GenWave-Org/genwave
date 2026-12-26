@@ -193,6 +193,20 @@ public static class FeatureAPullRequestThatChangesTestsGetsAReport
             Assert.False(run.Harness.StartedConfigs()[0].TryGetProperty("ignore-mutations", out _));
     }
 
+    /// <summary>The tests of the Ads suite wait before they fail, so the map gives it extra time.</summary>
+    [Trait("Category", "Script")]
+    public sealed class ScenarioAnAdsTestChanged(ScenarioAnAdsTestChanged.Run run) : IClassFixture<ScenarioAnAdsTestChanged.Run>
+    {
+        public sealed class Run() : SharedRun(
+            new MutationHarness { ChangedFiles = Spec }.Write(Spec, TestFile("FeatureFoo")), "--changed");
+
+        const string Spec = "tests/GenWave.Ads.Tests/Specs/Sample.cs";
+
+        [Fact]
+        public void ItsRunGetsTheExtraTime() => Assert.Contains(run.Harness.StartedConfigs(), config =>
+            config.TryGetProperty("additional-timeout", out var extra) && extra.GetInt32() == 60_000);
+    }
+
     [Trait("Category", "Script")]
     public sealed class ScenarioNewFilesNotInGit(ScenarioNewFilesNotInGit.Run run) : IClassFixture<ScenarioNewFilesNotInGit.Run>
     {

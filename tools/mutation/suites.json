@@ -3,7 +3,7 @@
     {
       "tests": "GenWave.Ads.Tests",
       "sources": [
-        { "project": "src/GenWave.Ads", "slices": 1, "minutes": 30 },
+        { "project": "src/GenWave.Ads", "slices": 1, "minutes": 60, "extraSeconds": 60 },
         { "project": "src/GenWave.Tts", "slices": 1, "minutes": 30 }
       ]
     },
