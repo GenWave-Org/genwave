@@ -15,10 +15,10 @@ public static class Gh865FeatureAnAutomaticReRenderIsNarrated
     static Task Tick(AdSpotWorkerHarness.Harness harness) =>
         harness.Worker.TickOnceAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
 
-    static void SeedStaleSpot(AdSpotWorkerHarness.Harness harness, bool oldMediaEligible = true)
+    static void SeedStaleSpot(AdSpotWorkerHarness.Harness harness)
     {
         harness.Store.AddSpot(1, AdState.Ready, mediaId: 500, stateChangedAt: Now.UtcDateTime.AddHours(-1), renderVersion: 0);
-        harness.AdminLookup.Add(500, AdSpotWorkerHarness.MakeMediaRow(500, eligible: oldMediaEligible), harness.AdsLibraryId);
+        harness.AdminLookup.Add(500, AdSpotWorkerHarness.MakeMediaRow(500, eligible: true), harness.AdsLibraryId);
     }
 
     public sealed class ScenarioASwapLands : IAsyncLifetime
@@ -60,9 +60,14 @@ public static class Gh865FeatureAnAutomaticReRenderIsNarrated
 
         public async Task InitializeAsync()
         {
-            // Operator-disabled old media: the stale pass never swaps, so there is nothing to narrate.
-            SeedStaleSpot(harness, oldMediaEligible: false);
-            await Tick(harness);
+            // The operator disables the old media mid-render, so the swap itself is what declines.
+            SeedStaleSpot(harness);
+            harness.Author.BlockBeforeConfirm = true;
+            var tick = Tick(harness);
+            await harness.Author.EnteredBeforeConfirm.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            harness.AdminLookup.Add(500, AdSpotWorkerHarness.MakeMediaRow(500, eligible: false), harness.AdsLibraryId);
+            harness.Author.ReleaseBeforeConfirm.TrySetResult();
+            await tick;
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
@@ -79,20 +84,15 @@ public static class Gh865FeatureAnAutomaticReRenderIsNarrated
     public sealed class ScenarioTheBoothLogIsDown : IAsyncLifetime
     {
         readonly AdSpotWorkerHarness.Harness harness = AdSpotWorkerHarness.Build(Now);
-        Exception? tickError;
 
         public async Task InitializeAsync()
         {
             SeedStaleSpot(harness);
             harness.BoothLog.ThrowOnAppend = true;
-            tickError = await Record.ExceptionAsync(() => Tick(harness));
+            await Tick(harness);
         }
 
         public Task DisposeAsync() => Task.CompletedTask;
-
-        [Fact]
-        public void TheTickStillCompletes()
-            => Assert.Null(tickError);
 
         [Fact]
         public void TheSwapStillStands()
