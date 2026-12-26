@@ -121,8 +121,6 @@ worker_cap() {
 }
 
 # Mixing mutants in one test session makes the killedBy lists differ between identical runs.
-# additional-timeout (ms): a run that hits Stryker's time limit credits only the tests that had failed by
-# then, and some specs wait up to 20 seconds before they fail. Stryker's own default is 10 seconds.
 # The class terms arrive in a file: a large change wouldn't fit in one argument.
 write_config() { # source classes-file  (uses the current run's suite and kinds to ignore)
   local classes="$2"
@@ -137,7 +135,6 @@ write_config() { # source classes-file  (uses the current run's suite and kinds 
       concurrency: $workers,
       "disable-bail": true,
       "disable-mix-mutants": true,
-      "additional-timeout": 60000,
       reporters: ["json", "html"]
     } + (if $ignore == [] then {} else {"ignore-mutations": $ignore} end)
       + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"

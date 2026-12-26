@@ -39,11 +39,6 @@ public static class FeatureOneCommandRunsMutationTesting
         public void EveryRunTurnsOffMixingMutants() =>
             Assert.All(harness.StartedConfigs(), config => Assert.True(config.GetProperty("disable-mix-mutants").GetBoolean()));
 
-        /// <summary>A run cut off by the time limit credits only the tests that had already failed, and some wait 20 seconds first.</summary>
-        [Fact]
-        public void EveryRunWaitsForTheSlowestFailingTest() =>
-            Assert.All(harness.StartedConfigs(), config => Assert.True(config.GetProperty("additional-timeout").GetInt32() >= 60_000));
-
         [Fact]
         public void EveryRunLeavesOutIntegrationTests() =>
             Assert.All(harness.StartedConfigs(), config => Assert.Contains("Category!=Integration", Filter(config), StringComparison.Ordinal));
