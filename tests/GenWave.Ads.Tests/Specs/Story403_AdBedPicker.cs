@@ -155,25 +155,6 @@ public static class FeatureAdBedPickerStampsABedPerSpot
         }
     }
 
-    public sealed class ScenarioRegenerationRePicksTheSameBed
-    {
-        [Fact]
-        public void ARetryReproducesTheByteIdenticalBedMediaId()
-        {
-            // Given the SAME spot id and the SAME installed pool, picked twice (the "regeneration" a
-            // retry means — SPEC F168.3, distinct from AC1's own determinism fact: this one proves
-            // the SAME guarantee survives a retry specifically, not just two calls in a row)...
-            var pool = new long[] { 501, 777, 999 };
-            const long spotId = 7;
-
-            var first = AdBedPicker.Pick(spotId, pool);
-            var second = AdBedPicker.Pick(spotId, pool);
-
-            // Then the picked id is byte-identical, not merely equivalent.
-            Assert.Equal(first, second);
-        }
-    }
-
     public sealed class ScenarioOwnerOverrideWins
     {
         [Fact]

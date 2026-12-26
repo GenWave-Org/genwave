@@ -165,6 +165,8 @@ public static class Gh854FeatureTheWorkerReRendersStaleReadySpotsInTheBackground
         public async Task InitializeAsync()
         {
             harness.Store.AddSpot(1, AdState.Ready, mediaId: 500, stateChangedAt: Now.UtcDateTime.AddHours(-1), renderVersion: harness.CurrentMarker);
+            // Without an airable old row the swap could never happen, whatever this scenario proves.
+            SeedEligibleOldMedia(harness, 500);
             await Tick(harness);
         }
 
@@ -194,7 +196,7 @@ public static class Gh854FeatureTheWorkerReRendersStaleReadySpotsInTheBackground
 
         [Fact]
         public void TheSpotIsNeverReRendered()
-            => Assert.Equal(0, harness.Store.SwapRenderedMediaCallCount);
+            => Assert.Null(harness.Author.LastRequest);
     }
 
     public sealed class ScenarioTheOldMediaIsNeverPlay : IAsyncLifetime
@@ -213,7 +215,7 @@ public static class Gh854FeatureTheWorkerReRendersStaleReadySpotsInTheBackground
 
         [Fact]
         public void TheSpotIsNeverReRendered()
-            => Assert.Equal(0, harness.Store.SwapRenderedMediaCallCount);
+            => Assert.Null(harness.Author.LastRequest);
     }
 
     /// <summary>gh-#854 — the old media's eligibility is checked once, upfront, before a render even
@@ -396,6 +398,8 @@ public static class Gh854FeatureTheWorkerReRendersStaleReadySpotsInTheBackground
         {
             AddApproved(harness, AdSpotWorker.MaxRendersPerTick + 5);
             harness.Store.AddSpot(1, AdState.Ready, mediaId: 500, stateChangedAt: Now.UtcDateTime.AddHours(-1), renderVersion: 0);
+            // Without an airable old row the swap could never happen, whatever this scenario proves.
+            SeedEligibleOldMedia(harness, 500);
             await Tick(harness);
         }
 
