@@ -11,6 +11,9 @@
 # restore, clean-up or verdicts. Each run gets the smaller of its pair's limit and what is left; a pair
 # with nothing left isn't started and did not finish.
 # A pair's "ignore" list names kinds of change Stryker leaves out; --changed leaves out none.
+# A pair's "extraSeconds" is added to Stryker's time limit for each mutant, in place of its own 10. A run
+# that hits the limit credits only the tests that had failed by then, so a suite whose tests wait
+# before they fail needs more. It slows the run a lot: measure before adding it to a pair.
 # Every Stryker run gets an empty home folder: mutated code can send a test to a real path.
 # --changed runs only the test classes changed since the common commit of <base> (origin/main) and
 # HEAD, unsliced, and only against code changed since then or reached by those tests. Unchanged code
@@ -78,7 +81,8 @@ parse_args() {
   [[ -z $minutes || $minutes =~ ^[1-9][0-9]{0,3}$ ]] || usage_error "Not a number of minutes: $minutes"
 }
 
-# One line per run: suite, source, slice, slices, minutes and, not for --changed, the kinds to ignore.
+# One line per run: suite, source, slice, slices, minutes, the kinds to ignore (none for --changed) and
+# the extra seconds, 0 for Stryker's own.
 select_runs() {
   if [[ -n $changed ]]; then
     changed_runs
@@ -94,7 +98,8 @@ select_runs() {
     | .sources[] | select($source == "" or .project == $source)
     | . as $pair
     | (if $slice == "" then range(1; .slices + 1) else ($slice | tonumber) | select(. <= $pair.slices) end)
-    | [$tests, $pair.project, ., $pair.slices, $pair.minutes, ($pair.ignore // [] | tojson)] | @tsv
+    | [$tests, $pair.project, ., $pair.slices, $pair.minutes, ($pair.ignore // [] | tojson),
+        $pair.extraSeconds // 0] | @tsv
   ' "$map")"
 
   if [[ -z $runs ]]; then
@@ -122,12 +127,12 @@ worker_cap() {
 
 # Mixing mutants in one test session makes the killedBy lists differ between identical runs.
 # The class terms arrive in a file: a large change wouldn't fit in one argument.
-write_config() { # source classes-file  (uses the current run's suite and kinds to ignore)
+write_config() { # source classes-file  (uses the current run's suite, kinds to ignore and extra seconds)
   local classes="$2"
   [[ -f $classes ]] || classes=/dev/null
   jq -n --arg project "${1##*/}.csproj" --argjson workers "$(worker_cap)" \
     --rawfile classes "$classes" --arg target "$target" --arg filter "$category_filter" \
-    --argjson ignore "$run_ignore" '
+    --argjson ignore "$run_ignore" --argjson extra "$run_extra" '
     ($classes | split("\n") | map(select(. != "")) | unique | join("|")) as $terms
     | {"stryker-config": ({
       project: $project,
@@ -137,6 +142,7 @@ write_config() { # source classes-file  (uses the current run's suite and kinds 
       "disable-mix-mutants": true,
       reporters: ["json", "html"]
     } + (if $ignore == [] then {} else {"ignore-mutations": $ignore} end)
+      + (if $extra == 0 then {} else {"additional-timeout": ($extra * 1000)} end)
       + (if $target == "" then {} else {since: {enabled: true, target: $target}} end))}' > "$work/config.json"
 }
 
@@ -221,8 +227,8 @@ report_failure() { # label log
   [[ ! -f $2 ]] || tail -n 30 -- "$2" >&2
 }
 
-run_one() { # suite source slice slices minutes [ignore]
-  run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4" run_ignore="${6:-[]}"
+run_one() { # suite source slice slices minutes ignore extra-seconds
+  run_suite="$1" run_source="$2" run_slice="$3" run_slices="$4" run_ignore="$6" run_extra="$7"
   local limit=$(( $5 * 60 )) seconds name="${2##*/}" label="$1 / $2" filtered=""
   [[ -z $changed ]] || filtered=1
   if (( run_slices > 1 )); then

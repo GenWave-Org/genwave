@@ -56,7 +56,7 @@ changed_runs() {
   local found=("$work"/classes/*)
   [[ -e ${found[0]} ]] || return 0
   jq -r '.suites[] | .tests as $tests | select($ARGS.positional | index($tests))
-    | .sources[] | [$tests, .project, 1, 1, .minutes] | @tsv' "$map" --args "${found[@]##*/}"
+    | .sources[] | [$tests, .project, 1, 1, .minutes, "[]", .extraSeconds // 0] | @tsv' "$map" --args "${found[@]##*/}"
 }
 
 # Whether the run's suite, without the class terms, has any test to list. Returns 124 when --minutes

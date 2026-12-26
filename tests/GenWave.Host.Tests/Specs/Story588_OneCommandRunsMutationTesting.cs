@@ -98,6 +98,34 @@ public static class FeatureOneCommandRunsMutationTesting
             Assert.False(ConfigOf("GenWave.Core.csproj").TryGetProperty("ignore-mutations", out _));
     }
 
+    /// <summary>A run cut off by Stryker's time limit credits only the tests that had already failed.</summary>
+    [Trait("Category", "Script")]
+    public sealed class ScenarioExtraTimeForSlowTests(ScenarioExtraTimeForSlowTests.Run run) : IClassFixture<ScenarioExtraTimeForSlowTests.Run>
+    {
+        public sealed class Run
+        {
+            internal MutationHarness Harness { get; } = new();
+
+            public Run()
+            {
+                Harness.Write("tools/mutation/suites.json",
+                    """{"suites":[{"tests":"GenWave.Tiny.Tests","sources":[{"project":"src/GenWave.TalkRules","slices":1,"minutes":1,"extraSeconds":60},{"project":"src/GenWave.Core","slices":1,"minutes":1}]}]}""");
+                Harness.Run("--suite", TinySuite);
+            }
+        }
+
+        JsonElement ConfigOf(string project) =>
+            run.Harness.StartedConfigs().Single(config => config.GetProperty("project").GetString() == project);
+
+        [Fact]
+        public void ThePairsSecondsArePassedToStrykerAsMilliseconds() =>
+            Assert.Equal(60_000, ConfigOf("GenWave.TalkRules.csproj").GetProperty("additional-timeout").GetInt32());
+
+        [Fact]
+        public void APairWithoutThemKeepsStrykersOwnLimit() =>
+            Assert.False(ConfigOf("GenWave.Core.csproj").TryGetProperty("additional-timeout", out _));
+    }
+
     [Trait("Category", "Script")]
     public sealed class ScenarioEverything
     {
