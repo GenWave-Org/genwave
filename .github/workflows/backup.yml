@@ -34,6 +34,9 @@ jobs:
           # rejects — when_required is Cloudflare's documented compatibility setting.
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          # Without a region here, the CLI can pick up the runner machine's own (us-west-2), which
+          # R2 rejects with InvalidRegionName.
+          AWS_DEFAULT_REGION: auto
         run: |
           aws s3 cp "$ARCHIVE_NAME" \
             "s3://${{ secrets.R2_BUCKET_NAME }}/${{ github.event.repository.name }}-backups/$ARCHIVE_NAME" \
