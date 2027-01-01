@@ -37,7 +37,7 @@
     "postcss": "^8.5.35",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.5",
-    "ts-jest": "^29.4.15",
+    "ts-jest": "^29.4.16",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"
   },
